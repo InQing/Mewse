@@ -42,7 +42,7 @@
   let cloudPushTimer = null;
   let quickSyncTimer = null;
   let activeCompareNote = null;
-  let importSource = 'local';
+  let activeSelectState = null;
 
   const syncState = {
     workspacePath: 'Documents / Mewse',
@@ -93,6 +93,7 @@
   }
 
   function closePanel(restoreFocus = true) {
+    closeAllSelects(false);
     if (activePanel === 'findPanel' && findOriginal !== null) {
       editor.innerHTML = findOriginal;
       originals.set(currentDoc, findOriginal);
@@ -121,7 +122,7 @@
     if (!panel) return;
     panel.hidden = false;
     overlay.hidden = !panel.classList.contains('modal') && !panel.classList.contains('drawer');
-    const focusTarget = options.focus ? $(options.focus, panel) : $('input, button, select', panel);
+    const focusTarget = options.focus ? $(options.focus, panel) : $('input:not(.m-select-native), button, select:not(.m-select-native)', panel);
     if (focusTarget && !options.noAutoFocus) setTimeout(() => focusTarget.focus({ preventScroll: true }), 30);
   }
 
@@ -248,7 +249,6 @@
     const statusBtn = $('#syncStatus');
     const libBtn = $('#librarySyncStatus');
     const libText = $('#librarySyncText');
-    const syncBtn = $('.library-sync-btn');
     const workspacePathEl = $('#libraryWorkspacePath');
     if (workspacePathEl) workspacePathEl.textContent = `/ ${syncState.workspacePath}`;
     if (statusBtn) {
@@ -261,7 +261,6 @@
     if ($('#syncTipDetail')) $('#syncTipDetail').textContent = meta.tipDetail;
     if (libBtn) libBtn.dataset.sync = meta.state;
     if (libText) libText.textContent = meta.libraryText;
-    if (syncBtn) syncBtn.classList.toggle('is-syncing', meta.state === 'syncing');
     if (activePanel === 'syncPanel') renderSyncPanel();
   }
 
@@ -328,7 +327,6 @@
       <div class="sync-settings">
         <label class="check-row"><input class="m-check" type="checkbox" id="syncCheckOnOpen"${syncState.checkOnOpen ? ' checked' : ''}><span>打开书库时检查云端更新</span></label>
         <label class="check-row"><input class="m-check" type="checkbox" id="syncAutoPull"${syncState.autoPullOnCloudOnly ? ' checked' : ''}><span>仅云端有更新时自动拉取</span></label>
-        <p class="sync-setting-hint">关闭时将先弹窗列出待更新章节并由你确认，覆盖前自动留存历史快照。</p>
       </div>
       <div class="sync-demo-strip"><span>状态模拟</span>${demoChips}</div>
     `;
@@ -453,7 +451,7 @@
 
   function openDocument(id, target = 'main') {
     if (!documents[id]) return;
-    if (target === 'reference') { $('#referenceSelect').value = id; renderReference(); closePanel(); return; }
+    if (target === 'reference') { $('#referenceSelect').value = id; syncSelectUI($('#referenceSelect')); renderReference(); closePanel(); return; }
     closePanel(false);
     documents[currentDoc].body = editor.innerHTML;
     documents[currentDoc].title = $('#chapterTitle').value;
@@ -512,6 +510,7 @@
   function showActionModal(title, content, options = {}) {
     $('#actionTitle').textContent = title;
     $('#actionModalBody').innerHTML = content;
+    enhanceAllSelects($('#actionModalBody'));
     $('#actionModal').classList.toggle('wide-modal', Boolean(options.wide));
     openPanel('actionModal', { focus: options.focus || 'input', keepOpen: true });
   }
@@ -636,19 +635,168 @@
     toast(all ? `已替换 ${count} 处，可通过撤销恢复` : '已替换当前匹配');
   }
 
-  function buildHeatmap() {
+  function syncSelectUI(select) {
+    const wrapper = select?.closest('.m-select');
+    const valueEl = wrapper?.querySelector('.m-select-value');
+    if (!wrapper || !valueEl) return;
+    const selected = select.selectedOptions?.[0] || select.options[select.selectedIndex] || select.options[0];
+    valueEl.textContent = selected ? selected.textContent : '';
+  }
+
+  function closeAllSelects(restoreFocus = false) {
+    if (!activeSelectState) return;
+    const { trigger, menu } = activeSelectState;
+    trigger?.setAttribute('aria-expanded', 'false');
+    menu?.remove();
+    activeSelectState = null;
+    if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+  }
+
+  function setSelectMenuFocus(index) {
+    if (!activeSelectState) return;
+    const { options, menu } = activeSelectState;
+    if (!options.length) return;
+    const nextIndex = Math.max(0, Math.min(options.length - 1, index));
+    activeSelectState.focusedIndex = nextIndex;
+    options.forEach((opt, i) => opt.classList.toggle('is-focused', i === nextIndex));
+    const optEl = options[nextIndex];
+    if (menu && optEl) {
+      if (optEl.offsetTop < menu.scrollTop) menu.scrollTop = Math.max(0, optEl.offsetTop - 5);
+      else if (optEl.offsetTop + optEl.offsetHeight > menu.scrollTop + menu.clientHeight) {
+        menu.scrollTop = optEl.offsetTop + optEl.offsetHeight - menu.clientHeight + 5;
+      }
+    }
+  }
+
+  function openSelectMenu(wrapper) {
+    const select = wrapper.querySelector('select.m-select-native');
+    const trigger = wrapper.querySelector('.m-select-trigger');
+    if (!select || !trigger) return;
+    if (activeSelectState?.select === select) { closeAllSelects(false); return; }
+    closeAllSelects(false);
+
+    const menu = document.createElement('div');
+    menu.className = 'm-select-menu';
+    menu.setAttribute('role', 'listbox');
+    const labelRef = trigger.getAttribute('aria-labelledby');
+    if (labelRef) menu.setAttribute('aria-labelledby', labelRef);
+    else if (trigger.getAttribute('aria-label')) menu.setAttribute('aria-label', trigger.getAttribute('aria-label'));
+
+    const optionButtons = [...select.options].map((opt, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'm-select-option';
+      btn.setAttribute('role', 'option');
+      const isSelected = idx === select.selectedIndex;
+      btn.setAttribute('aria-selected', String(isSelected));
+      btn.dataset.value = opt.value;
+      btn.innerHTML = `<span>${escapeHtml(opt.textContent)}</span>${icon('check', true)}`;
+      btn.addEventListener('click', event => {
+        event.stopPropagation();
+        const changed = select.selectedIndex !== idx;
+        select.selectedIndex = idx;
+        syncSelectUI(select);
+        closeAllSelects(true);
+        if (changed) select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      menu.appendChild(btn);
+      return btn;
+    });
+
+    document.body.appendChild(menu);
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = Math.round(rect.width);
+    menu.style.minWidth = `${menuWidth}px`;
+    const menuHeight = menu.offsetHeight;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUp = spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    const top = openUp ? Math.max(8, rect.top - menuHeight - 6) : Math.min(window.innerHeight - menuHeight - 8, rect.bottom + 6);
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.left));
+    menu.style.top = `${Math.round(top)}px`;
+    menu.style.left = `${Math.round(left)}px`;
+    menu.classList.toggle('open-up', openUp);
+
+    trigger.setAttribute('aria-expanded', 'true');
+    const selectedIdx = Math.max(0, select.selectedIndex);
+    activeSelectState = { select, trigger, menu, options: optionButtons, focusedIndex: selectedIdx };
+    setSelectMenuFocus(selectedIdx);
+  }
+
+  function enhanceSelect(select) {
+    if (!select || select.dataset.enhanced === 'true') { syncSelectUI(select); return; }
+    select.dataset.enhanced = 'true';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'm-select';
+    select.parentNode.insertBefore(wrapper, select);
+    wrapper.appendChild(select);
+    select.classList.add('m-select-native');
+    select.tabIndex = -1;
+    select.setAttribute('aria-hidden', 'true');
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'm-select-trigger';
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    const labelBy = select.getAttribute('aria-labelledby');
+    if (labelBy) trigger.setAttribute('aria-labelledby', labelBy);
+    else if (select.getAttribute('aria-label')) trigger.setAttribute('aria-label', select.getAttribute('aria-label'));
+    else if (select.id) {
+      const assocLabel = $(`label[for="${CSS.escape(select.id)}"]`);
+      if (assocLabel) trigger.setAttribute('aria-label', assocLabel.textContent.trim());
+    }
+    trigger.innerHTML = `<span class="m-select-value"></span><svg class="icon small m-select-chevron" aria-hidden="true"><use href="#i-down"/></svg>`;
+    wrapper.appendChild(trigger);
+
+    trigger.addEventListener('click', event => {
+      event.stopPropagation();
+      openSelectMenu(wrapper);
+    });
+    trigger.addEventListener('keydown', event => {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key) && activeSelectState?.select !== select) {
+        event.preventDefault();
+        openSelectMenu(wrapper);
+      }
+    });
+    select.addEventListener('focus', () => trigger.focus({ preventScroll: true }));
+    select.addEventListener('change', () => syncSelectUI(select));
+    syncSelectUI(select);
+  }
+
+  function enhanceAllSelects(root = document) {
+    $$('select', root).forEach(enhanceSelect);
+  }
+
+  const calendarScopes = {
+    all: { streak: '28', month: '32,618', year: '247,583', days: 198, seed: 0, threshold: 3 },
+    tide: { streak: '28', month: '21,450', year: '128,460', days: 142, seed: 2, threshold: 4 },
+    mountain: { streak: '9', month: '11,168', year: '36,218', days: 64, seed: 5, threshold: 6 },
+    summer: { streak: '0', month: '0', year: '82,905', days: 88, seed: 9, threshold: 5 }
+  };
+
+  function buildHeatmap(scope = 'all') {
+    const data = calendarScopes[scope] || calendarScopes.all;
+    const heatmapEl = $('#heatmap');
+    if (!heatmapEl) return;
+    heatmapEl.innerHTML = '';
     const fragment = document.createDocumentFragment();
     for (let i = 0; i < 364; i++) {
       const day = document.createElement('i');
-      const level = (i * 17 + Math.floor(i / 7) * 3) % 13;
-      const intensity = level < 3 ? 0 : level < 6 ? 1 : level < 9 ? 2 : level < 11 ? 3 : 4;
+      const level = (i * (17 + data.seed) + Math.floor(i / 7) * 3 + data.seed * 5) % 13;
+      const intensity = level < data.threshold ? 0 : level < 6 ? 1 : level < 9 ? 2 : level < 11 ? 3 : 4;
       day.dataset.level = intensity;
-      const words = intensity === 0 ? 0 : 327 + (i * 137) % 2368;
+      const words = intensity === 0 ? 0 : 327 + ((i + data.seed * 19) * 137) % 2368;
       const date = new Date(2026, 0, i + 1);
       day.title = `${date.getMonth() + 1} 月 ${date.getDate()} 日 · ${words.toLocaleString('zh-CN')} 字`;
       fragment.appendChild(day);
     }
-    $('#heatmap').appendChild(fragment);
+    heatmapEl.appendChild(fragment);
+    if ($('#calendarStreak')) $('#calendarStreak').textContent = data.streak;
+    if ($('#calendarMonthWords')) $('#calendarMonthWords').textContent = data.month;
+    if ($('#calendarYearWords')) $('#calendarYearWords').textContent = data.year;
+    if ($('#calendarActiveDays')) $('#calendarActiveDays').textContent = `今年已写 ${data.days} 天`;
   }
 
   function toggleSwitch(button) {
@@ -755,7 +903,6 @@
       }
       if (button) button.setAttribute('aria-expanded', 'true');
     },
-    'quick-sync'() { runManualSync(); },
     'trigger-sync'() { runManualSync(); },
     'toggle-sync-logs'() {
       syncState.showLogs = !syncState.showLogs;
@@ -959,68 +1106,19 @@
       toast(`作品《${title}》已创建，标准目录已初始化`);
     },
     import() {
-      importSource = 'local';
-      const cloudHint = syncState.cloudPath ? `当前云目录：${escapeHtml(syncState.cloudPath)}` : '选定个人云盘同步文件夹';
       showActionModal('导入已有作品', `
-        <p class="modal-description">支持从本地文件夹导入规范作品或 .txt 稿件，也可从云端备份目录拉取作品至当前书库。导入全程只读复制，原始文件保持不变。</p>
+        <p class="modal-description">支持从本地文件夹导入规范 Mewse 作品或纯 .txt 稿件至当前书库。导入全程只读复制，原始文件保持不变。</p>
         <div class="export-options">
-          <button type="button" class="export-option selected" data-action="select-import-source" data-source="local">${icon('upload')}<span><strong>选择本地作品文件夹</strong><small>支持规范 Mewse 目录及纯 .txt 章节文件夹，可预览排序与 UTF-8 净化结果</small></span></button>
-          <button type="button" class="export-option" data-action="select-import-source" data-source="cloud">${icon('cloud')}<span><strong>从云端备份目录导入作品</strong><small>${cloudHint} · 只读拉取作品至当前书库并纳入同步</small></span></button>
+          <button type="button" class="export-option selected" data-action="confirm-import">${icon('upload')}<span><strong>选择本地作品文件夹</strong><small>支持规范 Mewse 目录及纯 .txt 章节文件夹，可预览排序与 UTF-8 净化结果</small></span></button>
         </div>
         <div class="modal-subfoot">
           <button type="button" class="text-button" data-action="import-cloud-workspace">改为导入整座云端书库<svg class="icon small"><use href="#i-chevron"/></svg></button>
           <div style="display:flex;gap:10px">
             <button type="button" class="btn btn--secondary" data-close>取消</button>
-            <button type="button" class="btn btn--primary" id="importNextBtn" data-action="proceed-import">选择本地文件夹</button>
+            <button type="button" class="btn btn--primary" id="importNextBtn" data-action="confirm-import">选择本地文件夹</button>
           </div>
         </div>
-      `, { wide: true, focus: 'button' });
-    },
-    'select-import-source'(button) {
-      importSource = button.dataset.source === 'cloud' ? 'cloud' : 'local';
-      $$('.export-option', $('#actionModalBody')).forEach(el => el.classList.toggle('selected', el === button));
-      const nextBtn = $('#importNextBtn');
-      if (nextBtn) nextBtn.textContent = importSource === 'cloud' ? '从云端目录选择' : '选择本地文件夹';
-    },
-    'proceed-import'() {
-      if (importSource === 'local') {
-        closePanel();
-        toast('导入预览已准备，原始文件不会被修改');
-        return;
-      }
-      showActionModal('从云端备份目录导入作品', `
-        <p class="modal-description">将从选定云备份目录只读拉取指定作品到当前本地书库，不会改动云端源文件。</p>
-        <div class="modal-field"><label for="importBookCloudDir">源云备份目录</label><input id="importBookCloudDir" value="${escapeHtml(syncState.cloudPath || 'OneDrive / MewseSync')}"></div>
-        <div class="workspace-preview-box">
-          <strong>发现可导入作品：1 部（尚未在当前书架中）</strong>
-          《纸船航线》 · 规范 Mewse 作品 · 28,400 字（含 12 章正文、草稿箱及历史快照）
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn--secondary" data-action="import">返回</button>
-          <button type="button" class="btn btn--primary" data-action="confirm-cloud-book-import">拉取并导入书架</button>
-        </div>
-      `, { wide: true });
-    },
-    'confirm-cloud-book-import'() {
-      const cloudDir = $('#importBookCloudDir')?.value.trim() || 'OneDrive / MewseSync';
-      const slug = 'paperboat';
-      if (!bookInfo[slug]) {
-        const docId = 'doc_paperboat';
-        documents[docId] = { title: '折纸的人', chapter: '第一章', location: '第一卷 · 岸边', body: '<p>码头尽头停着一艘没有编号的木船。</p><p>他从口袋里掏出一张折了一半的旧车票，轻轻放进纸船里。</p>' };
-        bookInfo[slug] = { title: '纸船航线', doc: docId };
-        const card = document.createElement('article');
-        card.className = 'book-card';
-        card.dataset.book = slug;
-        card.innerHTML = `<button class="book-open" data-action="open-workspace" aria-label="打开《纸船航线》"><div class="book-cover cover-tide"><span class="cover-line"></span><span class="cover-title">纸船<br>航线</span><span class="cover-author">林见夏 · 著</span></div><div class="book-info"><div class="book-title-row"><h3>纸船航线</h3><span class="status-tag">连载中</span></div><p>从云备份目录拉取的作品。</p><div class="book-stats"><span>28,400 字</span><span>刚刚从云端导入</span></div></div></button><button class="book-more icon-button small-button" data-action="book-menu" aria-label="《纸船航线》作品操作" title="作品信息与移除"><svg class="icon small"><use href="#i-more"/></svg></button>`;
-        $('.book-grid')?.appendChild(card);
-        const total = $$('.book-card').length;
-        const countSpan = $('.library-meta h2 span');
-        if (countSpan) countSpan.textContent = String(total);
-      }
-      addSyncLog(`从云目录（${cloudDir}）导入《纸船航线》`);
-      renderSyncIndicators();
-      closePanel();
-      toast('已从云备份目录导入《纸船航线》，原始文件未改动');
+      `, { wide: true, focus: '#importNextBtn' });
     },
     'confirm-import'() { closePanel(); toast('导入预览已准备，原始文件不会被修改'); },
     workspace() {
@@ -1035,8 +1133,8 @@
           <div class="workspace-path-pill">${escapeHtml(cloudDesc)}</div>
         </div>
         <div class="export-options">
-          <button type="button" class="export-option" data-action="import-cloud-workspace">${icon('cloud')}<span><strong>从云端备份目录导入书库到本地</strong><small>在新设备安装后，选定云备份目录与本地目标路径，一键拉取全部作品、草稿、快照与统计记录</small></span></button>
-          <button type="button" class="export-option" data-action="new-local-workspace">${icon('folder')}<span><strong>新建空白本地书库</strong><small>选择本机新文件夹初始化书库，创建后可按需关联云备份目录</small></span></button>
+          <button type="button" class="export-option" data-action="import-cloud-workspace">${icon('cloud')}<span><strong>从云端备份目录导入书库到本地</strong></span></button>
+          <button type="button" class="export-option" data-action="new-local-workspace">${icon('folder')}<span><strong>新建空白本地书库</strong></span></button>
         </div>
         <div class="modal-subfoot">
           <button type="button" class="text-button" data-action="onboarding-preview">查看首次启动引导界面</button>
@@ -1171,6 +1269,7 @@
   };
 
   document.addEventListener('click', event => {
+    if (activeSelectState && !event.target.closest('.m-select, .m-select-menu')) closeAllSelects(false);
     const close = event.target.closest('[data-close]');
     if (close) { closePanel(); $('#toast').hidden = true; return; }
     const docButton = event.target.closest('[data-doc]');
@@ -1181,7 +1280,7 @@
     if (theme) {
       const id = theme.dataset.themeChoice;
       const metaColors = { white: '#f6f7f7', paper: '#f7f7f3', green: '#eff3eb', dark: '#232824' };
-      const labels = { white: '纯白', paper: '羊皮纸', green: '淡绿', dark: '暗夜' };
+      const labels = { white: '纯白', paper: '暖纸', green: '淡绿', dark: '暗夜' };
       html.dataset.theme = id;
       const meta = $('meta[name="theme-color"]');
       if (meta && metaColors[id]) meta.content = metaColors[id];
@@ -1252,7 +1351,7 @@
     }
     if (activePanel) {
       const currentPanel = document.getElementById(activePanel);
-      if (currentPanel?.classList.contains('floating-panel') && !currentPanel.contains(event.target)) {
+      if (currentPanel?.classList.contains('floating-panel') && !currentPanel.contains(event.target) && !event.target.closest('.m-select-menu')) {
         closePanel(false);
       }
     }
@@ -1300,8 +1399,12 @@
   $$('.m-switch').forEach(button => button.addEventListener('click', () => toggleSwitch(button)));
   $('#referenceSelect').addEventListener('change', () => renderReference(false));
   window.addEventListener('resize', () => {
+    closeAllSelects(false);
     if (window.innerWidth <= 640) workspace.classList.add('sidebar-collapsed');
   });
+  document.addEventListener('scroll', event => {
+    if (activeSelectState && event.target instanceof Element && event.target.contains(activeSelectState.trigger)) closeAllSelects(false);
+  }, true);
   $('#globalSearch').addEventListener('input', event => searchBooks(event.target.value));
   $('#findInput').addEventListener('input', () => { matchIndex = -1; findMatches(1); });
   $('#findInput').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); findMatches(event.shiftKey ? -1 : 1); } });
@@ -1317,6 +1420,19 @@
   $('#splitResizer').addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return; event.preventDefault(); const current = parseFloat(getComputedStyle(html).getPropertyValue('--split-width')) || 42; html.style.setProperty('--split-width', `${Math.max(25, Math.min(55, current + (event.key === 'ArrowRight' ? 2 : -2)))}%`); });
 
   document.addEventListener('keydown', event => {
+    if (activeSelectState) {
+      if (event.key === 'Escape') { event.preventDefault(); closeAllSelects(true); return; }
+      if (event.key === 'ArrowDown') { event.preventDefault(); setSelectMenuFocus(activeSelectState.focusedIndex + 1); return; }
+      if (event.key === 'ArrowUp') { event.preventDefault(); setSelectMenuFocus(activeSelectState.focusedIndex - 1); return; }
+      if (event.key === 'Home') { event.preventDefault(); setSelectMenuFocus(0); return; }
+      if (event.key === 'End') { event.preventDefault(); setSelectMenuFocus(activeSelectState.options.length - 1); return; }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activeSelectState.options[activeSelectState.focusedIndex]?.click();
+        return;
+      }
+      if (event.key === 'Tab') closeAllSelects(false);
+    }
     if (event.key === 'Escape') {
       if (activePanel) { closePanel(); $('#toast').hidden = true; }
       else if (workspace.classList.contains('focus-mode')) { toggleFocus(true); $('#toast').hidden = true; }
@@ -1332,7 +1448,7 @@
     else if (event.key === 'F11') { event.preventDefault(); if (!workspace.hidden) toggleFocus(); }
     if (event.key === 'Tab' && activePanel) {
       const panel = document.getElementById(activePanel);
-      const focusable = $$('button:not([disabled]), input, select, textarea, [tabindex="0"]', panel).filter(el => !el.hidden && el.getClientRects().length);
+      const focusable = $$('button:not([disabled]), input:not(.m-select-native), select:not(.m-select-native), textarea, [tabindex="0"]', panel).filter(el => !el.hidden && el.getClientRects().length);
       if (!focusable.length) return;
       const first = focusable[0], last = focusable[focusable.length - 1];
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -1340,6 +1456,8 @@
     }
   });
 
+  enhanceAllSelects();
+  $('#calendarScope')?.addEventListener('change', event => buildHeatmap(event.target.value));
   buildHeatmap();
   applyDialogueHighlight();
   originals.set(currentDoc, editor.innerHTML);

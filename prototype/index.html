@@ -63,19 +63,16 @@
     <section class="library-view" id="libraryView" aria-labelledby="libraryTitle" hidden>
       <header class="library-header">
         <a class="brand" href="./" aria-label="Mewse 首页"><span class="brand-symbol"><span></span><span></span><span></span></span><span>Mewse<span class="brand-cn">喵织梦</span></span></a>
-        <div class="library-header-right"><button class="tool-button theme-trigger" data-action="theme" aria-label="切换阅读与界面主题" aria-expanded="false" title="当前主题：羊皮纸（点击切换）"><svg class="icon small"><use href="#i-palette"/></svg><span>主题</span><span class="theme-dot" aria-hidden="true"></span></button></div>
+        <div class="library-header-right"><button class="tool-button theme-trigger" data-action="theme" aria-label="切换阅读与界面主题" aria-expanded="false" title="当前主题：暖纸（点击切换）"><svg class="icon small"><use href="#i-palette"/></svg><span class="theme-dot" aria-hidden="true"></span></button></div>
       </header>
       <div class="library-content">
         <div class="library-workspace-bar">
           <button class="library-kicker" data-action="workspace" title="管理书库位置、切换书库或从云端导入"><span class="tiny-dot"></span>我的书库<span class="path" id="libraryWorkspacePath">/ Documents / Mewse</span></button>
-          <div class="library-sync-group">
-            <button class="library-sync-pill" id="librarySyncStatus" data-action="sync" data-sync="connected" aria-expanded="false" aria-haspopup="dialog" title="查看云备份路径、同步记录与设置">
-              <svg class="icon small" aria-hidden="true"><use href="#i-cloud"/></svg>
-              <span class="sync-dot" aria-hidden="true"></span>
-              <span class="library-sync-text" id="librarySyncText">云备份已同步</span>
-            </button>
-            <button class="icon-button small-button library-sync-btn" data-action="quick-sync" aria-label="立即检查云端更新并同步" title="立即同步"><svg class="icon small"><use href="#i-refresh"/></svg></button>
-          </div>
+          <button class="library-sync-pill" id="librarySyncStatus" data-action="sync" data-sync="connected" aria-expanded="false" aria-haspopup="dialog" title="查看云备份路径、同步记录与设置">
+            <svg class="icon small" aria-hidden="true"><use href="#i-cloud"/></svg>
+            <span class="sync-dot" aria-hidden="true"></span>
+            <span class="library-sync-text" id="librarySyncText">云备份已同步</span>
+          </button>
         </div>
         <div class="library-title-row"><div><h2 id="libraryTitle">故事，从这里继续。</h2><p>上午好，今天也写一点吧。</p></div><div class="library-actions"><button class="btn btn--secondary" data-action="import"><svg class="icon"><use href="#i-upload"/></svg>导入作品</button><button class="btn btn--primary" data-action="new-book"><svg class="icon"><use href="#i-plus"/></svg>新建作品</button></div></div>
         <div class="library-meta"><h2>全部作品 <span>3</span></h2><button class="text-button" data-action="calendar"><svg class="icon"><use href="#i-calendar"/></svg>码字日历<svg class="icon small"><use href="#i-arrow"/></svg></button></div>
@@ -110,11 +107,11 @@
       <header class="topbar">
         <div class="topbar-left"><button class="icon-button back-button" data-action="library" aria-label="返回书架" title="返回书架"><svg class="icon"><use href="#i-arrow-left"/></svg></button><span class="topbar-divider"></span><button class="brand brand-mini" data-action="library" aria-label="返回书架"><span class="brand-symbol"><span></span><span></span><span></span></span><span>Mewse</span></button><span class="topbar-divider book-divider"></span><div class="book-breadcrumb"><span id="currentBook">雾港来信</span><span class="book-status">连载中</span></div></div>
         <div class="topbar-actions">
-          <button class="tool-button" data-action="search" aria-label="全书检索" title="全书检索 Ctrl + Shift + F"><svg class="icon"><use href="#i-search-book"/></svg><span>检索</span></button>
-          <button class="tool-button" id="splitButton" data-action="split" aria-label="双栏对照" title="双栏对照 Ctrl + \"><svg class="icon"><use href="#i-split"/></svg><span>分屏</span></button>
-          <button class="tool-button theme-trigger" data-action="theme" aria-label="切换阅读与界面主题" aria-expanded="false" title="当前主题：羊皮纸（点击切换）"><svg class="icon small"><use href="#i-palette"/></svg><span>主题</span><span class="theme-dot" aria-hidden="true"></span></button>
-          <button class="tool-button" data-action="settings" aria-label="正文排版" title="正文排版"><svg class="icon"><use href="#i-type"/></svg><span>排版</span></button>
-          <button class="tool-button publish-trigger" data-action="publish" aria-label="发布格式预设" aria-expanded="false" title="发布预设（作用于复制与平台格式导出）"><svg class="icon small"><use href="#i-sliders"/></svg><span>预设</span></button>
+          <button class="tool-button" data-action="search" aria-label="全书检索" title="全书检索 Ctrl + Shift + F"><svg class="icon"><use href="#i-search-book"/></svg></button>
+          <button class="tool-button" id="splitButton" data-action="split" aria-label="双栏对照" title="双栏对照 Ctrl + \"><svg class="icon"><use href="#i-split"/></svg></button>
+          <button class="tool-button theme-trigger" data-action="theme" aria-label="切换阅读与界面主题" aria-expanded="false" title="当前主题：暖纸（点击切换）"><svg class="icon small"><use href="#i-palette"/></svg><span class="theme-dot" aria-hidden="true"></span></button>
+          <button class="tool-button" data-action="settings" aria-label="正文排版" title="正文排版"><svg class="icon"><use href="#i-type"/></svg></button>
+          <button class="tool-button publish-trigger" data-action="publish" aria-label="发布格式预设" aria-expanded="false" title="发布预设（作用于复制与平台格式导出）"><svg class="icon small"><use href="#i-sliders"/></svg></button>
         </div>
       </header>
 
@@ -162,7 +159,7 @@
   <aside class="drawer" id="settingsDrawer" aria-labelledby="settingsTitle" hidden>
     <div class="drawer-header"><h2 id="settingsTitle">正文排版</h2><button class="icon-button" data-close aria-label="关闭正文排版"><svg class="icon"><use href="#i-close"/></svg></button></div>
     <div class="drawer-body settings-body">
-      <section class="setting-section"><h3>画布与字体</h3><label class="field-label" for="fontSelect">正文字体</label><div class="select-wrap"><select id="fontSelect"><option value="serif">思源宋体（系统衬线）</option><option value="sans">系统黑体</option><option value="kai">楷体</option></select><svg class="icon small"><use href="#i-down"/></svg></div><div class="range-label"><label for="fontSize">正文字号</label><output id="fontSizeValue">19 px</output></div><input type="range" id="fontSize" min="14" max="24" value="19"><div class="range-label"><label for="lineHeight">正文行高</label><output id="lineHeightValue">2.0</output></div><input type="range" id="lineHeight" min="1.6" max="2.2" step="0.1" value="2"><div class="range-label"><label for="paraGap">段落间距</label><output id="paraGapValue">1.1 em</output></div><input type="range" id="paraGap" min="0.6" max="1.8" step="0.1" value="1.1"><div class="range-label"><label for="measure">版心宽度</label><output id="measureValue">680 px</output></div><input type="range" id="measure" min="520" max="820" step="20" value="680"></section>
+      <section class="setting-section"><h3>画布与字体</h3><label class="field-label" for="fontSelect">正文字体</label><div class="select-wrap"><select id="fontSelect"><option value="serif">思源宋体（系统衬线）</option><option value="sans">系统黑体</option><option value="kai">楷体</option></select></div><div class="range-label"><label for="fontSize">正文字号</label><output id="fontSizeValue">19 px</output></div><input type="range" id="fontSize" min="14" max="24" value="19"><div class="range-label"><label for="lineHeight">正文行高</label><output id="lineHeightValue">2.0</output></div><input type="range" id="lineHeight" min="1.6" max="2.2" step="0.1" value="2"><div class="range-label"><label for="paraGap">段落间距</label><output id="paraGapValue">1.1 em</output></div><input type="range" id="paraGap" min="0.6" max="1.8" step="0.1" value="1.1"><div class="range-label"><label for="measure">版心宽度</label><output id="measureValue">680 px</output></div><input type="range" id="measure" min="520" max="820" step="20" value="680"></section>
       <section class="setting-section switch-section"><h3>段首自动缩进</h3><button class="m-switch" role="switch" aria-checked="true" aria-label="段首自动缩进" id="indentSwitch"></button></section>
       <section class="setting-section switch-section"><h3>对话文本高亮</h3><button class="m-switch" role="switch" aria-checked="true" aria-label="对话文本高亮" id="dialogueSwitch"></button></section>
       <section class="setting-section switch-section"><h3>打字机居中滚动</h3><button class="m-switch" role="switch" aria-checked="false" aria-label="打字机居中滚动" id="typewriterSwitch"></button></section>
@@ -191,14 +188,14 @@
     <div class="popover-header"><h2 id="themePanelTitle">界面与阅读主题</h2><button class="icon-button" data-close aria-label="关闭主题切换"><svg class="icon small"><use href="#i-close"/></svg></button></div>
     <div class="theme-grid">
       <button class="theme-choice" data-theme-choice="white"><span class="theme-preview white-preview"><i></i><i></i><i></i></span><span>纯白</span></button>
-      <button class="theme-choice active" data-theme-choice="paper"><span class="theme-preview paper-preview"><i></i><i></i><i></i></span><span>羊皮纸</span></button>
+      <button class="theme-choice active" data-theme-choice="paper"><span class="theme-preview paper-preview"><i></i><i></i><i></i></span><span>暖纸</span></button>
       <button class="theme-choice" data-theme-choice="green"><span class="theme-preview green-preview"><i></i><i></i><i></i></span><span>淡绿</span></button>
       <button class="theme-choice" data-theme-choice="dark"><span class="theme-preview dark-preview"><i></i><i></i><i></i></span><span>暗夜</span></button>
     </div>
   </section>
 
   <section class="floating-panel publish-panel" id="publishPanel" aria-labelledby="publishTitle" hidden>
-    <div class="popover-header"><h2 id="publishTitle">发布预设</h2><button class="icon-button" data-close aria-label="关闭发布预设"><svg class="icon small"><use href="#i-close"/></svg></button></div><label class="check-row"><input class="m-check" type="checkbox" id="publishIndent" checked><span>段首补齐两个全角空格</span></label><label class="check-row"><input class="m-check" type="checkbox" id="publishBlank"><span>段落之间保留一行空行</span></label><label class="check-row"><input class="m-check" type="checkbox" id="publishTitleCheck"><span>首行附带章节标题</span></label><label class="field-label" for="dividerSelect">场景分割线样式</label><div class="select-wrap"><select id="dividerSelect"><option>———</option><option>***</option><option>空行</option></select><svg class="icon small"><use href="#i-down"/></svg></div>
+    <div class="popover-header"><h2 id="publishTitle">发布预设</h2><button class="icon-button" data-close aria-label="关闭发布预设"><svg class="icon small"><use href="#i-close"/></svg></button></div><label class="check-row"><input class="m-check" type="checkbox" id="publishIndent" checked><span>段首补齐两个全角空格</span></label><label class="check-row"><input class="m-check" type="checkbox" id="publishBlank"><span>段落之间保留一行空行</span></label><label class="check-row"><input class="m-check" type="checkbox" id="publishTitleCheck"><span>首行附带章节标题</span></label><label class="field-label" for="dividerSelect">场景分割线样式</label><div class="select-wrap"><select id="dividerSelect"><option>———</option><option>***</option><option>空行</option></select></div>
   </section>
 
   <section class="floating-panel find-panel" id="findPanel" aria-label="本章查找与替换" hidden>
@@ -221,7 +218,7 @@
   </section>
 
   <section class="modal calendar-modal" id="calendarModal" role="dialog" aria-modal="true" aria-labelledby="calendarTitle" hidden>
-    <div class="modal-header"><h2 id="calendarTitle">码字日历</h2><button class="icon-button" data-close aria-label="关闭码字日历"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="calendar-summary"><div><strong>28</strong><span>连续创作天数</span></div><div><strong>32,618</strong><span>本月码字</span></div><div><strong>247,583</strong><span>今年累计</span></div><label class="calendar-scope">统计范围<select><option>全部作品</option><option>雾港来信</option><option>山间邮局</option></select></label></div><div class="heatmap-wrap"><div class="heatmap-months"><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span><span>6月</span><span>7月</span><span>8月</span><span>9月</span><span>10月</span><span>11月</span><span>12月</span></div><div class="heatmap" id="heatmap" aria-label="年度每日码字热力图"></div><div class="heatmap-legend"><span>今年已写 198 天</span><span aria-label="由浅到深表示当日码字由少到多"><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i></span></div></div>
+    <div class="modal-header"><h2 id="calendarTitle">码字日历</h2><button class="icon-button" data-close aria-label="关闭码字日历"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="calendar-summary"><div><strong id="calendarStreak">28</strong><span>连续创作天数</span></div><div><strong id="calendarMonthWords">32,618</strong><span>本月码字</span></div><div><strong id="calendarYearWords">247,583</strong><span>今年累计</span></div><div class="calendar-scope"><span class="calendar-scope-label" id="calendarScopeLabel">统计范围</span><select id="calendarScope" aria-labelledby="calendarScopeLabel"><option value="all">全部作品</option><option value="tide">雾港来信</option><option value="mountain">山间邮局</option><option value="summer">夏日修补店</option></select></div></div><div class="heatmap-wrap"><div class="heatmap-months"><span>1月</span><span>2月</span><span>3月</span><span>4月</span><span>5月</span><span>6月</span><span>7月</span><span>8月</span><span>9月</span><span>10月</span><span>11月</span><span>12月</span></div><div class="heatmap" id="heatmap" aria-label="年度每日码字热力图"></div><div class="heatmap-legend"><span id="calendarActiveDays">今年已写 198 天</span><span aria-label="由浅到深表示当日码字由少到多"><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i></span></div></div>
   </section>
 
   <section class="modal small-modal" id="actionModal" role="dialog" aria-modal="true" aria-labelledby="actionTitle" hidden><div class="modal-header"><h2 id="actionTitle">新建章节</h2><button class="icon-button" data-close aria-label="关闭对话框"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="actionModalBody"></div></section>
