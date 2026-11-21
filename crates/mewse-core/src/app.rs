@@ -9,9 +9,7 @@ use serde::Serialize;
 use crate::book::library::{current_time_ms, list_books, mount_workspace, BookSummary};
 use crate::book::meta::BookMeta;
 use crate::config::app::{config_path, default_device_label, AppConfig};
-use crate::config::workspace::{
-    mewse_dir, workspace_state_path, BookViewState, WorkspaceState,
-};
+use crate::config::workspace::{mewse_dir, workspace_state_path, BookViewState, WorkspaceState};
 use crate::error::Result;
 
 /// 引导返回的书库快照。
@@ -45,7 +43,8 @@ pub struct BootstrapResult {
 pub fn bootstrap(app_data_dir: &Path) -> Result<BootstrapResult> {
     std::fs::create_dir_all(app_data_dir).ok();
     let config_file = config_path(app_data_dir);
-    let (mut config, is_first_launch) = AppConfig::load_or_init(&config_file, default_device_label())?;
+    let (mut config, is_first_launch) =
+        AppConfig::load_or_init(&config_file, default_device_label())?;
 
     // 候选书库：上次使用的优先，其后按最近打开时间排序。
     let mut candidates: Vec<String> = Vec::new();
@@ -111,7 +110,10 @@ pub fn bootstrap(app_data_dir: &Path) -> Result<BootstrapResult> {
 }
 
 /// 挂载指定书库并记住它（对应 `select_or_create_workspace` / `switch_workspace`）。
-pub fn mount_and_remember(app_data_dir: &Path, root: &Path) -> Result<(AppConfig, WorkspaceSnapshot, WorkspaceState)> {
+pub fn mount_and_remember(
+    app_data_dir: &Path,
+    root: &Path,
+) -> Result<(AppConfig, WorkspaceSnapshot, WorkspaceState)> {
     let mut config = AppConfig::load_or_init(&config_path(app_data_dir), default_device_label())?.0;
     let (mount, state) = mount_workspace(root)?;
     config.remember_workspace(root, current_time_ms());
@@ -130,11 +132,14 @@ pub fn mount_and_remember(app_data_dir: &Path, root: &Path) -> Result<(AppConfig
 /// 读取某部作品的最新元数据（供工作台/书架联动刷新使用）。
 pub fn read_book_meta(root: &Path, book_id: &str) -> Result<BookMeta> {
     let books = list_books(root)?;
-    let target = books
-        .iter()
-        .find(|b| b.book_id == book_id)
-        .ok_or_else(|| crate::error::MewseError::workspace_not_found(format!("作品 {book_id} 不在书库中")))?;
-    BookMeta::load(&PathBuf::from(&target.folder_path).join("_meta").join("book.json"))
+    let target = books.iter().find(|b| b.book_id == book_id).ok_or_else(|| {
+        crate::error::MewseError::workspace_not_found(format!("作品 {book_id} 不在书库中"))
+    })?;
+    BookMeta::load(
+        &PathBuf::from(&target.folder_path)
+            .join("_meta")
+            .join("book.json"),
+    )
 }
 
 /// 更新书库状态中的“上次打开作品”，用于下次冷启动恢复。
@@ -143,7 +148,10 @@ pub fn remember_opened_book(root: &Path, book_id: Option<&str>) -> Result<Worksp
     let mut state = WorkspaceState::load_or_default(&path)?;
     state.last_opened_book_id = book_id.map(|s| s.to_string());
     if let Some(id) = book_id {
-        state.book_view_states.entry(id.to_string()).or_insert_with(BookViewState::default);
+        state
+            .book_view_states
+            .entry(id.to_string())
+            .or_insert_with(BookViewState::default);
     }
     state.save(&path)?;
     Ok(state)
@@ -170,7 +178,10 @@ mod tests {
     use crate::book::library::{create_book, CreateBookInput};
 
     fn setup() -> (tempfile::TempDir, tempfile::TempDir) {
-        (crate::test_support::tempdir(), crate::test_support::tempdir())
+        (
+            crate::test_support::tempdir(),
+            crate::test_support::tempdir(),
+        )
     }
 
     #[test]
@@ -221,10 +232,7 @@ mod tests {
 
         let result = bootstrap(app_data.path()).unwrap();
         let snapshot = result.workspace.expect("应回落到最近有效书库");
-        assert_eq!(
-            snapshot.workspace_path,
-            ws.path().display().to_string()
-        );
+        assert_eq!(snapshot.workspace_path, ws.path().display().to_string());
         assert!(snapshot.stale_recent_paths.is_empty());
         assert!(result
             .config

@@ -134,7 +134,10 @@ pub fn mount_workspace(root: &Path) -> Result<(MountResult, WorkspaceState)> {
         return Err(MewseError::workspace_not_found(root));
     }
     // 可写性探测：书库必须可读写，避免后续静默失败。
-    let probe = root.join(format!(".mewse-write-probe-{}", uuid::Uuid::new_v4().simple()));
+    let probe = root.join(format!(
+        ".mewse-write-probe-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
     fs::write(&probe, b"probe").map_err(|e| {
         if e.kind() == std::io::ErrorKind::PermissionDenied {
             MewseError::permission_denied(root, "目录不可写")
@@ -181,7 +184,9 @@ pub fn list_books(root: &Path) -> Result<Vec<BookSummary>> {
         if is_reserved_entry(name) {
             continue;
         }
-        let book_file = path.join(META_DIR_NAME).join(crate::book::meta::BOOK_FILE_NAME);
+        let book_file = path
+            .join(META_DIR_NAME)
+            .join(crate::book::meta::BOOK_FILE_NAME);
         if !book_file.is_file() {
             continue;
         }
@@ -200,8 +205,13 @@ pub fn create_book(root: &Path, input: CreateBookInput, now: i64) -> Result<Book
     }
     let title = sanitize_title(&input.title)?;
     let existing = crate::fs::naming::existing_names(root);
-    if existing.iter().any(|name| name.eq_ignore_ascii_case(&title)) {
-        return Err(MewseError::name_conflict(format!("书库中已存在同名作品：{title}")));
+    if existing
+        .iter()
+        .any(|name| name.eq_ignore_ascii_case(&title))
+    {
+        return Err(MewseError::name_conflict(format!(
+            "书库中已存在同名作品：{title}"
+        )));
     }
 
     let folder_name = unique_name(&title, None, &existing);
@@ -227,7 +237,10 @@ pub fn create_book(root: &Path, input: CreateBookInput, now: i64) -> Result<Book
     let volume_id = new_id("vol");
     let doc_id = new_id("doc");
     let file_name = format!("{}第一章.txt", chapter_prefix(1));
-    let final_name = crate::book::meta::create_chapter_file(&layout.volume_dir(&first_volume_folder), &file_name)?;
+    let final_name = crate::book::meta::create_chapter_file(
+        &layout.volume_dir(&first_volume_folder),
+        &file_name,
+    )?;
     let doc = DocNode {
         doc_id,
         title: "第一章".to_string(),
@@ -269,7 +282,9 @@ pub fn update_book(root: &Path, book_id: &str, patch: BookUpdate, now: i64) -> R
                 .any(|name| name.eq_ignore_ascii_case(&title))
                 && !title.eq_ignore_ascii_case(&meta.title)
             {
-                return Err(MewseError::name_conflict(format!("书库中已存在同名作品：{title}")));
+                return Err(MewseError::name_conflict(format!(
+                    "书库中已存在同名作品：{title}"
+                )));
             }
             new_root = parent.join(&title);
             crate::fs::atomic::rename_path_robust(&book_root, &new_root)?;
@@ -309,7 +324,11 @@ pub fn update_book(root: &Path, book_id: &str, patch: BookUpdate, now: i64) -> R
 /// - `delete_local_files == false`：**仅从书架移除跟踪**，把作品文件夹移入 `.mewse/removed/`，
 ///   正文与历史数据完整保留，可从磁盘恢复；
 /// - `delete_local_files == true`：物理删除整个作品目录（不可恢复，前端需二次确认）。
-pub fn remove_book(root: &Path, book_id: &str, delete_local_files: bool) -> Result<RemoveBookResult> {
+pub fn remove_book(
+    root: &Path,
+    book_id: &str,
+    delete_local_files: bool,
+) -> Result<RemoveBookResult> {
     let (book_root, meta) = find_book(root, book_id)?;
 
     if delete_local_files {
@@ -367,7 +386,9 @@ fn find_book(root: &Path, book_id: &str) -> Result<(PathBuf, BookMeta)> {
         if is_reserved_entry(name) {
             continue;
         }
-        let book_file = path.join(META_DIR_NAME).join(crate::book::meta::BOOK_FILE_NAME);
+        let book_file = path
+            .join(META_DIR_NAME)
+            .join(crate::book::meta::BOOK_FILE_NAME);
         if !book_file.is_file() {
             continue;
         }
@@ -377,7 +398,9 @@ fn find_book(root: &Path, book_id: &str) -> Result<(PathBuf, BookMeta)> {
             }
         }
     }
-    Err(MewseError::workspace_not_found(format!("作品 {book_id} 不在书库中")))
+    Err(MewseError::workspace_not_found(format!(
+        "作品 {book_id} 不在书库中"
+    )))
 }
 
 /// 兼容旧调用：删除作品（等价于 `remove_book` 且 `delete_local_files = true`）。
@@ -391,7 +414,12 @@ pub fn current_time_ms() -> i64 {
 }
 
 /// 保留目录常量重导出，便于 IPC 层做展示过滤。
-pub const RESERVED_DIRS: [&str; 4] = [DRAFTS_DIR_NAME, META_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME];
+pub const RESERVED_DIRS: [&str; 4] = [
+    DRAFTS_DIR_NAME,
+    META_DIR_NAME,
+    TRASH_DIR_NAME,
+    WORLDBOOK_DIR_NAME,
+];
 
 #[cfg(test)]
 mod tests {
@@ -498,7 +526,10 @@ mod tests {
         assert_eq!(updated.title, "雾港来信（修订）");
         assert_eq!(updated.status, BookStatus::Completed);
         assert!(!dir.path().join("雾港来信").exists());
-        assert!(dir.path().join("雾港来信（修订）/_meta/book.json").is_file());
+        assert!(dir
+            .path()
+            .join("雾港来信（修订）/_meta/book.json")
+            .is_file());
 
         let books = list_books(dir.path()).unwrap();
         assert_eq!(books[0].title, "雾港来信（修订）");

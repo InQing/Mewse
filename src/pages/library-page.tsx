@@ -1,0 +1,143 @@
+import { ChevronRight, Folder, Plus } from 'lucide-react';
+import { useMemo } from 'react';
+
+import { BookCard } from '@/components/library/book-card';
+import { Brand } from '@/components/layout/brand';
+import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { Button } from '@/components/ui/button';
+import { toast, useAppStore, useUiStore } from '@/stores';
+import type { BookSummary } from '@/types/ipc';
+import { formatWordCount, greeting, shortenPath } from '@/lib/format';
+
+/**
+ * 书架首页。
+ *
+ * 顶部：应用标识 + 主题切换；书库路径条（点击切换书库）；
+ * 中部：标题区与新建作品入口；作品网格；底部书库汇总与切换入口。
+ *
+ * 严格遵循 UI 设计 §4.2：不放置用户头像、导入作品（M2）与码字日历（M4）等未实现入口。
+ */
+export function LibraryPage() {
+  const workspace = useAppStore((state) => state.workspace);
+  const openModal = useUiStore((state) => state.openModal);
+
+  const books = workspace?.books ?? [];
+  const totals = useMemo(() => {
+    const wordCount = books.reduce((sum, book) => sum + book.wordCount, 0);
+    return { wordCount, count: books.length };
+  }, [books]);
+
+  const handleOpenBook = (book: BookSummary) => {
+    // 工作台属于 M2 里程碑，M1 明确告知而不再渲染不可用的空工作台。
+    toast(`《${book.title}》已就绪，写作工作台将在下一阶段开放`, 'info');
+  };
+
+  const workspacePath = workspace?.workspacePath ?? '';
+
+  return (
+    <div className="flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
+      <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-[var(--line)] px-6 md:px-12">
+        <Brand />
+        <ThemeSwitcher />
+      </header>
+
+      <div className="mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 md:px-0 md:pt-[58px]">
+        {/* 书库路径条：点击打开「切换书库」 */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => openModal({ type: 'switch-workspace' })}
+            title="管理书库位置或切换到其他书库"
+            className="-ml-1 inline-flex min-w-0 items-center gap-2 rounded-md py-1 pl-1 pr-2.5 text-[13px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
+          >
+            <span className="flex items-center gap-1.5">
+              <Folder className="size-3.5 text-[var(--muted)]" aria-hidden />
+              我的书库
+            </span>
+            <span className="truncate font-mono text-[12px] text-[var(--muted)] max-[640px]:hidden">
+              {shortenPath(workspacePath, 4)}
+            </span>
+          </button>
+        </div>
+
+        {/* 标题与主要操作 */}
+        <div className="mb-12 mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <h1 className="mb-3 font-serif text-[35px] font-medium leading-tight tracking-[0.04em] text-[var(--ink)] max-[820px]:text-[29px]">
+              故事，从这里继续。
+            </h1>
+            <p className="m-0 text-[14px] text-[var(--muted)]">
+              {greeting()}，今天也写一点吧。
+            </p>
+          </div>
+          <div className="flex gap-2.5 max-[640px]:w-full">
+            <Button
+              variant="primary"
+              className="h-10 max-[640px]:flex-1"
+              onClick={() => openModal({ type: 'create-book' })}
+            >
+              <Plus className="size-4" aria-hidden />
+              新建作品
+            </Button>
+          </div>
+        </div>
+
+        {/* 作品区 */}
+        <div className="mb-[18px] flex items-center justify-between">
+          <h2 className="m-0 text-[14px] font-medium text-[var(--ink)]">
+            全部作品
+            <span className="ml-1.5 text-[12px] font-normal text-[var(--muted)]">
+              {totals.count}
+            </span>
+          </h2>
+        </div>
+
+        {books.length === 0 ? (
+          <EmptyLibrary onCreate={() => openModal({ type: 'create-book' })} />
+        ) : (
+          <div className="grid grid-cols-3 gap-6 max-[1150px]:gap-5 max-[820px]:gap-4 max-[640px]:grid-cols-1">
+            {books.map((book) => (
+              <BookCard key={book.bookId} book={book} onOpen={handleOpenBook} />
+            ))}
+          </div>
+        )}
+
+        {/* 底部汇总与切换入口 */}
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-[18px] max-[640px]:mb-5">
+          <span className="flex items-center gap-2 text-[12px] text-[var(--muted)]">
+            <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[var(--p-action)]" />
+            {totals.count} 部作品 · 共 {formatWordCount(totals.wordCount)} 字
+          </span>
+          <button
+            type="button"
+            onClick={() => openModal({ type: 'switch-workspace' })}
+            className="inline-flex items-center gap-1.5 rounded py-1 text-[13px] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+          >
+            切换书库
+            <ChevronRight className="size-3.5" aria-hidden />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyLibrary({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--sidebar)_50%,transparent)] px-6 py-16 text-center">
+      <div className="flex size-12 items-center justify-center rounded-full bg-[var(--active)] text-[var(--p-action)]">
+        <Plus className="size-5" aria-hidden />
+      </div>
+      <div>
+        <p className="mb-1.5 text-[14px] text-[var(--ink)]">这个书库还是空的</p>
+        <p className="m-0 text-[12.5px] leading-relaxed text-[var(--muted)]">
+          新建一部作品，Mewse 会为它创建标准目录：草稿箱、第一卷、回收站与元数据。
+        </p>
+      </div>
+      <Button variant="primary" onClick={onCreate}>
+        <Plus className="size-4" aria-hidden />
+        新建作品
+      </Button>
+    </div>
+  );
+}

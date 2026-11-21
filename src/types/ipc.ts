@@ -1,0 +1,278 @@
+/**
+ * 与 `mewse-core` / `src-tauri` 1:1 对应的 TypeScript 类型契约。
+ * 后端字段一律 `camelCase`，此处不得改名，仅可加注释。
+ */
+
+/* ------------------------------------------------------------------ *
+ * 统一错误模型（与 mewse_core::MewseError 的序列化形态一致）
+ * ------------------------------------------------------------------ */
+
+export type MewseErrorCode =
+  | 'WORKSPACE_NOT_FOUND'
+  | 'PERMISSION_DENIED'
+  | 'FILE_LOCKED'
+  | 'ENCODING_DECODE_FAILED'
+  | 'NAME_CONFLICT'
+  | 'INVALID_FILE_NAME'
+  | 'SYNC_TARGET_UNAVAILABLE'
+  | 'UNRESOLVED_CONFLICT_BLOCKING'
+  | 'CORRUPTION_RECOVERED'
+  | 'INTERNAL_IO';
+
+export interface MewseErrorPayload {
+  code: MewseErrorCode;
+  detail?: Record<string, unknown>;
+}
+
+/** 把后端错误载荷转成可读中文，供 Toast 与内联提示展示。 */
+export function describeError(err: unknown): string {
+  if (typeof err === 'string') return err;
+  if (!err || typeof err !== 'object') return '发生未知错误';
+  const payload = err as Partial<MewseErrorPayload> & { message?: string };
+  if (typeof payload.message === 'string' && payload.message.length > 0) {
+    return payload.message;
+  }
+  const detail = (payload.detail ?? {}) as Record<string, unknown>;
+  const pick = (key: string): string | undefined => {
+    const value = detail[key];
+    return typeof value === 'string' ? value : undefined;
+  };
+  switch (payload.code) {
+    case 'WORKSPACE_NOT_FOUND':
+      return `找不到书库或作品：${pick('path') ?? '路径无效'}`;
+    case 'PERMISSION_DENIED':
+      return `没有访问权限：${pick('path') ?? ''}（${pick('reason') ?? '系统拒绝'}）`;
+    case 'FILE_LOCKED':
+      return `文件被其他程序占用：${pick('path') ?? ''}`;
+    case 'ENCODING_DECODE_FAILED':
+      return `无法识别文件编码：${pick('path') ?? ''}`;
+    case 'NAME_CONFLICT':
+      return `名称已存在：${pick('target') ?? ''}`;
+    case 'INVALID_FILE_NAME':
+      return `名称不合法：${pick('reason') ?? ''}`;
+    case 'SYNC_TARGET_UNAVAILABLE':
+      return `云备份目录不可用：${pick('path') ?? ''}`;
+    case 'UNRESOLVED_CONFLICT_BLOCKING':
+      return '存在未解决的版本冲突，请先完成仲裁';
+    case 'CORRUPTION_RECOVERED':
+      return `数据已自动修复：${pick('message') ?? ''}`;
+    case 'INTERNAL_IO':
+      return `读写失败：${pick('message') ?? ''}`;
+    default:
+      return '发生未知错误';
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Level 1：app_config.json
+ * ------------------------------------------------------------------ */
+
+export const THEME_IDS = ['paper', 'white', 'green', 'dark'] as const;
+export type ThemeId = (typeof THEME_IDS)[number];
+
+export const THEME_LABELS: Record<ThemeId, string> = {
+  paper: '暖纸',
+  white: '纯白',
+  green: '淡绿',
+  dark: '暗夜',
+};
+
+export interface RecentWorkspace {
+  path: string;
+  lastOpenedAt: number;
+}
+
+export interface Typography {
+  fontFamily: string;
+  customFontName: string | null;
+  fontSize: number;
+  lineHeight: number;
+  paragraphGap: number;
+  measureWidth: number;
+  autoIndent: boolean;
+  dialogueHighlight: boolean;
+  typewriterScroll: boolean;
+}
+
+export interface PublishPreset {
+  indentFullWidth: boolean;
+  blankLineBetweenParagraphs: boolean;
+  prependTitle: boolean;
+  dividerStyle: string;
+}
+
+export interface WindowState {
+  width: number;
+  height: number;
+  maximized: boolean;
+  splitRatio: number;
+}
+
+export interface AppConfig {
+  schemaVersion: number;
+  deviceId: string;
+  deviceLabel: string;
+  lastWorkspacePath: string | null;
+  recentWorkspaces: RecentWorkspace[];
+  theme: string;
+  typography: Typography;
+  publishPreset: PublishPreset;
+  window: WindowState;
+}
+
+/* ------------------------------------------------------------------ *
+ * Level 2：.mewse/workspace_state.json
+ * ------------------------------------------------------------------ */
+
+export interface SyncTargetConfig {
+  kind: string;
+  path: string;
+  checkOnOpen: boolean;
+  autoPullCleanUpdates: boolean;
+}
+
+export interface DocCursor {
+  scrollTop: number;
+  cursorOffset: number;
+}
+
+export interface BookViewState {
+  lastOpenedDocId: string | null;
+  isSplit: boolean;
+  referenceDocId: string | null;
+  sidebarCollapsed: boolean;
+  collapsedVolumeIds: string[];
+  docCursors: Record<string, DocCursor>;
+}
+
+export interface WorkspaceState {
+  schemaVersion: number;
+  syncTarget: SyncTargetConfig | null;
+  lastOpenedBookId: string | null;
+  bookViewStates: Record<string, BookViewState>;
+}
+
+/* ------------------------------------------------------------------ *
+ * Level 3：_meta/book.json
+ * ------------------------------------------------------------------ */
+
+export type BookStatus = 'serializing' | 'completed' | 'paused';
+
+export const BOOK_STATUS_LABELS: Record<BookStatus, string> = {
+  serializing: '连载中',
+  completed: '已完结',
+  paused: '暂停',
+};
+
+export type CoverPresetId = 'tide' | 'mountain' | 'summer';
+
+export const COVER_PRESETS: { id: CoverPresetId; label: string }[] = [
+  { id: 'tide', label: '雾港' },
+  { id: 'mountain', label: '山间' },
+  { id: 'summer', label: '夏日' },
+];
+
+export interface Cover {
+  kind: string;
+  presetId: string;
+  customImageRelPath: string | null;
+}
+
+export interface DocNode {
+  docId: string;
+  title: string;
+  fileName: string;
+  order: number;
+  wordCount: number;
+  countedBaseline: number;
+  updatedAt: number;
+}
+
+export interface VolumeNode {
+  volumeId: string;
+  title: string;
+  folderName: string;
+  order: number;
+  updatedAt: number;
+  chapters: DocNode[];
+}
+
+export interface BookMeta {
+  schemaVersion: number;
+  bookId: string;
+  title: string;
+  author: string;
+  summary: string;
+  status: BookStatus;
+  cover: Cover;
+  createdAt: number;
+  updatedAt: number;
+  drafts: DocNode[];
+  volumes: VolumeNode[];
+}
+
+/* ------------------------------------------------------------------ *
+ * 书架与书库快照
+ * ------------------------------------------------------------------ */
+
+export interface BookSummary {
+  bookId: string;
+  title: string;
+  author: string;
+  summary: string;
+  status: BookStatus;
+  coverPreset: string;
+  wordCount: number;
+  docCount: number;
+  volumeCount: number;
+  createdAt: number;
+  updatedAt: number;
+  folderPath: string;
+}
+
+export interface WorkspaceSnapshot {
+  workspacePath: string;
+  books: BookSummary[];
+  totalWordCount: number;
+  cleanedTempFiles: number;
+  staleRecentPaths: string[];
+}
+
+export interface BootstrapResult {
+  config: AppConfig;
+  workspace: WorkspaceSnapshot | null;
+  workspaceState: WorkspaceState | null;
+  isFirstLaunch: boolean;
+}
+
+export interface RemoveBookResult {
+  bookId: string;
+  deletedFiles: boolean;
+  archivedFolder: string | null;
+}
+
+/* ------------------------------------------------------------------ *
+ * IPC 入参
+ * ------------------------------------------------------------------ */
+
+export interface CreateBookInput {
+  title: string;
+  author?: string;
+  summary?: string;
+  status?: BookStatus;
+  coverPreset?: CoverPresetId;
+}
+
+export interface BookUpdate {
+  title?: string;
+  author?: string;
+  summary?: string;
+  status?: BookStatus;
+  coverPreset?: CoverPresetId;
+}
+
+export interface PathProbeResult {
+  exists: boolean;
+  isDir: boolean;
+  writable: boolean;
+}

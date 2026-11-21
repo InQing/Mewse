@@ -166,11 +166,13 @@ mod tests {
         ensure_mewse_dir(dir.path()).unwrap();
         let path = workspace_state_path(dir.path());
 
-        let mut state = WorkspaceState::default();
-        state.sync_target = Some(SyncTargetConfig::cloud_folder(
-            "C:/Users/Author/OneDrive/MewseBackup",
-        ));
-        state.last_opened_book_id = Some("book-a1b2c3".to_string());
+        let mut state = WorkspaceState {
+            sync_target: Some(SyncTargetConfig::cloud_folder(
+                "C:/Users/Author/OneDrive/MewseBackup",
+            )),
+            last_opened_book_id: Some("book-a1b2c3".to_string()),
+            ..WorkspaceState::default()
+        };
         let view = state
             .book_view_states
             .entry("book-a1b2c3".to_string())
@@ -208,7 +210,10 @@ mod tests {
 
         let state = WorkspaceState::load_or_default(&path).unwrap();
         assert_eq!(state, WorkspaceState::default());
-        assert!(dir.path().join(".mewse/workspace_state.corrupt.json").exists());
+        assert!(dir
+            .path()
+            .join(".mewse/workspace_state.corrupt.json")
+            .exists());
     }
 
     #[test]

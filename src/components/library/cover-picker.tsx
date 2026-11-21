@@ -1,0 +1,115 @@
+import { Check } from 'lucide-react';
+import type { ReactElement } from 'react';
+
+import { cn } from '@/lib/utils';
+
+/**
+ * 三套内置封面的视觉定义：与书架卡片使用同一套色板与插画，
+ * 保证选择器里看到的缩略图与最终卡片完全一致。
+ */
+export const COVER_ART: Record<
+  string,
+  { bg: string; ink: string; label: string; svg: ReactElement }
+> = {
+  tide: {
+    bg: '#546b65',
+    ink: '#eceddc',
+    label: '雾港',
+    svg: (
+      <path d="M-10 75Q35 50 78 74t82-2 80 0M-10 88Q40 64 82 86t87-4 74 4M135 55h31l-8 12h-16ZM150 32v23m0-20 14 16h-14" />
+    ),
+  },
+  mountain: {
+    bg: '#d7d5bc',
+    ink: '#535d4c',
+    label: '山间',
+    svg: <path d="m-10 90 52-60 31 38 45-54 56 65 34-28 39 39M61 80V55h25v25M70 55V42h7v13" />,
+  },
+  summer: {
+    bg: '#c5c7a7',
+    ink: '#4a5944',
+    label: '夏日',
+    svg: <path d="M46 91V48l34-23 35 23v43M60 91V60h18v31m20-38v14h-12V53M18 91h172" />,
+  },
+};
+
+export function coverArt(presetId: string) {
+  return COVER_ART[presetId] ?? COVER_ART.tide!;
+}
+
+interface CoverPickerProps {
+  value: string;
+  onChange: (presetId: string) => void;
+  /** 当前作品名，用于在缩略图里预览真实标题换行效果。 */
+  previewTitle?: string;
+  disabled?: boolean;
+  className?: string;
+}
+
+/** 封面预设选择器：以真实缩略图呈现，避免“只有文字选项”的抽象感。 */
+export function CoverPicker({
+  value,
+  onChange,
+  previewTitle,
+  disabled,
+  className,
+}: CoverPickerProps) {
+  const ids = Object.keys(COVER_ART);
+  const title = (previewTitle ?? '').trim() || '新的故事';
+
+  return (
+    <div
+      role="radiogroup"
+      aria-label="封面样式"
+      className={cn('grid grid-cols-3 gap-2.5', className)}
+    >
+      {ids.map((id) => {
+        const art = coverArt(id);
+        const selected = id === value;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={art.label}
+            disabled={disabled}
+            onClick={() => onChange(id)}
+            className={cn(
+              'group relative overflow-hidden rounded-md border transition-colors',
+              selected
+                ? 'border-[var(--p-action)] ring-2 ring-[var(--p-action)]/25'
+                : 'border-[var(--line)] hover:border-[var(--line-strong)]',
+              disabled && 'cursor-not-allowed opacity-60',
+            )}
+          >
+            <span
+              className="relative flex h-[88px] items-center justify-center overflow-hidden px-2.5 pb-2 pt-3"
+              style={{ background: art.bg, color: art.ink }}
+            >
+              <svg
+                aria-hidden
+                viewBox="0 0 220 120"
+                className="pointer-events-none absolute inset-x-0 -bottom-2 w-full opacity-40"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+              >
+                {art.svg}
+              </svg>
+              <span className="relative line-clamp-2 text-center font-serif text-[13px] leading-snug tracking-[0.12em]">
+                {title}
+              </span>
+            </span>
+            <span className="flex items-center justify-between bg-[var(--card)] px-2.5 py-1.5">
+              <span className="text-[11.5px] text-[var(--ink)]">{art.label}</span>
+              {selected ? (
+                <Check className="size-3 text-[var(--p-action)]" aria-hidden />
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

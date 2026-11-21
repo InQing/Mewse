@@ -35,7 +35,9 @@ pub fn sanitize_title(raw: &str) -> Result<String> {
     let collapsed = collapse_whitespace(&cleaned);
     let trimmed = collapsed.trim().trim_matches('.').trim();
     if trimmed.is_empty() {
-        return Err(MewseError::invalid_file_name("名称不能为空或全部为非法字符"));
+        return Err(MewseError::invalid_file_name(
+            "名称不能为空或全部为非法字符",
+        ));
     }
     let mut result = trimmed.to_string();
     while result.len() > MAX_NAME_BYTES {
@@ -179,7 +181,10 @@ mod tests {
 
     #[test]
     fn unique_name_keeps_first_free() {
-        let existing = vec!["001_雨夜来客.txt".to_string(), "001_雨夜来客 (2).txt".to_string()];
+        let existing = vec![
+            "001_雨夜来客.txt".to_string(),
+            "001_雨夜来客 (2).txt".to_string(),
+        ];
         let name = unique_name("001_雨夜来客", Some("txt"), &existing);
         assert_eq!(name, "001_雨夜来客 (3).txt");
     }

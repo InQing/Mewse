@@ -209,7 +209,9 @@ impl AppConfig {
     /// 设置主题，非法标识被拒绝。
     pub fn set_theme(&mut self, theme: &str) -> Result<()> {
         if !THEME_IDS.contains(&theme) {
-            return Err(MewseError::invalid_file_name(format!("未知主题标识：{theme}")));
+            return Err(MewseError::invalid_file_name(format!(
+                "未知主题标识：{theme}"
+            )));
         }
         self.theme = theme.to_string();
         Ok(())

@@ -4,8 +4,8 @@ pub mod library;
 pub mod meta;
 
 pub use library::{
-    create_book, delete_book, list_books, mount_workspace, remove_book, update_book,
-    BookSummary, BookUpdate, CreateBookInput, MountResult, RemoveBookResult,
+    create_book, delete_book, list_books, mount_workspace, remove_book, update_book, BookSummary,
+    BookUpdate, CreateBookInput, MountResult, RemoveBookResult,
 };
 pub use meta::{
     create_chapter_file, is_reserved_entry, BookLayout, BookMeta, BookStatus, Cover, DocNode,

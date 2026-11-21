@@ -28,7 +28,11 @@ pub fn tmp_path_for(target: &Path) -> PathBuf {
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "mewse".to_string());
-    parent.join(format!(".{file_name}.{}{}", Uuid::new_v4().simple(), TMP_SUFFIX))
+    parent.join(format!(
+        ".{file_name}.{}{}",
+        Uuid::new_v4().simple(),
+        TMP_SUFFIX
+    ))
 }
 
 /// 判断文件名是否属于内核自身的临时产物（`.mewse.tmp` / `.tmp` / 两段式中转名）。
@@ -42,7 +46,9 @@ pub fn is_temp_artifact(path: &Path) -> bool {
 /// 原子写入：`.tmp` → 写入 → `sync_all` → 退避重试 `rename`；最终失败时清理临时文件，
 /// 并以 [`MewseError::FileLocked`] 报告，绝不改动原文件。
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
-    let parent = path.parent().ok_or_else(|| MewseError::invalid_file_name("写入目标缺少父目录"))?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| MewseError::invalid_file_name("写入目标缺少父目录"))?;
     if !parent.as_os_str().is_empty() && !parent.exists() {
         fs::create_dir_all(parent).map_err(|e| io_err("创建目标父目录失败", &e))?;
     }
@@ -126,8 +132,14 @@ pub fn rename_path_robust(from: &Path, to: &Path) -> Result<()> {
     }
 
     // 回退路径：复制到同级临时目录，再替换。
-    let parent = to.parent().ok_or_else(|| MewseError::invalid_file_name("目标缺少父目录"))?;
-    let staging = parent.join(format!(".{}{}.mewse_swap_stage", Uuid::new_v4().simple(), ""));
+    let parent = to
+        .parent()
+        .ok_or_else(|| MewseError::invalid_file_name("目标缺少父目录"))?;
+    let staging = parent.join(format!(
+        ".{}{}.mewse_swap_stage",
+        Uuid::new_v4().simple(),
+        ""
+    ));
     copy_dir_recursive(from, &staging)?;
     match replace_with_retry(&staging, to) {
         Ok(()) => {

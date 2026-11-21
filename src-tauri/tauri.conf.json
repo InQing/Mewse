@@ -29,7 +29,26 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "icon": []
+    "targets": ["nsis", "dmg", "app"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "copyright": "Mewse（喵织梦）",
+    "category": "Productivity",
+    "shortDescription": "本地优先的中文写作桌面应用",
+    "longDescription": "Mewse 把作品保存为直观可读的本地文件夹，正文为纯文本，支持四套护眼主题与书库切换。",
+    "windows": {
+      "nsis": {
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
   }
 }

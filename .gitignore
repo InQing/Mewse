@@ -40,3 +40,8 @@ dist/
 target/test-tmp/
 src-tauri/target/
 *.tsbuildinfo
+
+# UI 自检截图（本地临时产物）
+shots/
+.taste-skill/
+target/cl-tmp/

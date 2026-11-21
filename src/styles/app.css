@@ -1,0 +1,44 @@
+/* ==========================================================================
+   Mewse 应用级样式：主题 Token 之外的必要补充。
+   Tailwind 负责布局与工具类，本文件只承载无法用工具类表达的细节。
+   ========================================================================== */
+
+/* 正文与标题统一走衬线，克制后台感；界面控件保持无衬线。 */
+.font-serif,
+.font-serif * {
+  font-family: var(--editor-font);
+}
+
+/* 长标题最多两行，超出省略，避免撑破卡片。 */
+.line-clamp-2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 原生输入框的自动填充底色在深色主题下会发白，统一压制。 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
+  transition: background-color 9999s ease-out;
+}
+
+/* 拖动窗口时禁用文本选择，避免误选。 */
+[data-tauri-drag-region] {
+  user-select: none;
+}
+
+/* 统一焦点环宽度，保证深色主题下仍可辨识。 */
+:where(button, a, [role='menuitem'], [role='radio'], [role='switch']):focus-visible {
+  outline-offset: 2px;
+}

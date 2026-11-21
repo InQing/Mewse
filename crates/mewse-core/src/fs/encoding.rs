@@ -62,7 +62,7 @@ pub fn purify_paragraphs(text: &str) -> Vec<String> {
     let mut lines: Vec<String> = normalized
         .split('\n')
         .map(|line| {
-            line.trim_start_matches(|c: char| c == '\u{3000}' || c == '\t' || c == ' ')
+            line.trim_start_matches(['\u{3000}', '\t', ' '])
                 .trim_end()
                 .to_string()
         })
@@ -89,7 +89,6 @@ pub fn write_plain_text(path: &std::path::Path, content: &str) -> Result<()> {
 pub fn is_utf8(encoding: &str) -> bool {
     encoding.starts_with("utf-8")
 }
-
 
 #[cfg(test)]
 mod tests {

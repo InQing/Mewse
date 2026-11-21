@@ -1,0 +1,227 @@
+//! IPC 命令层：薄封装，全部业务逻辑下沉到 `mewse-core`。
+//!
+//! 入参一律 `camelCase` JSON；错误统一由 [`mewse_core::MewseError`] 序列化为
+//! `{ code: "SCREAMING_SNAKE_CASE", detail: {...} }`，与前端 `MewseErrorPayload` 1:1 对应。
+
+use std::path::PathBuf;
+
+use mewse_core::app::{
+    bootstrap, load_workspace_state, mount_and_remember, read_book_meta, remember_opened_book,
+    BootstrapResult, WorkspaceSnapshot,
+};
+use mewse_core::book::library::{
+    create_book, current_time_ms, list_books, remove_book, update_book, BookSummary, BookUpdate,
+    CreateBookInput, RemoveBookResult,
+};
+use mewse_core::book::meta::BookMeta;
+use mewse_core::config::app::AppConfig;
+use mewse_core::config::workspace::WorkspaceState;
+use mewse_core::error::MewseError;
+use serde::Serialize;
+
+use crate::AppState;
+
+pub type IpcResult<T> = Result<T, MewseError>;
+
+/// 路径探测结果（不创建任何文件）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PathProbeResult {
+    pub exists: bool,
+    pub is_dir: bool,
+    pub writable: bool,
+}
+
+fn join_err(err: tauri::Error) -> MewseError {
+    MewseError::internal_io(format!("后台任务执行失败：{err}"))
+}
+
+/// 应用与书库引导：读取 Level 1 配置并自动恢复上次书库。
+#[tauri::command]
+pub async fn bootstrap_app(state: tauri::State<'_, AppState>) -> IpcResult<BootstrapResult> {
+    let app_data = state.app_data_dir();
+    tauri::async_runtime::spawn_blocking(move || bootstrap(&app_data))
+        .await
+        .map_err(join_err)?
+}
+
+/// 选择或创建书库：校验可读写、初始化 `.mewse/` 并挂载。
+#[tauri::command]
+pub async fn select_or_create_workspace(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> IpcResult<WorkspaceSnapshot> {
+    let app_data = state.app_data_dir();
+    let root = PathBuf::from(path);
+    let (config, snapshot, _ws) =
+        tauri::async_runtime::spawn_blocking(move || mount_and_remember(&app_data, &root))
+            .await
+            .map_err(join_err)??;
+    state.set_config(config);
+    Ok(snapshot)
+}
+
+/// 切换书库：语义上要求前端先完成保存与冲突检查，磁盘行为与“选择书库”一致。
+#[tauri::command]
+pub async fn switch_workspace(
+    state: tauri::State<'_, AppState>,
+    path: String,
+) -> IpcResult<WorkspaceSnapshot> {
+    select_or_create_workspace(state, path).await
+}
+
+/// 刷新书架：只读各作品 `_meta/book.json` 汇总，不遍历章节正文。
+#[tauri::command]
+pub async fn list_books_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+) -> IpcResult<Vec<BookSummary>> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || list_books(&root))
+        .await
+        .map_err(join_err)?
+}
+
+/// 新建作品：重名拦截、标准目录初始化、默认第一卷与首章骨架。
+#[tauri::command]
+pub async fn create_book_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    input: CreateBookInput,
+) -> IpcResult<BookSummary> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || create_book(&root, input, current_time_ms()))
+        .await
+        .map_err(join_err)?
+}
+
+/// 编辑作品信息：标题变更联动作品文件夹重命名，失败自动回滚。
+#[tauri::command]
+pub async fn update_book_meta(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    patch: BookUpdate,
+) -> IpcResult<BookSummary> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || {
+        update_book(&root, &book_id, patch, current_time_ms())
+    })
+    .await
+    .map_err(join_err)?
+}
+
+/// 从书架移除或物理删除作品。
+///
+/// `delete_local_files = false`：仅移除跟踪，作品目录归档到 `.mewse/removed/`；
+/// `true`：物理删除整个作品目录（不可恢复，前端必须二次确认）。
+#[tauri::command]
+pub async fn delete_or_remove_book(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    delete_local_files: bool,
+) -> IpcResult<RemoveBookResult> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || remove_book(&root, &book_id, delete_local_files))
+        .await
+        .map_err(join_err)?
+}
+
+/// 读取当前应用配置（主题、排版、最近书库）。
+#[tauri::command]
+pub async fn get_app_config(state: tauri::State<'_, AppState>) -> IpcResult<AppConfig> {
+    Ok(state.config())
+}
+
+/// 切换护眼主题并立即持久化到 `app_config.json`。
+#[tauri::command]
+pub async fn update_theme(
+    state: tauri::State<'_, AppState>,
+    theme: String,
+) -> IpcResult<AppConfig> {
+    let mut config = state.config();
+    config.set_theme(&theme)?;
+    config.save(&state.config_path())?;
+    state.set_config(config.clone());
+    Ok(config)
+}
+
+/// 记录当前打开的作品，供下次冷启动恢复。
+#[tauri::command]
+pub async fn remember_opened_book_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: Option<String>,
+) -> IpcResult<WorkspaceState> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || remember_opened_book(&root, book_id.as_deref()))
+        .await
+        .map_err(join_err)?
+}
+
+/// 读取书库状态（`workspace_state.json`）。
+#[tauri::command]
+pub async fn get_workspace_state(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+) -> IpcResult<WorkspaceState> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || load_workspace_state(&root))
+        .await
+        .map_err(join_err)?
+}
+
+/// 读取单部作品完整元数据。
+#[tauri::command]
+pub async fn get_book_detail(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+) -> IpcResult<BookMeta> {
+    let _ = &state;
+    let root = PathBuf::from(workspace_path);
+    tauri::async_runtime::spawn_blocking(move || read_book_meta(&root, &book_id))
+        .await
+        .map_err(join_err)?
+}
+
+/// 探测路径存在性与可写性（不创建任何文件）。
+#[tauri::command]
+pub async fn probe_workspace_path(path: String) -> IpcResult<PathProbeResult> {
+    let target = PathBuf::from(&path);
+    let exists = target.exists();
+    let is_dir = target.is_dir();
+    let writable = if is_dir {
+        let probe = target.join(format!(".mewse-probe-{}", short_token()));
+        match std::fs::write(&probe, b"p") {
+            Ok(()) => {
+                let _ = std::fs::remove_file(&probe);
+                true
+            }
+            Err(_) => false,
+        }
+    } else {
+        false
+    };
+    Ok(PathProbeResult {
+        exists,
+        is_dir,
+        writable,
+    })
+}
+
+fn short_token() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{nanos:x}")
+}

@@ -4,6 +4,12 @@
    所有界面色值必须经由本文件的变量取用，禁止在组件内硬编码颜色。
    ========================================================================== */
 
+@import 'tailwindcss';
+
+/* Tailwind v4 默认扫描工作区；显式声明源码范围，避免误扫构建产物。 */
+@source '../../index.html';
+@source '../**/*.{ts,tsx}';
+
 :root {
   /* —— 基础尺度 —— */
   --s-1: 4px;
@@ -184,7 +190,14 @@ p {
 
 :focus-visible {
   outline: 2px solid var(--p-action);
-  outline-offset: 3px;
+  outline-offset: 2px;
+}
+
+/* 输入类控件由自身边框表达焦点，避免与全局 outline 叠加成双环。 */
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
 }
 
 ::selection {
