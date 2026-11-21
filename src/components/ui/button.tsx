@@ -9,12 +9,14 @@ import { cn } from '@/lib/utils';
  * 高度与圆角与原型保持一致，触控目标不小于 36px。
  */
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:pointer-events-none disabled:opacity-50',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-[13px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-40',
   {
     variants: {
       variant: {
         // 用显式 style 变量而非 bg-[var(--x)]，避免 Tailwind 对含逗号的 color-mix 值解析失败。
         primary: 'text-[var(--p-action-ink)]',
+        // Tailwind v4 无法从 `var()` 推断 `border-[...]` 是颜色还是宽度，
+        // 必须用 `border-color-` 显式指明，否则整个类不会被生成。
         secondary: 'border border-[var(--line-strong)] bg-[var(--card)] text-[var(--ink)] hover:bg-[var(--hover)]',
         ghost: 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
         text: 'px-0 text-[var(--muted)] hover:text-[var(--ink)]',
@@ -73,7 +75,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
                     : variant
                       ? SOLID_BACKGROUND[variant]
                       : undefined,
-                opacity: props.disabled ? 0.45 : undefined,
+                
               }
             : style
         }

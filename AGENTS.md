@@ -72,7 +72,12 @@ Mewse/
 
 ### 前端设计原则
 
-- 保持界面简洁干净，非必要**禁止**出现作为解释的“小字”。
+- **保持界面简洁干净，非必要禁止出现作为解释的「小字」。**
+  简单、易理解的功能，弹窗描述、字段说明、灰色辅助文字对用户几乎没有提醒价值，
+  只会增加视觉噪音。优先通过标题、按钮文案与占位符表达意图。
+- 以下情形允许保留必要文字：不可逆操作的**影响对象与后果**（删除/移除/覆盖）、
+  输入的**实时校验反馈**、错误提示。这类信息属于安全边界，不是解释性包装。
+- 表单占位符（`placeholder`）只写"该输什么"，不写"为什么"。
 
 ### 协作约定
 
@@ -107,6 +112,9 @@ Mewse/
 - **任何写盘失败都不得破坏原文件**：禁止直接覆盖写入，必须走 `.mewse.tmp` + `sync_all` + 退避 `rename`。
 - **系统临时目录在受限环境不可写**：MSVC 编译中间文件与 `tempfile` 都会被拒绝，测试一律使用工作区内临时目录（`target/test-tmp`），构建时设置 `TEMP`/`TMP`。
 - **Tailwind v4 必须显式 `@import "tailwindcss"`**：仅装插件不会生成任何工具类，症状是页面完全失去布局。
+- **`button { border: 0; background: none }` 这类重置必须写成 `:where(button)`**：否则特异性与 `.border` 相同、声明更晚，会把所有按钮的描边和底色压掉。
+- **Tailwind v4 需要 `--tw-border-style: solid` 有全局默认值**：`border` 工具类写作 `border-style: var(--tw-border-style)`，变量未初始化时浏览器判为非法、回落 `none`，表现为边框宽度是 1px 却完全不显示。
+- **诊断 UI 问题先确认真实 DOM**：本喵曾长时间对一个不存在的按钮做样式检测（引导页未渲染），得到了一串误导性的 `0px` 结论。先断言元素存在与页面状态。
 - **实底按钮背景不要用 `bg-[var(--x)]`**：含逗号的 `color-mix` 值会让 Tailwind 工具类解析失败，改用内联样式。
 - **pnpm 11+ 的构建白名单键名是 `allowBuilds`（对象），不是 `onlyBuiltDependencies`（列表）**：旧键被静默忽略，症状是全新克隆时 `pnpm install` 直接失败（`ERR_PNPM_IGNORED_BUILDS`）。配置写在 `pnpm-workspace.yaml`。
 - **不要用 `Write` 整体覆盖 `package.json`**：会丢掉 `dependencies` / `devDependencies`，必须用 `pnpm add` 增删或先读取再局部编辑。

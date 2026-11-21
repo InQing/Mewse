@@ -2,7 +2,7 @@ import { AlertTriangle, FolderOpen, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { coverArt, CoverPicker } from '@/components/library/cover-picker';
+import { CoverPicker } from '@/components/library/cover-picker';
 import {
   Modal,
   ModalContent,
@@ -11,7 +11,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '@/components/ui/modal';
-import { FieldHint, FieldLabel, Input, Textarea } from '@/components/ui/input';
+import { FieldLabel, Input, Textarea } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/segmented';
 import { pickDirectory } from '@/services/ipc';
 import { toast, useAppStore, useLibraryStore, useUiStore } from '@/stores';
@@ -95,9 +95,6 @@ function CreateBookModal({ onClose }: { onClose: () => void }) {
       <ModalContent size="md" aria-describedby="create-book-desc">
         <ModalHeader>
           <ModalTitle>新建作品</ModalTitle>
-          <ModalDescription id="create-book-desc">
-            将在当前书库中创建作品文件夹，并初始化草稿箱、第一卷、回收站与元数据。
-          </ModalDescription>
         </ModalHeader>
 
         <div className="space-y-4">
@@ -118,10 +115,9 @@ function CreateBookModal({ onClose }: { onClose: () => void }) {
               }}
             />
             {willRename ? (
-              <FieldHint>
-                文件夹名将保存为 <span className="font-mono">{safeName || '（空）'}</span>
-                ，显示标题仍保留你输入的完整名称。
-              </FieldHint>
+              <p className="mt-1.5 text-[11.5px] text-[var(--muted)]">
+                文件夹将命名为 <span className="font-mono">{safeName || '（空）'}</span>
+              </p>
             ) : null}
           </div>
 
@@ -148,7 +144,7 @@ function CreateBookModal({ onClose }: { onClose: () => void }) {
               value={summary}
               maxLength={200}
               rows={2}
-              placeholder="留空则显示「还没有写简介」"
+              placeholder="可留空"
               onChange={(event) => setSummary(event.target.value)}
             />
           </div>
@@ -221,9 +217,6 @@ function EditBookModal({ book, onClose }: { book: BookSummary; onClose: () => vo
       <ModalContent size="md">
         <ModalHeader>
           <ModalTitle>作品信息</ModalTitle>
-          <ModalDescription>
-            修改名称会同步重命名本地作品文件夹；若文件夹被占用导致失败，将自动回滚且不改动任何文件。
-          </ModalDescription>
         </ModalHeader>
 
         <div className="space-y-4">
@@ -240,39 +233,20 @@ function EditBookModal({ book, onClose }: { book: BookSummary; onClose: () => vo
               }}
             />
             {willRenameFolder ? (
-              <FieldHint>
-                文件夹将由 <span className="font-mono">{book.title}</span> 重命名为{' '}
-                <span className="font-mono">{safeName || '（空）'}</span>
-                {safeName !== trimmed ? '（已自动过滤非法字符）' : ''}
-              </FieldHint>
+              <p className="mt-1.5 text-[11.5px] text-[var(--muted)]">
+                文件夹将重命名为 <span className="font-mono">{safeName || '（空）'}</span>
+              </p>
             ) : null}
           </div>
 
-          <div className="grid grid-cols-2 gap-4 max-[520px]:grid-cols-1">
-            <div>
-              <FieldLabel htmlFor="edit-book-author">作者</FieldLabel>
-              <Input
-                id="edit-book-author"
-                value={author}
-                maxLength={40}
-                onChange={(event) => setAuthor(event.target.value)}
-              />
-            </div>
-            <div>
-              <FieldLabel htmlFor="edit-book-cover">当前封面</FieldLabel>
-              <div
-                id="edit-book-cover"
-                className="flex h-[42px] items-center gap-2 rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3 text-[12.5px] text-[var(--muted)]"
-              >
-                <span
-                  aria-hidden
-                  className="size-4 rounded border border-black/10"
-                  style={{ background: coverArt(cover).bg }}
-                />
-                {coverArt(cover).label}
-                <span className="ml-auto text-[11px]">可在下方更换</span>
-              </div>
-            </div>
+          <div>
+            <FieldLabel htmlFor="edit-book-author">作者</FieldLabel>
+            <Input
+              id="edit-book-author"
+              value={author}
+              maxLength={40}
+              onChange={(event) => setAuthor(event.target.value)}
+            />
           </div>
 
           <div>
@@ -353,9 +327,8 @@ function RemoveBookModal({ book, onClose }: { book: BookSummary; onClose: () => 
         <ModalHeader>
           <ModalTitle>从书架移除{bookTitle(book.title)}？</ModalTitle>
           <ModalDescription>
-            仅从书架列表移除此作品，<strong className="text-[var(--ink)]">不会删除任何文稿</strong>。
-            作品文件夹会被移动到书库的隐藏目录 <span className="font-mono">.mewse/removed/</span>{' '}
-            中，之后仍可手动找回。
+            仅从书架列表移除，<strong className="text-[var(--ink)]">不会删除任何文稿</strong>，
+            作品文件夹会保留在本地可随时找回。
           </ModalDescription>
         </ModalHeader>
 
@@ -505,9 +478,6 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
       <ModalContent size="md">
         <ModalHeader>
           <ModalTitle>切换书库</ModalTitle>
-          <ModalDescription>
-            书库是一个普通本地文件夹。切换后书架会立即刷新为所选书库中的作品，原书库内容不会被移动或修改。
-          </ModalDescription>
         </ModalHeader>
 
         <div className="space-y-4">
@@ -526,7 +496,7 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
                 value={path}
                 autoFocus
                 spellCheck={false}
-                placeholder="例如 D:\Writing\另一部书库"
+                placeholder="选择或填入本地书库文件夹"
                 onChange={(event) => {
                   setPath(event.target.value);
                   setError(null);
@@ -543,10 +513,9 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
                 className="shrink-0"
               >
                 <FolderOpen className="size-4" aria-hidden />
-                浏览…
+                浏览
               </Button>
             </div>
-            <FieldHint>目录不存在时会自动创建并初始化为空白书库。</FieldHint>
           </div>
 
           {error ? <InlineError message={error} /> : null}

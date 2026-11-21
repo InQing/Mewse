@@ -137,6 +137,15 @@ html[data-theme='dark'] {
   box-sizing: border-box;
 }
 
+/*
+ * Tailwind v4 的 `border` 工具类写作 `border-style: var(--tw-border-style)`，
+ * 依赖该变量有值；若未初始化，浏览器会把 `border-style` 判为非法并回落为 none，
+ * 于是 border-width 虽为 1px 却完全不显示。这里给出全局默认值。
+ */
+:root {
+  --tw-border-style: solid;
+}
+
 html,
 body,
 #root {
@@ -163,7 +172,11 @@ textarea {
   color: inherit;
 }
 
-button {
+/*
+ * 基础重置必须保持最低特异性（:where 为 0），否则会以「同为 0,0,0,1、但声明更晚」
+ * 的方式压过 Tailwind 的 .border / .bg-[var(--x)] 等工具类，表现为按钮丢掉描边与底色。
+ */
+:where(button) {
   cursor: pointer;
   border: 0;
   background: none;

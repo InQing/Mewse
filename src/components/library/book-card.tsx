@@ -89,7 +89,7 @@ export function BookCard({ book, onOpen }: BookCardProps) {
             </span>
           </div>
           <p className="mb-[21px] mt-3 truncate text-[12px] text-[var(--muted)] max-[1150px]:text-[11px]">
-            {book.summary || '还没有写简介'}
+            {book.summary || '—'}
           </p>
           <div className="flex justify-between text-[11px] text-[var(--muted)] max-[820px]:flex-col max-[820px]:gap-1.5">
             <span>{formatWords(book.wordCount)}</span>

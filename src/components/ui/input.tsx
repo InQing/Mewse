@@ -49,10 +49,4 @@ function FieldLabel({ className, ...props }: React.LabelHTMLAttributes<HTMLLabel
   );
 }
 
-function FieldHint({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p className={cn('mt-1.5 text-[11.5px] leading-relaxed text-[var(--muted)]', className)} {...props} />
-  );
-}
-
-export { FieldHint, FieldLabel, Input, Textarea };
+export { FieldLabel, Input, Textarea };
