@@ -16,17 +16,36 @@
 
 ## 快速开始
 
-前置：Node.js ≥ 20、pnpm、Rust stable（MSVC 工具链）、Windows 需 WebView2。
+前置条件：
+
+| 依赖 | 要求 | 说明 |
+| :--- | :--- | :--- |
+| Node.js | ≥ 20 | 本机为 v24.14.0 |
+| pnpm | ≥ 10 | 本机为 12.4.2 |
+| Rust | stable（MSVC 工具链） | 本机装在 `D:\soft\rust`，已写入用户环境变量 |
+| MSVC 生成工具 | VS 2022 C++ 生成工具 | 由 rustc 链接器使用 |
+| WebView2 | Windows 10/11 已内置 | 本机为 157 |
+
+启动桌面端：
 
 ```bash
-pnpm install
-pnpm tauri:dev      # 启动桌面端
+pnpm install     # 首次或依赖变更后执行
+pnpm tauri:dev   # 启动真实桌面窗口（首次编译约 1–3 分钟，之后秒开）
 ```
 
-仅调试界面可以：
+> **需要新开一个终端**：Rust 环境变量是本次写入用户环境的，已打开的旧终端不会自动继承。
+> 若终端里仍提示找不到 `cargo`，重启终端或注销重新登录即可。
+
+仅调试界面（不启动 Rust 内核，使用演示数据）：
 
 ```bash
-pnpm dev            # 浏览器打开 http://localhost:1420（演示数据模式）
+pnpm dev         # 浏览器打开 http://localhost:1420
+```
+
+打包发布版：
+
+```bash
+pnpm tauri:build # 产物在 src-tauri/target/release/bundle/
 ```
 
 ## 常用命令

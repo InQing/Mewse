@@ -1,2 +1,10 @@
+# pnpm 11+ 的依赖构建脚本白名单。
+# 注意：键名必须是 `allowBuilds`（对象映射），旧版的 `onlyBuiltDependencies`（列表）
+# 自 pnpm 11 起被静默忽略，会导致全新克隆时 pnpm install 直接失败。
+#
+# 仅放行这两个需要下载/编译平台产物的受信任依赖：
+#   - esbuild：下载 win32-x64 / darwin-arm64 等原生二进制
+#   - @tauri-apps/cli：安装本地 CLI 运行器
 allowBuilds:
-  esbuild: set this to true or false
+  esbuild: true
+  '@tauri-apps/cli': true

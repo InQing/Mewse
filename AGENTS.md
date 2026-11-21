@@ -78,16 +78,9 @@ Mewse/
 
 ## 命令清单
 
-前置环境（本机已安装到 `D:\soft\rust`，非默认路径需显式指定）：
-
-```bash
-export RUSTUP_HOME='D:\soft\rust\rustup'
-export CARGO_HOME='D:\soft\rust\cargo'
-export PATH="/d/soft/rust/cargo/bin:$PATH"
-# 受限环境还需把临时目录指向工作区：
-export TEMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
-export TMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
-```
+本机 Rust 工具链安装在 `D:\soft\rust`（非默认位置），并已写入**用户级**环境变量
+（`RUSTUP_HOME`、`CARGO_HOME`、`PATH` 追加 `D:\soft\rust\cargo\bin`）。
+**新开的终端会自动继承**；已在运行的旧终端需要重启。
 
 | 目的 | 命令 |
 | :--- | :--- |
@@ -102,8 +95,19 @@ export TMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
 | 静态检查 | `cargo clippy -p mewse-core --all-targets` |
 | 桌面端开发 | `pnpm tauri:dev` |
 | 桌面端打包 | `pnpm tauri:build` |
-| 重新生成图标 | `python scripts/generate-icons.py` |
-| 界面自检截图 | `node scripts/ui-check.mjs`（需先 `pnpm dev`） |
+| 重新生成图标 | `pnpm icons` |
+| 界面自检截图 | `pnpm ui-check`（需先 `pnpm dev`） |
+
+**自动化/AI 环境内的临时前置**（旧终端不继承新环境变量时）：
+
+```bash
+export RUSTUP_HOME='D:\soft\rust\rustup'
+export CARGO_HOME='D:\soft\rust\cargo'
+export PATH="/d/soft/rust/cargo/bin:$PATH"
+# 受限环境还需把临时目录指向工作区，否则 MSVC 中间文件写入被拒：
+export TEMP='D:\Cat_Codes\Mewse\target\cl-tmp'
+export TMP='D:\Cat_Codes\Mewse\target\cl-tmp'
+```
 
 ## 红线与教训
 
@@ -113,4 +117,6 @@ export TMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
 - **系统临时目录在受限环境不可写**：MSVC 编译中间文件与 `tempfile` 都会被拒绝，测试一律使用工作区内临时目录（`target/test-tmp`），构建时设置 `TEMP`/`TMP`。
 - **Tailwind v4 必须显式 `@import "tailwindcss"`**：仅装插件不会生成任何工具类，症状是页面完全失去布局。
 - **实底按钮背景不要用 `bg-[var(--x)]`**：含逗号的 `color-mix` 值会让 Tailwind 工具类解析失败，改用内联样式。
+- **pnpm 11+ 的构建白名单键名是 `allowBuilds`（对象），不是 `onlyBuiltDependencies`（列表）**：旧键被静默忽略，症状是全新克隆时 `pnpm install` 直接失败（`ERR_PNPM_IGNORED_BUILDS`）。配置写在 `pnpm-workspace.yaml`。
+- **不要用 `Write` 整体覆盖 `package.json`**：会丢掉 `dependencies` / `devDependencies`，必须用 `pnpm add` 增删或先读取再局部编辑。
 - `encoding_rs::decode` 返回三元组 `(Cow<str>, &Encoding, bool)`，第二个是实际使用的编码而非 `bool`。
