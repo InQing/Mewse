@@ -1,0 +1,344 @@
+//! Level 1：系统 `AppData/app_config.json` 全局配置层（本机固有，不随书库移动）。
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{io_err, MewseError, Result};
+use crate::fs::atomic::atomic_write;
+use crate::fs::naming::sanitize_title;
+
+/// 配置 Schema 版本，迁移时据此分支。
+pub const CONFIG_SCHEMA_VERSION: u32 = 1;
+
+/// 配置文件相对 `AppData` 目录的文件名。
+pub const CONFIG_FILE_NAME: &str = "app_config.json";
+
+/// 四套内置护眼主题标识。
+pub const THEME_IDS: [&str; 4] = ["paper", "white", "green", "dark"];
+
+fn default_schema_version() -> u32 {
+    CONFIG_SCHEMA_VERSION
+}
+
+fn default_theme() -> String {
+    "paper".to_string()
+}
+
+/// 最近书库条目。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentWorkspace {
+    pub path: String,
+    pub last_opened_at: i64,
+}
+
+/// 正文字体族预设标识。`customFontName` 非空时优先使用自定义字体。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Typography {
+    pub font_family: String,
+    pub custom_font_name: Option<String>,
+    pub font_size: u32,
+    pub line_height: f32,
+    pub paragraph_gap: f32,
+    pub measure_width: u32,
+    pub auto_indent: bool,
+    pub dialogue_highlight: bool,
+    pub typewriter_scroll: bool,
+}
+
+impl Default for Typography {
+    fn default() -> Self {
+        Self {
+            font_family: "serif-noto".to_string(),
+            custom_font_name: None,
+            font_size: 19,
+            line_height: 2.0,
+            paragraph_gap: 1.05,
+            measure_width: 680,
+            auto_indent: true,
+            dialogue_highlight: true,
+            typewriter_scroll: false,
+        }
+    }
+}
+
+/// 发布格式预设（作用于「复制本章」与「导出本章」）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishPreset {
+    pub indent_full_width: bool,
+    pub blank_line_between_paragraphs: bool,
+    pub prepend_title: bool,
+    pub divider_style: String,
+}
+
+impl Default for PublishPreset {
+    fn default() -> Self {
+        Self {
+            indent_full_width: true,
+            blank_line_between_paragraphs: false,
+            prepend_title: false,
+            divider_style: "———".to_string(),
+        }
+    }
+}
+
+/// 窗口几何与分屏比例。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    pub width: u32,
+    pub height: u32,
+    pub maximized: bool,
+    pub split_ratio: f32,
+}
+
+impl Default for WindowState {
+    fn default() -> Self {
+        Self {
+            width: 1360,
+            height: 860,
+            maximized: false,
+            split_ratio: 0.46,
+        }
+    }
+}
+
+/// Level 1 全局配置。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppConfig {
+    #[serde(default = "default_schema_version")]
+    pub schema_version: u32,
+    pub device_id: String,
+    pub device_label: String,
+    pub last_workspace_path: Option<String>,
+    #[serde(default)]
+    pub recent_workspaces: Vec<RecentWorkspace>,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    #[serde(default)]
+    pub typography: Typography,
+    #[serde(default)]
+    pub publish_preset: PublishPreset,
+    #[serde(default)]
+    pub window: WindowState,
+}
+
+impl AppConfig {
+    /// 全新装机时的初始配置：生成稳定 `deviceId`（用于码字统计分桶）。
+    pub fn fresh(device_label: impl Into<String>) -> Self {
+        Self {
+            schema_version: CONFIG_SCHEMA_VERSION,
+            device_id: new_device_id(),
+            device_label: device_label.into(),
+            last_workspace_path: None,
+            recent_workspaces: Vec::new(),
+            theme: default_theme(),
+            typography: Typography::default(),
+            publish_preset: PublishPreset::default(),
+            window: WindowState::default(),
+        }
+    }
+
+    /// 从磁盘加载；文件缺失时返回 `Ok(None)`，损坏时备份并重建（绝不阻断启动）。
+    pub fn load(path: &Path) -> Result<Option<Self>> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let bytes = std::fs::read(path).map_err(|e| io_err("读取全局配置失败", &e))?;
+        if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+            return Ok(None);
+        }
+        match serde_json::from_slice::<Self>(&bytes) {
+            Ok(mut config) => {
+                if !THEME_IDS.contains(&config.theme.as_str()) {
+                    config.theme = default_theme();
+                }
+                Ok(Some(config))
+            }
+            Err(err) => {
+                backup_corrupt(path);
+                Err(MewseError::CorruptionRecovered {
+                    message: format!("全局配置无法解析，已备份原文件并重建：{err}"),
+                })
+            }
+        }
+    }
+
+    /// 加载或初始化：返回 `(配置, 是否为新建)`。
+    pub fn load_or_init(path: &Path, device_label: impl Into<String>) -> Result<(Self, bool)> {
+        match Self::load(path) {
+            Ok(Some(config)) => Ok((config, false)),
+            Ok(None) => {
+                let config = Self::fresh(device_label);
+                Ok((config, true))
+            }
+            Err(MewseError::CorruptionRecovered { .. }) => {
+                let config = Self::fresh(device_label);
+                Ok((config, true))
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    /// 原子写盘。
+    pub fn save(&self, path: &Path) -> Result<()> {
+        let bytes = serde_json::to_vec_pretty(self)
+            .map_err(|e| MewseError::internal_io(format!("序列化全局配置失败：{e}")))?;
+        atomic_write(path, &bytes)
+    }
+
+    /// 记录一次书库挂载：更新 `lastWorkspacePath` 与最近列表（去重、按时间倒序、最多 8 条）。
+    pub fn remember_workspace(&mut self, root: &Path, now_ms: i64) {
+        let path = root.display().to_string();
+        self.last_workspace_path = Some(path.clone());
+        self.recent_workspaces.retain(|item| item.path != path);
+        self.recent_workspaces.insert(
+            0,
+            RecentWorkspace {
+                path,
+                last_opened_at: now_ms,
+            },
+        );
+        self.recent_workspaces.truncate(8);
+    }
+
+    /// 设置主题，非法标识被拒绝。
+    pub fn set_theme(&mut self, theme: &str) -> Result<()> {
+        if !THEME_IDS.contains(&theme) {
+            return Err(MewseError::invalid_file_name(format!("未知主题标识：{theme}")));
+        }
+        self.theme = theme.to_string();
+        Ok(())
+    }
+}
+
+/// 本机设备标识：`dev-` + 8 位十六进制。
+pub fn new_device_id() -> String {
+    let raw = uuid::Uuid::new_v4().simple().to_string();
+    format!("dev-{}", &raw[..8])
+}
+
+/// 设备友好名（写入 `deviceLabel`，用于后续同步明细展示）。
+pub fn default_device_label() -> String {
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| "Mewse".to_string());
+    sanitize_title(&host).unwrap_or_else(|_| "Mewse".to_string())
+}
+
+fn backup_corrupt(path: &Path) {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let backup = path.with_file_name(format!("app_config.corrupt-{stamp}.json"));
+    let _ = std::fs::copy(path, &backup);
+}
+
+/// 给定 `AppData` 根目录，返回配置文件路径。
+pub fn config_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join(CONFIG_FILE_NAME)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_config_has_stable_defaults() {
+        let config = AppConfig::fresh("测试机");
+        assert_eq!(config.schema_version, CONFIG_SCHEMA_VERSION);
+        assert!(config.device_id.starts_with("dev-"));
+        assert_eq!(config.device_id.len(), 12);
+        assert_eq!(config.theme, "paper");
+        assert!(config.typography.auto_indent);
+    }
+
+    #[test]
+    fn save_then_load_roundtrip() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        let mut config = AppConfig::fresh("测试机");
+        config.set_theme("dark").unwrap();
+        config.remember_workspace(Path::new("D:/Writing/MewseLibrary"), 1_795_180_800_000);
+        config.save(&path).unwrap();
+
+        let loaded = AppConfig::load(&path).unwrap().unwrap();
+        assert_eq!(loaded, config);
+        assert_eq!(loaded.recent_workspaces[0].path, "D:/Writing/MewseLibrary");
+    }
+
+    #[test]
+    fn remember_workspace_deduplicates_and_caps() {
+        let mut config = AppConfig::fresh("测试机");
+        for i in 0..12 {
+            config.remember_workspace(Path::new(&format!("D:/lib{i}")), i as i64);
+        }
+        config.remember_workspace(Path::new("D:/lib5"), 999);
+        assert_eq!(config.recent_workspaces.len(), 8);
+        assert_eq!(config.recent_workspaces[0].path, "D:/lib5");
+        assert_eq!(
+            config
+                .recent_workspaces
+                .iter()
+                .filter(|w| w.path == "D:/lib5")
+                .count(),
+            1
+        );
+        assert_eq!(config.last_workspace_path.as_deref(), Some("D:/lib5"));
+    }
+
+    #[test]
+    fn invalid_theme_is_rejected() {
+        let mut config = AppConfig::fresh("测试机");
+        assert!(config.set_theme("neon").is_err());
+        assert_eq!(config.theme, "paper");
+    }
+
+    #[test]
+    fn corrupt_config_is_backed_up_and_recovers() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(&path, b"{ not json ").unwrap();
+        let err = AppConfig::load(&path).unwrap_err();
+        assert!(matches!(err, MewseError::CorruptionRecovered { .. }));
+
+        let backups: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().contains("corrupt"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+
+        let (config, created) = AppConfig::load_or_init(&path, "测试机").unwrap();
+        assert!(created);
+        assert_eq!(config.theme, "paper");
+    }
+
+    #[test]
+    fn missing_optional_fields_fall_back_to_defaults() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+        )
+        .unwrap();
+        let config = AppConfig::load(&path).unwrap().unwrap();
+        assert_eq!(config.schema_version, CONFIG_SCHEMA_VERSION);
+        assert_eq!(config.theme, "paper");
+        assert!(config.recent_workspaces.is_empty());
+    }
+
+    #[test]
+    fn blank_config_file_is_treated_as_missing() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(&path, b"   \n").unwrap();
+        assert!(AppConfig::load(&path).unwrap().is_none());
+    }
+}

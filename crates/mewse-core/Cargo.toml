@@ -1,0 +1,20 @@
+[package]
+name = "mewse-core"
+description = "Mewse（喵织梦）平台无关纯 Rust 领域内核：三级存储、原子写盘、作品书架、目录树与同步引擎"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+encoding_rs.workspace = true
+chardetng.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

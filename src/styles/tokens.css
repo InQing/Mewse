@@ -1,0 +1,220 @@
+/* ==========================================================================
+   Mewse 护眼纸张主题 Token
+   继承并精修 prototype/styles.css 的四套主题（paper / white / green / dark），
+   所有界面色值必须经由本文件的变量取用，禁止在组件内硬编码颜色。
+   ========================================================================== */
+
+:root {
+  /* —— 基础尺度 —— */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --r-lg: 12px;
+  --r-md: 8px;
+  --r-sm: 6px;
+  --r-btn: 6px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* —— 字体 —— */
+  --font-display: 'Host Grotesk', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-text: 'Host Grotesk', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  --font-mono: 'SFMono-Regular', Consolas, 'Microsoft YaHei', monospace;
+  --editor-font: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+  --display-weight: 500;
+
+  /* —— 暖纸主题（默认）—— */
+  --bg: #f7f7f3;
+  --ink: #30362f;
+  --muted: #626b5e;
+  --card: #fdfdf9;
+  --line: #e3e5dc;
+  --line-strong: #cfd4c8;
+  --sidebar: #f1f3ed;
+  --paper: #fbfaf5;
+  --topbar: #f7f7f3;
+  --editor-ink: #363a31;
+  --dialogue: #5c724e;
+  --hover: #e9ece3;
+  --active: #e2e8dc;
+  --danger: #a54b42;
+  --theme-dot: #efe8d4;
+  --tag-bg: #e5ecdf;
+  --tag-ink: #506748;
+  --tag-done-bg: #edece5;
+  --tag-done-ink: #6a665d;
+  --sync-ok: #709166;
+  --sync-warn: #c78b3e;
+  --p-action: #526c5a;
+  --p-action-ink: #ffffff;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --shadow: 0 16px 60px #25302318, 0 2px 12px #2530230b;
+  --shadow-card: 0 8px 24px #2530230a;
+
+  /* —— 正文排版（由设置面板实时覆盖）—— */
+  --font-size: 19px;
+  --line-height: 2;
+  --para-gap: 1.05em;
+  --measure: 680px;
+
+  color-scheme: light;
+}
+
+html[data-theme='white'] {
+  --bg: #f6f7f7;
+  --paper: #ffffff;
+  --topbar: #ffffff;
+  --sidebar: #f5f6f6;
+  --card: #ffffff;
+  --ink: #343939;
+  --editor-ink: #333837;
+  --line: #e4e7e6;
+  --hover: #ecefed;
+  --active: #e3e9e3;
+  --theme-dot: #ffffff;
+}
+
+html[data-theme='green'] {
+  --bg: #eff3eb;
+  --paper: #f5f8ef;
+  --topbar: #f3f6ef;
+  --sidebar: #e9efe3;
+  --card: #f8faf4;
+  --ink: #344235;
+  --editor-ink: #354134;
+  --line: #dce3d5;
+  --hover: #e1e9da;
+  --active: #d8e3d0;
+  --theme-dot: #d8e4ce;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #232824;
+  --paper: #292e29;
+  --topbar: #242924;
+  --sidebar: #222722;
+  --ink: #e5e8df;
+  --muted: #a5aea1;
+  --editor-ink: #d6dacc;
+  --card: #2c322c;
+  --line: #3b4239;
+  --line-strong: #535e50;
+  --dialogue: #a7b898;
+  --hover: #343b33;
+  --active: #3b493a;
+  --p-action: #9eb298;
+  --p-action-ink: #1e291f;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --theme-dot: #3a443b;
+  --tag-bg: #364436;
+  --tag-ink: #c5d6bf;
+  --tag-done-bg: #363a35;
+  --tag-done-ink: #acb3a8;
+  --sync-ok: #8cb282;
+  --sync-warn: #d89c52;
+  --shadow: 0 16px 60px #00000055, 0 2px 12px #00000033;
+  --shadow-card: 0 8px 24px #00000033;
+}
+
+/* ==========================================================================
+   全局基础样式
+   ========================================================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-text);
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+button,
+a,
+input,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  touch-action: manipulation;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--p-action);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--p-action) 24%, transparent);
+}
+
+/* 细滚动条，避免在纸张界面上出现粗重滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

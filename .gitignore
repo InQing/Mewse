@@ -34,3 +34,9 @@ Thumbs.db
 
 # 依赖目录（如后续引入）
 node_modules/
+
+# Mewse 构建产物与本地测试临时目录
+dist/
+target/test-tmp/
+src-tauri/target/
+*.tsbuildinfo
