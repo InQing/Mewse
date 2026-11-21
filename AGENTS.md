@@ -70,6 +70,10 @@ Mewse/
 - 状态管理按领域拆 Store，依赖方向单向：Settings → App → Library。
 - 弹窗统一由 `useUiStore` 的 `modal` 字段驱动，保证同一时刻只有一个模态。
 
+### 前端设计原则
+
+- 保持界面简洁干净，非必要**禁止**出现作为解释的“小字”。
+
 ### 协作约定
 
 - 无论何时，对齐`docs/V1文档/progress.md`，确保开发进度与文档记录保持一致。
@@ -79,44 +83,26 @@ Mewse/
 
 ## 命令清单
 
-本机 Rust 工具链安装在 `D:\soft\rust`（非默认位置），三个用户级环境变量已写入注册表。
+本机 Rust 工具链安装在 `D:\soft\rust`（非默认位置），用户级环境变量已写入注册表。
 
-**但不要依赖终端继承**：Windows 上注册表里的用户环境变量需 Explorer 广播 `WM_SETTINGCHANGE`
-且终端重启后才对进程可见，极易出现「已设置却仍找不到 cargo」。因此
-**`pnpm tauri:dev` / `pnpm tauri:build` 经由 `scripts/tauri-launcher.mjs` 启动**，
-该脚本会确定性补全 `RUSTUP_HOME` / `CARGO_HOME` / `PATH`，与终端环境无关。
-Rust 装在别处时用 `MEWSE_RUST_HOME` 覆盖。
-
-| 目的 | 命令 |
-| :--- | :--- |
-| 安装前端依赖 | `pnpm install` |
-| 前端开发服务器 | `pnpm dev`（固定 1420 端口） |
-| 前端类型检查 | `pnpm typecheck` |
-| 前端构建 | `pnpm build` |
-| 前端单元测试 | `pnpm test` |
-| 核心层单测 | `cargo test -p mewse-core` |
-| 全部 Rust 测试 | `cargo test` |
-| 代码格式化 | `cargo fmt --all` |
-| 静态检查 | `cargo clippy -p mewse-core --all-targets` |
-| 桌面端开发 | `pnpm tauri:dev`（自动补全 Rust 环境） |
-| 桌面端打包 | `pnpm tauri:build`（自动补全 Rust 环境） |
-| 重新生成图标 | `pnpm icons` |
-| 界面自检截图 | `pnpm ui-check`（需先 `pnpm dev`） |
-
-**自动化/AI 环境内的临时前置**（直接调用 `cargo` 而非走 launcher 时）：
-
-```bash
-export RUSTUP_HOME='D:\soft\rust\rustup'
-export CARGO_HOME='D:\soft\rust\cargo'
-export PATH="/d/soft/rust/cargo/bin:$PATH"
-# 受限环境还需把临时目录指向工作区，否则 MSVC 中间文件写入被拒：
-export TEMP='D:\Cat_Codes\Mewse\target\cl-tmp'
-export TMP='D:\Cat_Codes\Mewse\target\cl-tmp'
-```
+| 目的           | 命令                                       |
+| :------------- | :----------------------------------------- |
+| 安装前端依赖   | `pnpm install`                             |
+| 前端开发服务器 | `pnpm dev`（固定 1420 端口）               |
+| 前端类型检查   | `pnpm typecheck`                           |
+| 前端构建       | `pnpm build`                               |
+| 前端单元测试   | `pnpm test`                                |
+| 核心层单测     | `cargo test -p mewse-core`                 |
+| 全部 Rust 测试 | `cargo test`                               |
+| 代码格式化     | `cargo fmt --all`                          |
+| 静态检查       | `cargo clippy -p mewse-core --all-targets` |
+| 桌面端开发     | `pnpm tauri:dev`（自动补全 Rust 环境）     |
+| 桌面端打包     | `pnpm tauri:build`（自动补全 Rust 环境）   |
+| 重新生成图标   | `pnpm icons`                               |
+| 界面自检截图   | `pnpm ui-check`（需先 `pnpm dev`）         |
 
 ## 红线与教训
 
-- **除项目相关内容外，禁止删除用户磁盘下的任何文件。** 涉及用户文稿的删除必须二次确认，且优先采用归档（`.mewse/removed/`）而非物理删除。
 - **前端严禁直接触碰文件系统**：不得使用 `@tauri-apps/plugin-fs`，不得拼接物理路径；所有磁盘 I/O 必须经 `crates/mewse-core`。
 - **任何写盘失败都不得破坏原文件**：禁止直接覆盖写入，必须走 `.mewse.tmp` + `sync_all` + 退避 `rename`。
 - **系统临时目录在受限环境不可写**：MSVC 编译中间文件与 `tempfile` 都会被拒绝，测试一律使用工作区内临时目录（`target/test-tmp`），构建时设置 `TEMP`/`TMP`。
@@ -125,3 +111,4 @@ export TMP='D:\Cat_Codes\Mewse\target\cl-tmp'
 - **pnpm 11+ 的构建白名单键名是 `allowBuilds`（对象），不是 `onlyBuiltDependencies`（列表）**：旧键被静默忽略，症状是全新克隆时 `pnpm install` 直接失败（`ERR_PNPM_IGNORED_BUILDS`）。配置写在 `pnpm-workspace.yaml`。
 - **不要用 `Write` 整体覆盖 `package.json`**：会丢掉 `dependencies` / `devDependencies`，必须用 `pnpm add` 增删或先读取再局部编辑。
 - `encoding_rs::decode` 返回三元组 `(Cow<str>, &Encoding, bool)`，第二个是实际使用的编码而非 `bool`。
+```
