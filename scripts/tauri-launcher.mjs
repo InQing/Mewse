@@ -10,7 +10,7 @@
  *
  * 以子进程方式转交给 tauri CLI，保持 `pnpm tauri:dev` 的行为完全一致。
  */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -52,6 +52,75 @@ function ensureEnv() {
   return notes;
 }
 
+function checkWindowsIntegrity() {
+  if (process.platform !== 'win32') return;
+  const systemRoot = process.env.SystemRoot ?? 'C:\\Windows';
+  const icaclsExe = path.join(systemRoot, 'System32', 'icacls.exe');
+  const whoamiExe = path.join(systemRoot, 'System32', 'whoami.exe');
+
+  const targets = [
+    process.cwd(),
+    path.resolve('target', 'debug', 'mewse.exe'),
+    path.resolve('target', 'release', 'mewse.exe'),
+  ].filter((p) => fs.existsSync(p));
+
+  const flagged = [];
+  for (const target of targets) {
+    try {
+      const out = execFileSync(icaclsExe, [target], {
+        encoding: 'utf8',
+        timeout: 3000,
+        windowsHide: true,
+      });
+      if (/Low Mandatory Level/i.test(out)) {
+        flagged.push(target);
+      }
+    } catch {
+      // 诊断检查失败时不阻断正常启动流程
+    }
+  }
+
+  if (flagged.length === 0) return;
+
+  let processIsLow = false;
+  try {
+    const groups = execFileSync(whoamiExe, ['/groups'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      windowsHide: true,
+    });
+    processIsLow = /S-1-16-4096|Low Mandatory Level/i.test(groups);
+  } catch {
+    // 忽略 whoami 异常
+  }
+
+  if (processIsLow) {
+    console.warn(
+      [
+        '[mewse] 提示：当前进程处于 Windows 低完整性受限环境，Tauri 初始化 WebView2 数据目录',
+        '        (%LOCALAPPDATA%\\com.mewse.app) 时会被系统 MIC 策略拒绝（os error 5）。',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  const root = process.cwd();
+  console.warn(
+    [
+      '',
+      '[mewse] 警告：检测到以下路径仍带有 Windows Low Mandatory Level（低完整性）标签：',
+      ...flagged.map((item) => `        - ${item}`),
+      '        这会导致 Windows 启动 mewse.exe 时强制将进程降级为低完整性，从而在 Tauri',
+      '        初始化 %LOCALAPPDATA%\\com.mewse.app 时触发 Failed to setup app: 拒绝访问 (os error 5)。',
+      '',
+      '        请在当前 PowerShell 中执行以下两条命令恢复 Medium 完整性级别后重试：',
+      `          icacls "${root}" /grant:r "$($env:USERNAME):(OI)(CI)F"`,
+      `          icacls "${root}" /setintegritylevel "(OI)(CI)Medium"`,
+      '',
+    ].join('\n'),
+  );
+}
+
 function findCargo() {
   const direct = path.join(CARGO_BIN, 'cargo.exe');
   if (fs.existsSync(direct)) return direct;
@@ -62,6 +131,7 @@ const notes = ensureEnv();
 if (notes.length > 0) {
   console.log(`[mewse] 已补全构建环境：${notes.join('，')}`);
 }
+checkWindowsIntegrity();
 
 const cargo = findCargo();
 if (!cargo) {

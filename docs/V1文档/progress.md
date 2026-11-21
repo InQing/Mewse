@@ -51,8 +51,10 @@
 
 ## 已知环境约束
 
-- 桌面窗口在自动化沙箱内无法创建（GUI 窗口创建被系统拒绝），因此桌面端启动验证改由「真实磁盘集成测试 + 浏览器逐屏截图」双路径完成。
-  **在本机用户桌面执行 `pnpm tauri:dev` 可正常启动**，该命令链路已实测通过：Vite 启动 → Rust 编译 → `mewse.exe` 运行，仅在窗口创建一步被沙箱阻断。
+- **Windows 强制完整性标签（MIC）与沙箱遗留权限约束**：
+  - 在受限写入沙箱中操作工作区时，沙箱曾向项目根目录写入 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)` 继承标签。由于 Windows 会依据可执行文件自身的完整性标签降级子进程权限，继承了 `Low` 标签的 `target/debug/mewse.exe` 即便在本机桌面 PowerShell 中启动，也会被降级为低完整性进程，并在 Tauri 创建 `%LOCALAPPDATA%\com.mewse.app`（`tauri/src/manager/webview.rs`）时触发 `No-Write-Up` 策略拦截，表现为 `Failed to setup app: 拒绝访问。 (os error 5)`。
+  - 2026-11-21 已通过补齐用户目录继承完全控制权并将工作区完整性级别恢复为 `Medium` 解决该问题，实测验证 `pnpm tauri:dev` 可正常启动主窗口「Mewse 喵织梦」并完成 `%APPDATA%\com.mewse.app\app_config.json` 初始化。
+  - [`scripts/tauri-launcher.mjs`](../../scripts/tauri-launcher.mjs) 已补充 Windows 完整性标签前置检查，若再次残留 `Low Mandatory Level` 将在启动前输出明确诊断与恢复命令。
 - Rust 工具链安装在 `D:\soft\rust`，已写入用户级环境变量（`RUSTUP_HOME`、`CARGO_HOME`、`PATH`），新终端自动生效。
 - 构建与测试在受限环境下需将 `TEMP`/`TMP` 指向工作区（`target/cl-tmp`），否则 MSVC 中间文件与 `tempfile` 会被系统临时目录权限阻断。
 
