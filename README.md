@@ -33,8 +33,14 @@ pnpm install     # 首次或依赖变更后执行
 pnpm tauri:dev   # 启动真实桌面窗口（首次编译约 1–3 分钟，之后秒开）
 ```
 
-> **需要新开一个终端**：Rust 环境变量是本次写入用户环境的，已打开的旧终端不会自动继承。
-> 若终端里仍提示找不到 `cargo`，重启终端或注销重新登录即可。
+> **关于 Rust 环境变量**：本机 Rust 装在 `D:\soft\rust`（非默认位置），`cargo.exe`
+> 必须同时拿到 `RUSTUP_HOME` 才能定位工具链。这些变量已写入用户环境，但 Windows
+> 需要广播并重开终端才对进程可见，容易出现「明明设置了却仍报 `cargo metadata:
+> program not found`」。
+>
+> `pnpm tauri:dev` 已内置自举脚本（`scripts/tauri-launcher.mjs`）：启动前自动检测并
+> 补全 `RUSTUP_HOME` / `CARGO_HOME` / `PATH`，**不依赖终端环境变量**。若 Rust 装在别的
+> 位置，设置 `MEWSE_RUST_HOME` 指向其根目录即可。
 
 仅调试界面（不启动 Rust 内核，使用演示数据）：
 

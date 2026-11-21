@@ -44,6 +44,7 @@ Mewse/
 │   ├── styles/tokens.css     # 四套护眼主题 Token（唯一色值来源）+ Tailwind 入口
 │   └── styles/app.css        # 主题之外的少量补充样式
 ├── scripts/
+│   ├── tauri-launcher.mjs    # tauri dev/build 启动器：自动补全 Rust 环境变量
 │   ├── generate-icons.py     # 生成全平台应用图标
 │   └── ui-check.mjs          # 无头 Chrome 逐屏截图与交互断言
 └── docs/ · prototype/        # 设计文档与只读原型
@@ -78,9 +79,13 @@ Mewse/
 
 ## 命令清单
 
-本机 Rust 工具链安装在 `D:\soft\rust`（非默认位置），并已写入**用户级**环境变量
-（`RUSTUP_HOME`、`CARGO_HOME`、`PATH` 追加 `D:\soft\rust\cargo\bin`）。
-**新开的终端会自动继承**；已在运行的旧终端需要重启。
+本机 Rust 工具链安装在 `D:\soft\rust`（非默认位置），三个用户级环境变量已写入注册表。
+
+**但不要依赖终端继承**：Windows 上注册表里的用户环境变量需 Explorer 广播 `WM_SETTINGCHANGE`
+且终端重启后才对进程可见，极易出现「已设置却仍找不到 cargo」。因此
+**`pnpm tauri:dev` / `pnpm tauri:build` 经由 `scripts/tauri-launcher.mjs` 启动**，
+该脚本会确定性补全 `RUSTUP_HOME` / `CARGO_HOME` / `PATH`，与终端环境无关。
+Rust 装在别处时用 `MEWSE_RUST_HOME` 覆盖。
 
 | 目的 | 命令 |
 | :--- | :--- |
@@ -93,12 +98,12 @@ Mewse/
 | 全部 Rust 测试 | `cargo test` |
 | 代码格式化 | `cargo fmt --all` |
 | 静态检查 | `cargo clippy -p mewse-core --all-targets` |
-| 桌面端开发 | `pnpm tauri:dev` |
-| 桌面端打包 | `pnpm tauri:build` |
+| 桌面端开发 | `pnpm tauri:dev`（自动补全 Rust 环境） |
+| 桌面端打包 | `pnpm tauri:build`（自动补全 Rust 环境） |
 | 重新生成图标 | `pnpm icons` |
 | 界面自检截图 | `pnpm ui-check`（需先 `pnpm dev`） |
 
-**自动化/AI 环境内的临时前置**（旧终端不继承新环境变量时）：
+**自动化/AI 环境内的临时前置**（直接调用 `cargo` 而非走 launcher 时）：
 
 ```bash
 export RUSTUP_HOME='D:\soft\rust\rustup'
