@@ -139,10 +139,34 @@ try {
   await call('Runtime.enable');
   await call('Log.enable');
   await view(1440, 900);
+
+  /* ---------------------------- 首次启动引导页 ---------------------------- */
   await call('Page.navigate', { url });
-  await sleep(1600);
+  await sleep(800);
+  await evaluate(`sessionStorage.setItem('mewse:preview-first-launch', '1')`);
+  await call('Page.reload');
+  await sleep(1400);
+  await screenshot('m1-onboarding');
+  check(
+    '首次启动进入引导页',
+    await evaluate(`document.body.textContent.includes('安放你的故事')`),
+    true,
+  );
+  check(
+    '引导页不出现未实现的占位按钮',
+    await evaluate(
+      `![...document.querySelectorAll('button')].some(b => /导入作品|码字日历|工作台/.test(b.textContent))`,
+    ),
+    true,
+  );
+  await view(390, 844);
+  await screenshot('m1-onboarding-mobile');
+  await view(1440, 900);
+  await evaluate(`sessionStorage.removeItem('mewse:preview-first-launch')`);
 
   /* ---------------------------- 书架页 ---------------------------- */
+  await call('Page.reload');
+  await sleep(1400);
   await screenshot('m1-library');
   check('书架渲染作品卡片', await evaluate(`document.querySelectorAll('article').length`), 3);
   check(

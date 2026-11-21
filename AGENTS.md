@@ -16,26 +16,101 @@
 
 ## 代码目录
 
-目前尚未完善，开发流程中，请Agent逐步填齐此部分内容（只作为目录级的引导，不精确到每一个文件）。
+```text
+Mewse/
+├── crates/mewse-core/        # 【核心】平台无关纯 Rust 领域内核（唯一可读写磁盘的层）
+│   ├── src/error.rs          # MewseError 统一错误模型（IPC 载荷）
+│   ├── src/fs/               # 原子写入、编码嗅探、物理命名规范
+│   ├── src/config/           # Level 1 app_config.json / Level 2 workspace_state.json
+│   ├── src/book/             # Level 3 book.json、书架扫描、作品 CRUD
+│   ├── src/app.rs            # 冷启动引导 bootstrap 与书库挂载
+│   └── tests/                # 真实磁盘端到端集成测试
+├── src-tauri/                # Tauri v2 桌面壳（薄封装，不含业务逻辑）
+│   ├── src/lib.rs            # AppState 装配、窗口入口
+│   ├── src/ipc.rs            # IPC 命令层（入参 camelCase，错误直出 MewseError）
+│   ├── capabilities/         # 最小权限：仅 dialog 选择器，禁止任意 FS 与网络
+│   └── icons/                # 由 scripts/generate-icons.py 生成
+├── src/                      # 前端 React 19 + TypeScript（strict）
+│   ├── App.tsx               # 视图路由：booting / onboarding / library / error
+│   ├── pages/                # 引导页、书架页、工作台页（按里程碑递进）
+│   ├── components/
+│   │   ├── ui/               # Button / Input / Modal / DropdownMenu / Popover / Segmented / Toaster
+│   │   ├── layout/           # Brand、主题切换
+│   │   ├── library/          # 作品卡片、封面选择器
+│   │   └── modals/           # 业务弹窗宿主（新建/编辑/移除/删除/切换书库）
+│   ├── stores/index.ts       # Zustand：settings / app / library / ui
+│   ├── services/ipc.ts       # IPC 封装（唯一磁盘入口，浏览器预览模式仅用于界面自检）
+│   ├── types/ipc.ts          # 与 Rust 1:1 的强类型契约
+│   ├── styles/tokens.css     # 四套护眼主题 Token（唯一色值来源）+ Tailwind 入口
+│   └── styles/app.css        # 主题之外的少量补充样式
+├── scripts/
+│   ├── generate-icons.py     # 生成全平台应用图标
+│   └── ui-check.mjs          # 无头 Chrome 逐屏截图与交互断言
+└── docs/ · prototype/        # 设计文档与只读原型
+```
 
 ## 代码风格与约定
 
 ### 编码规范
 
-目前尚未完善，开发流程中，请Agent根据用户提出的规范与指示，逐步填齐此部分内容。
+**Rust（`crates/mewse-core`）**
+
+- 文件头用 `//!` 说明模块职责，公开函数用 `///` 写清副作用与失败语义；注释与文档一律中文。
+- 错误统一收敛为 `MewseError`，禁止 `unwrap()` 出现在库代码路径；错误信息需可展示给用户。
+- 所有写盘必须走 `fs::atomic_write`；目录重命名必须走 `rename_path_robust`（内含回滚）。
+- 单测与被测代码同文件（`#[cfg(test)] mod tests`）；跨模块流程写入 `crates/mewse-core/tests/`。
+- 提交前 `cargo fmt --all` 与 `cargo clippy --all-targets` 必须零告警。
+
+**TypeScript / React**
+
+- 严格模式，禁用 `any`；与后端交互的类型只在 `src/types/ipc.ts` 定义。
+- 组件文件 kebab-case，导出组件 PascalCase；样式一律使用 `var(--*)` Token，禁止硬编码颜色。
+- 磁盘操作只能经 `src/services/ipc.ts`，组件与 Store 不得直接 `invoke` 或使用 `@tauri-apps/plugin-fs`。
+- 状态管理按领域拆 Store，依赖方向单向：Settings → App → Library。
+- 弹窗统一由 `useUiStore` 的 `modal` 字段驱动，保证同一时刻只有一个模态。
 
 ### 协作约定
 
 - 无论何时，对齐`docs/V1文档/progress.md`，确保开发进度与文档记录保持一致。
 - 若发生架构、需求、设计等变更，**同步更新**涉及的文档。
 - 严格锁定 V1 范围，不实现世界书界面、AI 副驾驶、移动端适配或整书合并导出；界面上**不放置任何不可用的占位按钮**。
+- 每个里程碑（M1–M5）通过验收后，由 Agent 自主提交一次语义化 commit。
 
 ## 命令清单
 
-目前尚未完善，开发流程中，请Agent逐步填齐此部分内容
+前置环境（本机已安装到 `D:\soft\rust`，非默认路径需显式指定）：
+
+```bash
+export RUSTUP_HOME='D:\soft\rust\rustup'
+export CARGO_HOME='D:\soft\rust\cargo'
+export PATH="/d/soft/rust/cargo/bin:$PATH"
+# 受限环境还需把临时目录指向工作区：
+export TEMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
+export TMP="D:\\Cat_Codes\\Mewse\\target\\cl-tmp"
+```
+
+| 目的 | 命令 |
+| :--- | :--- |
+| 安装前端依赖 | `pnpm install` |
+| 前端开发服务器 | `pnpm dev`（固定 1420 端口） |
+| 前端类型检查 | `pnpm typecheck` |
+| 前端构建 | `pnpm build` |
+| 前端单元测试 | `pnpm test` |
+| 核心层单测 | `cargo test -p mewse-core` |
+| 全部 Rust 测试 | `cargo test` |
+| 代码格式化 | `cargo fmt --all` |
+| 静态检查 | `cargo clippy -p mewse-core --all-targets` |
+| 桌面端开发 | `pnpm tauri:dev` |
+| 桌面端打包 | `pnpm tauri:build` |
+| 重新生成图标 | `python scripts/generate-icons.py` |
+| 界面自检截图 | `node scripts/ui-check.mjs`（需先 `pnpm dev`） |
 
 ## 红线与教训
 
-目前尚未完善，开发流程中，请Agent根据实际情况，逐步填齐此部分内容（保持精简，只记录严重红线，反复踩坑或容易踩坑的教训）。
-
-- 除项目相关内容外，禁止删除用户磁盘下的任何文件。
+- **除项目相关内容外，禁止删除用户磁盘下的任何文件。** 涉及用户文稿的删除必须二次确认，且优先采用归档（`.mewse/removed/`）而非物理删除。
+- **前端严禁直接触碰文件系统**：不得使用 `@tauri-apps/plugin-fs`，不得拼接物理路径；所有磁盘 I/O 必须经 `crates/mewse-core`。
+- **任何写盘失败都不得破坏原文件**：禁止直接覆盖写入，必须走 `.mewse.tmp` + `sync_all` + 退避 `rename`。
+- **系统临时目录在受限环境不可写**：MSVC 编译中间文件与 `tempfile` 都会被拒绝，测试一律使用工作区内临时目录（`target/test-tmp`），构建时设置 `TEMP`/`TMP`。
+- **Tailwind v4 必须显式 `@import "tailwindcss"`**：仅装插件不会生成任何工具类，症状是页面完全失去布局。
+- **实底按钮背景不要用 `bg-[var(--x)]`**：含逗号的 `color-mix` 值会让 Tailwind 工具类解析失败，改用内联样式。
+- `encoding_rs::decode` 返回三元组 `(Cow<str>, &Encoding, bool)`，第二个是实际使用的编码而非 `bool`。

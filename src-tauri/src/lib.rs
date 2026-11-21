@@ -136,6 +136,11 @@ pub fn assert_schema_version(config: &AppConfig) -> Result<(), String> {
 }
 
 #[cfg(test)]
+fn test_support_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-tmp/app-state")
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -164,9 +169,4 @@ mod tests {
         stale.schema_version = 999;
         assert!(assert_schema_version(&stale).is_err());
     }
-}
-
-#[cfg(test)]
-fn test_support_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/test-tmp/app-state")
 }

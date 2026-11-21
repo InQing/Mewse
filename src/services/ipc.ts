@@ -34,14 +34,23 @@ export function isTauriRuntime(): boolean {
 const PREVIEW_MODE = import.meta.env.DEV && !isTauriRuntime();
 
 const PREVIEW_KEY = 'mewse:preview-workspace';
+const PREVIEW_KEY_INIT = 'mewse:preview-first-launch';
 
 async function previewCall<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   const { DEMO_CONFIG, demoBootstrap, demoWorkspace } = await import('@/services/demo');
-  const stub = (window as unknown as { __mewsePreview?: { books?: unknown[] } }).__mewsePreview;
+  // 预览模式下用 session 标记模拟“首次启动”，便于截图校验引导页。
+  const firstLaunch =
+    PREVIEW_KEY_INIT in sessionStorage ? sessionStorage.getItem(PREVIEW_KEY_INIT) === '1' : false;
 
   switch (command) {
-    case 'bootstrap_app':
-      return { ...demoBootstrap(), workspace: stub?.books ? demoWorkspace() : demoWorkspace() } as T;
+    case 'bootstrap_app': {
+      const base = demoBootstrap();
+      return {
+        ...base,
+        workspace: firstLaunch ? null : base.workspace,
+        isFirstLaunch: firstLaunch,
+      } as T;
+    }
     case 'get_app_config':
       return DEMO_CONFIG as T;
     case 'update_theme': {

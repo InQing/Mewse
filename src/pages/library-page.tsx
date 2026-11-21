@@ -41,7 +41,7 @@ export function LibraryPage() {
         <ThemeSwitcher />
       </header>
 
-      <div className="mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 md:px-0 md:pt-[58px]">
+      <div className="mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
         {/* 书库路径条：点击打开「切换书库」 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button

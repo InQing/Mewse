@@ -123,12 +123,13 @@ export function OnboardingPage() {
                 if (event.key === 'Enter') void mount(manualPath);
               }}
               placeholder="例如 D:\Writing\MewseLibrary"
-              className="h-10 min-w-0 flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 font-mono text-[12.5px] text-[var(--ink)] placeholder:font-sans placeholder:text-[color-mix(in_srgb,var(--muted)_70%,transparent)] focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]"
+              className="h-10 min-w-0 flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 font-mono text-[12.5px] text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]"
             />
             <Button
               variant="primary"
               onClick={() => void mount(manualPath)}
               disabled={disabled || !manualPath.trim()}
+              className="shrink-0"
             >
               挂载此书库
             </Button>

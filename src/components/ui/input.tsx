@@ -10,7 +10,7 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
       type={type}
       className={cn(
         'h-[42px] w-full rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-[13px] text-[var(--ink)]',
-        'placeholder:text-[color-mix(in_srgb,var(--muted)_72%,transparent)]',
+        'placeholder:text-[var(--muted)]',
         'transition-colors hover:border-[color-mix(in_srgb,var(--p-action)_45%,var(--line-strong))]',
         'focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]',
         className,
@@ -30,7 +30,7 @@ const Textarea = React.forwardRef<
     rows={rows}
     className={cn(
       'w-full resize-y rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--ink)]',
-      'placeholder:text-[color-mix(in_srgb,var(--muted)_72%,transparent)]',
+      'placeholder:text-[var(--muted)]',
       'transition-colors hover:border-[color-mix(in_srgb,var(--p-action)_45%,var(--line-strong))]',
       'focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]',
       className,

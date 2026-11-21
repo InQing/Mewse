@@ -68,7 +68,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
             ? {
                 ...style,
                 backgroundColor:
-                  hovered && variant ? SOLID_HOVER[variant] : variant ? SOLID_BACKGROUND[variant] : undefined,
+                  hovered && variant
+                    ? SOLID_HOVER[variant]
+                    : variant
+                      ? SOLID_BACKGROUND[variant]
+                      : undefined,
+                opacity: props.disabled ? 0.45 : undefined,
               }
             : style
         }
