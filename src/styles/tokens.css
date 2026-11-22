@@ -30,7 +30,8 @@
   --font-display: 'Host Grotesk', 'Microsoft YaHei', 'PingFang SC', sans-serif;
   --font-text: 'Host Grotesk', 'Microsoft YaHei', 'PingFang SC', sans-serif;
   --font-mono: 'SFMono-Regular', Consolas, 'Microsoft YaHei', monospace;
-  --editor-font: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+  --font-serif: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+  --editor-font: var(--font-serif);
   --display-weight: 500;
 
   /* —— 暖纸主题（默认）—— */

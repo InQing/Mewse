@@ -9,7 +9,7 @@ import { DEFAULT_TYPOGRAPHY, useSettingsStore, useUiStore } from '@/stores';
  * 正文排版抽屉（需求 FR-5.1 ~ FR-5.2、UI 设计 §5.6）。
  *
  * - 支持调用 Rust 枚举的本地系统已安装字体与预设文学字体；
- * - 实时调节字号（14–24px）、行高（1.6–2.2）、段距（0.6–1.8em）、版心（520–820px）；
+ * - 实时调节字号（14–24px）、行高（1.6–2.2）、段距（0.3–1.8em）、版心（520–820px）；
  * - 段首自动缩进两字符与对话高亮开关，纯视觉作用于画布，绝不污染底层 `.txt`。
  */
 export function TypographyDrawer() {
@@ -188,7 +188,7 @@ export function TypographyDrawer() {
               id="typo-para-gap"
               label="段落间距"
               valueText={`${typography.paragraphGap.toFixed(2)} em`}
-              min={0.6}
+              min={0.3}
               max={1.8}
               step={0.05}
               value={typography.paragraphGap}

@@ -137,7 +137,7 @@ impl Typography {
         self.line_height = (self.line_height * 10.0).round() / 10.0;
         self.line_height = self.line_height.clamp(1.6, 2.2);
         self.paragraph_gap = (self.paragraph_gap * 100.0).round() / 100.0;
-        self.paragraph_gap = self.paragraph_gap.clamp(0.6, 1.8);
+        self.paragraph_gap = self.paragraph_gap.clamp(0.3, 1.8);
         self.measure_width = self.measure_width.clamp(520, 820);
         self.custom_font_name = self
             .custom_font_name
@@ -385,5 +385,22 @@ mod tests {
         let path = config_path(dir.path());
         std::fs::write(&path, b"   \n").unwrap();
         assert!(AppConfig::load(&path).unwrap().is_none());
+    }
+
+    #[test]
+    fn typography_normalized_allows_0_3_paragraph_gap_and_clamps_below() {
+        let valid = Typography {
+            paragraph_gap: 0.3,
+            ..Typography::default()
+        }
+        .normalized();
+        assert!((valid.paragraph_gap - 0.3).abs() < f32::EPSILON);
+
+        let too_small = Typography {
+            paragraph_gap: 0.1,
+            ..Typography::default()
+        }
+        .normalized();
+        assert!((too_small.paragraph_gap - 0.3).abs() < f32::EPSILON);
     }
 }
