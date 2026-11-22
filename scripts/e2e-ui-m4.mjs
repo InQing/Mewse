@@ -5,6 +5,12 @@
  * 2. 专注模式：F11 进入隐藏顶栏/目录/状态栏，Esc 退出精确还原目录与分屏；
  * 3. 历史快照：手动新建落盘 `_meta/snapshots/<docId>/`（.json + .txt 成对），Diff 弹窗，回退生成 pre_revert 保护快照且可反向恢复；
  * 4. 码字热力图：真实写入后 daily_stats.json 与热力图当日净增口径一致、展示负值归零。
+ *
+ * 用法：
+ *   pnpm dev                 # 必先启动：target/debug 为 dev 构建，窗口加载 Vite dev server
+ *   pnpm e2e:m4              # 或 node scripts/e2e-ui-m4.mjs
+ *
+ * 未启动 dev server 时窗口会显示 `ERR_CONNECTION_REFUSED`，脚本在首屏等待处给出明确报错。
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -173,6 +179,19 @@ try {
   ok('真实 Tauri 桌面端运行', (await evaluate(`'__TAURI_INTERNALS__' in window`)) === true);
 
   /* ---------------------------- 1. 新建作品进入工作台 ---------------------------- */
+  // 等首屏书架真正渲染完成（冷启动 + 隔离 appdata 首次建目录可能较慢）。
+  let landed = false;
+  for (let i = 0; i < 40; i++) {
+    landed = await evaluate(
+      `!![...document.querySelectorAll('button')].find(b => b.textContent.trim() === '新建作品')`,
+    );
+    if (landed) break;
+    await sleep(300);
+  }
+  if (!landed) {
+    console.error('[debug] body:', (await bodyText()).slice(0, 300).replace(/\s+/g, ' '));
+    throw new Error('书架页未在预期时间内渲染出「新建作品」');
+  }
   await realClick(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '新建作品')`);
   await sleep(500);
   await typeInto('#book-title', '雾港来信');
