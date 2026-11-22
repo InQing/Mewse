@@ -57,6 +57,7 @@
   - [`scripts/tauri-launcher.mjs`](../../scripts/tauri-launcher.mjs) 已补充 Windows 完整性标签前置检查，若再次残留 `Low Mandatory Level` 将在启动前输出明确诊断与恢复命令。
 - Rust 工具链安装在 `D:\soft\rust`，已写入用户级环境变量（`RUSTUP_HOME`、`CARGO_HOME`、`PATH`），新终端自动生效。
 - 构建与测试在受限环境下需将 `TEMP`/`TMP` 指向工作区（`target/cl-tmp`），否则 MSVC 中间文件与 `tempfile` 会被系统临时目录权限阻断。
+- **WebView2 表单自动填充不受 `autocomplete="off"` 约束**：Windows 侧会针对输入框弹出「保存的信息」候选浮层，遮挡弹窗内容。该行为由 WebView2 的浏览器级设置 `IsGeneralAutofillEnabled` 控制（默认为开），必须通过 `src-tauri/tauri.conf.json` 窗口项 `generalAutofillEnabled: false` 关闭（Tauri 2.11+ 透传至 `wry`，在创建 WebView 时写入）；前端 `Input`/`Textarea` 的 `autoComplete="off"` 仅作非 Windows 平台的兜底。
 
 ---
 
