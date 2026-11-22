@@ -1,7 +1,8 @@
 /**
  * 真实桌面端 M4 端到端 E2E：
  * 通过 CDP 驱动真实 Tauri WebView2 窗口，验证 M4 四个能力落到磁盘与界面的真实行为：
- * 1. 双栏对照：Ctrl + \ 开关、同篇对照实时同编、独立滚动、分隔线比例持久化到 workspace_state.json；
+ * 1. 双栏对照：Ctrl + \ 开关、同文档实时同编、独立滚动、分隔线比例持久化；
+ *    文档切换统一走左侧目录，落点由光标所在栏决定；
  * 2. 专注模式：F11 进入隐藏顶栏/目录/状态栏，Esc 退出精确还原目录与分屏；
  * 3. 历史快照：手动新建落盘 `_meta/snapshots/<docId>/`（.json + .txt 成对），Diff 弹窗，回退生成 pre_revert 保护快照且可反向恢复；
  * 4. 码字热力图：真实写入后 daily_stats.json 与热力图当日净增口径一致、展示负值归零。
@@ -158,6 +159,36 @@ try {
     }
     await sleep(120);
   };
+  /** 把光标放到指定栏（0=主写栏，1=对照栏）的正文里。 */
+  const focusPaneEditor = async (index) => {
+    const rect = await evaluate(`(() => {
+      const panes = [...document.querySelectorAll('.mewse-writing-scroll')];
+      const el = panes[${index}]?.querySelector('.mewse-prosemirror-content');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + Math.min(120, r.width / 2), y: r.y + 30 };
+    })()`);
+    if (!rect) throw new Error(`缺少第 ${index} 栏正文`);
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', {
+        type,
+        x: rect.x,
+        y: rect.y,
+        button: 'left',
+        clickCount: 1,
+      });
+    }
+    await sleep(250);
+  };
+
+  /** 点左侧目录中的某一章（落点由光标所在栏决定）。 */
+  const clickTreeDoc = async (title) => {
+    await realClick(
+      `[...document.querySelectorAll('aside button')].find(b => b.textContent.includes(${JSON.stringify(title)}))`,
+    );
+    await sleep(900);
+  };
+
   const typeInto = async (selector, value) => {
     await realClick(`document.querySelector(${JSON.stringify(selector)})`);
     await send('Input.insertText', { text: value });
@@ -234,12 +265,9 @@ try {
   ok('双栏有两套正文画布', (await evaluate(`document.querySelectorAll('.mewse-prosemirror-content').length`)) === 2);
   await screenshot('m4-e2e-split');
 
-  // 同篇对照：两栏打开同一文档
-  const hasPairButton = await evaluate(`!!document.querySelector('button[aria-label="同篇对照"]')`);
-  if (hasPairButton) {
-    await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
-    await sleep(900);
-  }
+  // 两栏打开同一文档：把光标放到对照栏，再从目录点开同一章（唯一切换方式）。
+  await focusPaneEditor(1);
+  await clickTreeDoc('雾中的船鸣');
   ok(
     '两栏同为同一篇文档',
     (await evaluate(`[...document.querySelectorAll('.mewse-chapter-title')].map(el => el.value)`)).join('|') ===
@@ -482,11 +510,6 @@ try {
     await realClick(`document.querySelector('button[aria-label="分屏对照"]')`);
     await sleep(900);
   }
-  if (await evaluate(`!!document.querySelector('button[aria-label="同篇对照"]')`)) {
-    await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
-    await sleep(800);
-  }
-
   // 目录点击落点：光标在哪一栏，点目录章节就换哪一栏。
   await (async () => {
     const paneTitles = async () =>
@@ -548,11 +571,9 @@ try {
       `before=${JSON.stringify(beforeSwap2)} after=${JSON.stringify(afterSwap2)}`,
     );
 
-    // 复原为同一篇，供后续滚动/快照断言使用。
-    if (await evaluate(`!!document.querySelector('button[aria-label="同篇对照"]')`)) {
-      await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
-      await sleep(800);
-    }
+    // 复原为同一篇，供后续滚动/快照断言使用：光标移到对照栏后点同一章。
+    await focusPaneEditor(1);
+    await clickTreeDoc('第二章');
     void afterFirst;
   })();
 

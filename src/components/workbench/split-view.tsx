@@ -25,7 +25,6 @@ export function SplitView() {
   const caretPane = useWorkbenchStore((state) => state.caretPane);
   const setCaretPane = useWorkbenchStore((state) => state.setCaretPane);
   const persistBookViewState = useWorkbenchStore((state) => state.persistBookViewState);
-  const setActiveDoc = useWorkbenchStore((state) => state.setActiveDoc);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -168,21 +167,8 @@ export function SplitView() {
           badge={pairedSameDoc ? '同文档' : null}
           side="right"
           isCaretPane={caretPane === 'reference'}
-          onPairSameDoc={
-            activeDocId
-              ? () => {
-                  void setActiveDoc(activeDocId, { pane: 'reference' });
-                }
-              : undefined
-          }
-          pairedSameDoc={pairedSameDoc}
           onClose={() => {
             useWorkbenchStore.getState().closeSplit();
-          }}
-          onSwitchDoc={async () => {
-            // 对照栏默认切到“上一篇非当前文档”，避免弹出额外选择器打断写作。
-            const candidate = pickSibling(tree, activeDocId, referenceDocId);
-            if (candidate) await setActiveDoc(candidate, { pane: 'reference' });
           }}
         />
         {referenceDocId ? (
@@ -206,15 +192,18 @@ export function SplitView() {
   );
 }
 
+/**
+ * 栏头：显示当前卷章位置与「同文档」标识，右栏仅保留「退出」。
+ *
+ * 文档切换全部收敛到左侧目录：光标在哪一栏，点目录章节就替换哪一栏（见 store `openDocFromTree`），
+ * 因此不再提供「同篇对照 / 换一篇」这类重复入口。
+ */
 function SplitPaneHeader({
   label,
   orderLabel,
   badge,
   side,
   onClose,
-  onSwitchDoc,
-  onPairSameDoc,
-  pairedSameDoc = false,
   isCaretPane = false,
 }: {
   label: string;
@@ -222,10 +211,6 @@ function SplitPaneHeader({
   badge: string | null;
   side: 'left' | 'right';
   onClose?: () => void;
-  onSwitchDoc?: () => void;
-  /** 把对照栏切换为与主写栏同一篇文档（长章节“前文对照、后文续写”）。 */
-  onPairSameDoc?: () => void;
-  pairedSameDoc?: boolean;
   /** 该栏是「光标所在栏」：点击目录章节会替换本栏，故以柔和指示点标明。 */
   isCaretPane?: boolean;
 }) {
@@ -258,26 +243,6 @@ function SplitPaneHeader({
       </span>
       {side === 'right' ? (
         <span className="flex shrink-0 items-center gap-1">
-          {onPairSameDoc && !pairedSameDoc ? (
-            <button
-              type="button"
-              onClick={onPairSameDoc}
-              title="对照栏打开同一篇文档（内容实时同步，滚动位置独立）"
-              aria-label="同篇对照"
-              className="flex h-7 items-center rounded px-1.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              同篇对照
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={onSwitchDoc}
-            title="对照上一篇"
-            aria-label="切换对照文档"
-            className="flex h-7 items-center rounded px-1.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-          >
-            换一篇
-          </button>
           <button
             type="button"
             onClick={onClose}
@@ -303,23 +268,4 @@ function describeLocation(tree: import('@/types/ipc').BookTree, docId: string) {
     if (chapter) return { parentLabel: volume.title, orderLabel: `第 ${chapter.order} 章` };
   }
   return { parentLabel: '未知位置', orderLabel: '—' };
-}
-
-function pickSibling(
-  tree: import('@/types/ipc').BookTree,
-  activeDocId: string,
-  currentReference: string | null,
-): string | null {
-  const flat = [
-    ...tree.drafts.map((doc) => doc.docId),
-    ...tree.volumes.flatMap((volume) => volume.chapters.map((chapter) => chapter.docId)),
-  ];
-  if (flat.length === 0) return null;
-  const currentIndex = currentReference ? flat.indexOf(currentReference) : -1;
-  const base = currentIndex >= 0 ? currentIndex : flat.indexOf(activeDocId);
-  for (let step = 1; step < flat.length; step++) {
-    const candidate = flat[(base - step + flat.length) % flat.length];
-    if (candidate && candidate !== activeDocId) return candidate;
-  }
-  return flat.find((docId) => docId !== activeDocId) ?? null;
 }

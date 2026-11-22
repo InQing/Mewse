@@ -198,8 +198,23 @@ try {
   check('分隔线可键盘调宽', await evaluate(`!!document.querySelector('[role="separator"]')`), true);
 
   /* ------------------------ 同文档实时同编（两栏打开同一篇） ------------------------ */
-  // 通过对照栏头部的「同篇对照」让两栏打开同一篇文档（长章节前后对照场景）。
-  await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
+  // 唯一切换方式：把光标放进对照栏，再点左侧目录的同一章（落点 = 光标所在栏）。
+  {
+    const rect = await evaluate(`(() => {
+      const panes = document.querySelectorAll('.mewse-writing-scroll');
+      const el = panes[1]?.querySelector('.mewse-prosemirror-content');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + Math.min(120, r.width / 2), y: r.y + 30 };
+    })()`);
+    if (!rect) throw new Error('缺少对照栏正文');
+    await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+    await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+    await sleep(300);
+  }
+  await realClick(
+    `[...document.querySelectorAll('aside button')].find(b => b.textContent.includes('雾中的船鸣'))`,
+  );
   await sleep(1000);
   const titles = await evaluate(
     `[...document.querySelectorAll('.mewse-chapter-title')].map(el => el.value)`,
