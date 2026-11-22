@@ -20,7 +20,8 @@
         "resizable": true,
         "fullscreen": false,
         "center": true,
-        "theme": null
+        "theme": null,
+        "generalAutofillEnabled": false
       }
     ],
     "security": {
