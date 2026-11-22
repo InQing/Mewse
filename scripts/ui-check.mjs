@@ -129,6 +129,34 @@ try {
   const click = async (selector) =>
     evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('缺少元素 ${selector}'); el.click(); return true; })()`);
 
+  /**
+   * 用真实鼠标事件点击（Radix 的菜单/下拉依赖 pointerdown，`el.click()` 不触发）。
+   * `elementExpr` 是一段返回目标元素的 JS 表达式。
+   */
+  const realClick = async (elementExpr) => {
+    const rect = await evaluate(`(() => {
+      const el = (${elementExpr});
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
+    if (!rect) throw new Error(`缺少目标元素：${elementExpr}`);
+    await call('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: rect.x,
+      y: rect.y,
+      button: 'left',
+      clickCount: 1,
+    });
+    await call('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: rect.x,
+      y: rect.y,
+      button: 'left',
+      clickCount: 1,
+    });
+  };
+
   const check = (label, actual, expected) => {
     const ok = JSON.stringify(actual) === JSON.stringify(expected);
     if (!ok) failures.push(`${label}：期望 ${JSON.stringify(expected)}，实际 ${JSON.stringify(actual)}`);
@@ -217,17 +245,49 @@ try {
   })()`);
   await sleep(250);
   check(
-    '非法字符实时净化提示',
-    await evaluate(
-      `[...document.querySelectorAll('p')].some(p => p.textContent.includes('雾港 来信：第一卷'))`,
-    ),
-    true,
+    '新建弹窗内无解释性小字',
+    await evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      return dialog ? [...dialog.querySelectorAll('p')].length : -1;
+    })()`),
+    0,
   );
 
   // 关闭弹窗
   await evaluate(
     `document.querySelector('[aria-label="关闭"]')?.click() ?? document.querySelector('[data-state="open"] button[type="button"]')?.click()`,
   );
+  await sleep(300);
+
+  /* ---------------------------- 作品信息弹窗 ---------------------------- */
+  await realClick(`document.querySelector('button[aria-label="《雾港来信》作品操作"]')`);
+  await sleep(350);
+  await realClick(
+    `[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent.includes('作品信息'))`,
+  );
+  await sleep(450);
+  await screenshot('m1-edit-book');
+  check(
+    '作品信息弹窗已打开',
+    await evaluate(`!!document.querySelector('#edit-book-title')`),
+    true,
+  );
+  check(
+    '标题字段无「对应本地文件夹」小字',
+    await evaluate(
+      `document.querySelector('[role="dialog"]')?.textContent.includes('对应本地文件夹') ?? null`,
+    ),
+    false,
+  );
+  check(
+    '作品信息弹窗内无解释性小字',
+    await evaluate(`(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      return dialog ? [...dialog.querySelectorAll('p')].length : -1;
+    })()`),
+    0,
+  );
+  await evaluate(`document.querySelector('[aria-label="关闭"]')?.click()`);
   await sleep(300);
 
   /* ---------------------------- 主题切换 ---------------------------- */

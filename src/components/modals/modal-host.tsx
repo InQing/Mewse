@@ -23,7 +23,7 @@ import {
   type BookSummary,
   type CoverPresetId,
 } from '@/types/ipc';
-import { bookTitle, previewSafeName } from '@/lib/format';
+import { bookTitle } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
@@ -65,9 +65,6 @@ function CreateBookModal({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<BookStatus>('serializing');
   const [cover, setCover] = useState<CoverPresetId>('tide');
   const [error, setError] = useState<string | null>(null);
-
-  const safeName = previewSafeName(title);
-  const willRename = safeName.length > 0 && safeName !== title.trim();
 
   const submit = async () => {
     if (!title.trim()) {
@@ -114,11 +111,6 @@ function CreateBookModal({ onClose }: { onClose: () => void }) {
                 if (event.key === 'Enter') void submit();
               }}
             />
-            {willRename ? (
-              <p className="mt-1.5 text-[11.5px] text-[var(--muted)]">
-                文件夹将命名为 <span className="font-mono">{safeName || '（空）'}</span>
-              </p>
-            ) : null}
           </div>
 
           <div>
@@ -188,8 +180,6 @@ function EditBookModal({ book, onClose }: { book: BookSummary; onClose: () => vo
   const [error, setError] = useState<string | null>(null);
 
   const trimmed = title.trim();
-  const safeName = previewSafeName(trimmed);
-  const willRenameFolder = trimmed.length > 0 && trimmed !== book.title;
 
   const submit = async () => {
     if (!trimmed) {
@@ -221,7 +211,7 @@ function EditBookModal({ book, onClose }: { book: BookSummary; onClose: () => vo
 
         <div className="space-y-4">
           <div>
-            <FieldLabel htmlFor="edit-book-title">作品名称（对应本地文件夹）</FieldLabel>
+            <FieldLabel htmlFor="edit-book-title">作品名称</FieldLabel>
             <Input
               id="edit-book-title"
               value={title}
@@ -232,11 +222,6 @@ function EditBookModal({ book, onClose }: { book: BookSummary; onClose: () => vo
                 setError(null);
               }}
             />
-            {willRenameFolder ? (
-              <p className="mt-1.5 text-[11.5px] text-[var(--muted)]">
-                文件夹将重命名为 <span className="font-mono">{safeName || '（空）'}</span>
-              </p>
-            ) : null}
           </div>
 
           <div>
