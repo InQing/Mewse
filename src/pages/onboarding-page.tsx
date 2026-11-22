@@ -12,25 +12,22 @@ import { cn } from '@/lib/utils';
 /**
  * 首次启动引导页。
  *
- * M1 范围：选择/新建本地书库并进入书架。
- * 「从云端备份目录导入整库」属于 M5，本页不放置占位按钮，也不以说明文字预支未实现的能力。
+ * M1 范围：选择本地书库文件夹并进入书架。
+ * 只保留「选择文件夹」一条路径——系统选择器本身即可粘贴路径，无需并列第二种入口。
+ * 「从云端备份目录导入整库」属于 M5，本页不放置占位按钮。
  */
 export function OnboardingPage() {
   const chooseWorkspace = useAppStore((state) => state.chooseWorkspace);
   const busy = useAppStore((state) => state.busy);
-  const [manualPath, setManualPath] = useState('');
   const [pending, setPending] = useState(false);
 
   const mount = async (path: string) => {
     const trimmed = path.trim();
-    if (!trimmed) {
-      toast('请先选择一个本地文件夹作为书库', 'warning');
-      return;
-    }
+    if (!trimmed) return;
     try {
       const probe = await probeWorkspacePath(trimmed);
       if (probe.exists && !probe.isDir) {
-        toast('所选路径不是文件夹，请重新选择', 'warning');
+        toast('所选位置不是文件夹，请重新选择', 'warning');
         return;
       }
       if (probe.isDir && !probe.writable) {
@@ -62,7 +59,7 @@ export function OnboardingPage() {
         <ThemeSwitcher />
       </header>
 
-      <main className="mx-auto flex w-full max-w-[680px] flex-1 flex-col justify-center px-6 pb-16 md:px-0">
+      <main className="mx-auto flex w-full max-w-[560px] flex-1 flex-col justify-center px-6 pb-16 md:px-0">
         <h1 className="mb-10 font-serif text-[36px] font-medium leading-[1.45] tracking-wide text-[var(--ink)]">
           先选一个地方，
           <br />
@@ -74,8 +71,9 @@ export function OnboardingPage() {
           onClick={() => void handlePick()}
           disabled={disabled}
           className={cn(
-            'group mb-3 flex w-full items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--card)] px-5 py-6 text-left transition-colors',
+            'group flex w-full items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--card)] px-5 py-6 text-left transition-colors',
             'hover:border-[var(--p-action)] hover:bg-[var(--active)]',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
             disabled && 'pointer-events-none opacity-60',
           )}
         >
@@ -83,34 +81,9 @@ export function OnboardingPage() {
             <FolderOpen className="size-5" aria-hidden />
           </span>
           <span className="min-w-0 flex-1 text-[15px] font-medium text-[var(--ink)]">
-            选择本地文件夹作为主书库
-          </span>
-          <span className="shrink-0 text-[13px] text-[var(--p-action)]">
-            {pending ? '正在打开…' : '浏览'}
+            {pending ? '正在打开选择器…' : '选择本地文件夹作为主书库'}
           </span>
         </button>
-
-        <div className="flex flex-col gap-2.5 sm:flex-row">
-          <input
-            aria-label="书库路径"
-            value={manualPath}
-            onChange={(event) => setManualPath(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void mount(manualPath);
-            }}
-            placeholder="或填入已有文件夹路径"
-            spellCheck={false}
-            className="h-12 min-w-0 flex-1 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-4 font-mono text-[13px] text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
-          />
-          <Button
-            variant="primary"
-            onClick={() => void mount(manualPath)}
-            disabled={disabled || !manualPath.trim()}
-            className="h-12 shrink-0 px-6 text-[14px]"
-          >
-            使用此路径
-          </Button>
-        </div>
       </main>
     </div>
   );

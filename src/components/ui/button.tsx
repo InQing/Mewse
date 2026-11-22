@@ -37,7 +37,13 @@ const buttonVariants = cva(
   },
 );
 
-/** 实底按钮的背景色需按主题动态计算，用内联样式避免工具类解析 `color-mix` 失败。 */
+/**
+ * 实底按钮的常态与 hover 背景需要按主题色计算，统一用内联样式注入。
+ *
+ * 依据（实测）：`bg-[var(--p-action)]` 这类单值任意色是有效的，但含逗号的
+ * `bg-[color-mix(in_srgb,...)]` 工具类不会被正确生成（计算背景为透明）。
+ * 为让常态与 hover 使用同一套表达式，二者都走内联样式。
+ */
 const SOLID_BACKGROUND: Partial<Record<NonNullable<VariantProps<typeof buttonVariants>['variant']>, string>> = {
   primary: 'var(--p-action)',
   danger: 'var(--danger)',

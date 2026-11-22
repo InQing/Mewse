@@ -1,4 +1,4 @@
-import { AlertTriangle, FolderOpen, Info } from 'lucide-react';
+import { AlertTriangle, Info } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -441,33 +441,23 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
   const workspace = useAppStore((state) => state.workspace);
   const switchToWorkspace = useAppStore((state) => state.switchToWorkspace);
   const busy = useAppStore((state) => state.busy);
-  const [path, setPath] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (target?: string) => {
-    const next = (target ?? path).trim();
-    if (!next) {
-      setError('请选择或填写书库路径');
-      return;
-    }
+  const handlePick = async () => {
+    setPending(true);
     setError(null);
     try {
-      await switchToWorkspace(next);
+      const selected = await pickDirectory({ title: '选择书库文件夹' });
+      if (!selected) return;
+      if (selected === workspace?.workspacePath) {
+        onClose();
+        return;
+      }
+      await switchToWorkspace(selected);
       onClose();
     } catch (err) {
       setError(describeError(err));
-    }
-  };
-
-  const handlePick = async () => {
-    setPending(true);
-    try {
-      const selected = await pickDirectory({ title: '选择本地书库文件夹' });
-      if (selected) {
-        setPath(selected);
-        await submit(selected);
-      }
     } finally {
       setPending(false);
     }
@@ -475,62 +465,28 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal open onOpenChange={(open) => !open && onClose()}>
-      <ModalContent size="md">
+      <ModalContent size="sm">
         <ModalHeader>
           <ModalTitle>切换书库</ModalTitle>
         </ModalHeader>
 
         <div className="space-y-4">
-          <div className="rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3 py-2.5 text-[12px]">
-            <p className="mb-1 text-[var(--muted)]">当前书库</p>
-            <p className="m-0 break-all font-mono text-[11.5px] text-[var(--ink)]">
+          <div className="rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3 py-2.5">
+            <p className="mb-1 text-[12px] text-[var(--muted)]">当前书库</p>
+            <p className="m-0 break-all font-mono text-[12px] text-[var(--ink)]">
               {workspace?.workspacePath ?? '未挂载'}
             </p>
-          </div>
-
-          <div>
-            <FieldLabel htmlFor="switch-workspace-path">新的书库路径</FieldLabel>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Input
-                id="switch-workspace-path"
-                value={path}
-                autoFocus
-                spellCheck={false}
-                placeholder="选择或填入本地书库文件夹"
-                onChange={(event) => {
-                  setPath(event.target.value);
-                  setError(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') void submit();
-                }}
-                className="font-mono text-[12.5px]"
-              />
-              <Button
-                variant="secondary"
-                onClick={() => void handlePick()}
-                disabled={busy || pending}
-                className="shrink-0"
-              >
-                <FolderOpen className="size-4" aria-hidden />
-                浏览
-              </Button>
-            </div>
           </div>
 
           {error ? <InlineError message={error} /> : null}
         </div>
 
         <ModalFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={onClose} disabled={busy || pending}>
             取消
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => void submit()}
-            disabled={busy || pending || !path.trim()}
-          >
-            {busy ? '正在切换…' : '挂载此书库'}
+          <Button variant="primary" onClick={() => void handlePick()} disabled={busy || pending}>
+            {pending || busy ? '正在切换…' : '选择其他文件夹'}
           </Button>
         </ModalFooter>
       </ModalContent>

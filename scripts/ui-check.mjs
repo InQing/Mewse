@@ -159,6 +159,22 @@ try {
     ),
     true,
   );
+  check(
+    '引导页仅保留单一选库入口',
+    await evaluate(`(() => {
+      const inMain = [...document.querySelectorAll('main button, main input')];
+      return inMain.length;
+    })()`),
+    1,
+  );
+  check(
+    '引导页无解释性小字',
+    await evaluate(`(() => {
+      const paragraphs = [...document.querySelectorAll('main p')];
+      return paragraphs.length;
+    })()`),
+    0,
+  );
   await view(390, 844);
   await screenshot('m1-onboarding-mobile');
   await view(1440, 900);

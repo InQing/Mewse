@@ -146,81 +146,87 @@ html[data-theme='dark'] {
   --tw-border-style: solid;
 }
 
-html,
-body,
-#root {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-}
-
-body {
-  font-family: var(--font-text);
-  background: var(--bg);
-  color: var(--ink);
-  overflow: hidden;
-  font-size: 14px;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
 /*
- * 基础重置必须保持最低特异性（:where 为 0），否则会以「同为 0,0,0,1、但声明更晚」
- * 的方式压过 Tailwind 的 .border / .bg-[var(--x)] 等工具类，表现为按钮丢掉描边与底色。
+ * 以下基础重置必须放在 `@layer base` 之内。
+ *
+ * 原因：Tailwind v4 把工具类声明在 `@layer utilities` 中，而 CSS 级联层规定
+ * **未分层的样式优先级高于任何分层样式**（与特异性无关）。若把 `button { border: 0 }`
+ * 写在层外，即使特异性为 0 也会盖掉 `.border` / `.bg-[var(--x)]`，
+ * 表现为所有按钮丢失描边与底色。
  */
-:where(button) {
-  cursor: pointer;
-  border: 0;
-  background: none;
-}
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+  }
 
-button,
-a,
-input,
-select {
-  -webkit-tap-highlight-color: transparent;
-}
+  body {
+    font-family: var(--font-text);
+    background: var(--bg);
+    color: var(--ink);
+    overflow: hidden;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-button,
-a {
-  touch-action: manipulation;
-}
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 
-h1,
-h2,
-h3,
-p {
-  margin-top: 0;
-}
+  button {
+    cursor: pointer;
+    border: 0;
+    background: none;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--p-action);
-  outline-offset: 2px;
-}
+  button,
+  a,
+  input,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
 
-/* 输入类控件由自身边框表达焦点，避免与全局 outline 叠加成双环。 */
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: none;
-}
+  button,
+  a {
+    touch-action: manipulation;
+  }
 
-::selection {
-  background: color-mix(in srgb, var(--p-action) 24%, transparent);
-}
+  h1,
+  h2,
+  h3,
+  p {
+    margin-top: 0;
+  }
 
-/* 细滚动条，避免在纸张界面上出现粗重滚动条 */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
+  :focus-visible {
+    outline: 2px solid var(--p-action);
+    outline-offset: 2px;
+  }
+
+  /* 输入类控件由自身边框表达焦点，避免与全局 outline 叠加成双环。 */
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: none;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--p-action) 24%, transparent);
+  }
+
+  /* 细滚动条，避免在纸张界面上出现粗重滚动条 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
 }
 
 .visually-hidden {
