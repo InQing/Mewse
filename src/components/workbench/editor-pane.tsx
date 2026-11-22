@@ -140,6 +140,8 @@ export function EditorPane({
       },
       onSelectionChange: (ed) => {
         if (isResettingRef.current) return;
+        // 光标落在哪一栏，目录点击就替换哪一栏（多栏协同的落点依据）。
+        useWorkbenchStore.getState().setCaretPane(pane);
         const currentId = docIdRef.current;
         const scrollTop = scrollRef.current?.scrollTop ?? 0;
         useDocumentSessionStore.getState().updateCursor(currentId, {
@@ -148,7 +150,8 @@ export function EditorPane({
         });
       },
       onFocus: () => {
-        // 双栏：最近聚焦的一栏成为“活动编辑器”，查找替换与字数面板据此定位。
+        // 双栏：最近聚焦的一栏同时成为“活动编辑器”与“光标所在栏”。
+        useWorkbenchStore.getState().setCaretPane(pane);
         const sessionStore = useDocumentSessionStore.getState();
         if (sessionStore.activeEditor !== instance) {
           sessionStore.registerEditor(instance);

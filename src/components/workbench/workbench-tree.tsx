@@ -36,7 +36,6 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
   const collapsedVolumeIds = useWorkbenchStore((state) => state.collapsedVolumeIds);
   const toggleDrafts = useWorkbenchStore((state) => state.toggleDrafts);
   const toggleVolume = useWorkbenchStore((state) => state.toggleVolume);
-  const setActiveDoc = useWorkbenchStore((state) => state.setActiveDoc);
 
   /**
    * 目录点击的落点规则（FR-5.4）：
@@ -44,13 +43,8 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
    * - 双栏：先填对照栏（若对照栏已有文档，则打开到主写栏），符合“左栏对照、右栏续写”的直觉。
    */
   const openDocInPane = async (docId: string) => {
-    const { splitOpen, referenceDocId } = useWorkbenchStore.getState();
-    if (splitOpen && !referenceDocId) {
-      await setActiveDoc(docId, { pane: 'reference' });
-      return;
-    }
-    if (splitOpen && referenceDocId && referenceDocId === docId) return;
-    await setActiveDoc(docId);
+    // 落点由「光标所在栏」决定：光标在对照栏就换对照栏，在主写栏就换主写栏。
+    await useWorkbenchStore.getState().openDocFromTree(docId);
   };
   const removeDoc = useWorkbenchStore((state) => state.removeDoc);
   const removeVolume = useWorkbenchStore((state) => state.removeVolume);

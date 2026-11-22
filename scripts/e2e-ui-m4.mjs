@@ -465,6 +465,97 @@ try {
     await sleep(500);
   }
 
+  /* ---------------------- 4a. 目录点击落点：以光标所在栏为准 ---------------------- */
+  // 先备好 3 个章节（本作品创建时只有 1 章），才能区分「换了哪一栏」。
+  for (const title of ['第二章', '第三章']) {
+    await realClick(`[...document.querySelectorAll('button[aria-label="更多操作"]')][0]`);
+    await sleep(400);
+    await realClick(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent.includes('新建章节'))`);
+    await sleep(700);
+    await typeInto('#doc-title', title);
+    await realClick(`[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === '创建章节')`);
+    await sleep(1200);
+  }
+
+  // 重新开启双栏（前面的快照步骤已退出分屏）。
+  if (!(await evaluate(`!!document.querySelector('[data-split="on"]')`))) {
+    await realClick(`document.querySelector('button[aria-label="分屏对照"]')`);
+    await sleep(900);
+  }
+  if (await evaluate(`!!document.querySelector('button[aria-label="同篇对照"]')`)) {
+    await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
+    await sleep(800);
+  }
+
+  // 目录点击落点：光标在哪一栏，点目录章节就换哪一栏。
+  await (async () => {
+    const paneTitles = async () =>
+      evaluate(`[...document.querySelectorAll('.mewse-chapter-title')].map(el => el.value)`);
+    const clickTreeDoc = async (title) => {
+      await realClick(
+        `[...document.querySelectorAll('aside button')].find(b => b.textContent.includes(${JSON.stringify(title)}))`,
+      );
+      await sleep(900);
+    };
+
+    // 先把两栏设成不同文档，才能区分“换了哪一栏”。
+    await clickTreeDoc('第二章');
+    const afterFirst = await paneTitles();
+
+    // 让光标落在对照栏（右栏）正文里，再点目录另一章。
+    const rightPaneRect = await evaluate(`(() => {
+      const panes = [...document.querySelectorAll('.mewse-writing-scroll')];
+      const el = panes[1]?.querySelector('.mewse-prosemirror-content');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x + Math.min(120, r.width / 2), y: r.y + 30 };
+    })()`);
+    if (rightPaneRect) {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', {
+          type,
+          x: rightPaneRect.x,
+          y: rightPaneRect.y,
+          button: 'left',
+          clickCount: 1,
+        });
+      }
+      await sleep(250);
+    }
+    ok('点击对照栏后光标归属该栏', (await evaluate(
+      `document.querySelectorAll('[data-caret-pane="true"]').length === 1 &&
+       document.querySelector('[data-caret-pane="true"]')?.getAttribute('aria-label') === '对照栏'`,
+    )));
+
+    const beforeSwap = await paneTitles();
+    await clickTreeDoc('第三章');
+    const afterSwap = await paneTitles();
+    ok(
+      '光标在对照栏时，点目录只替换对照栏',
+      afterSwap[0] === beforeSwap[0] && afterSwap[1] === '第三章',
+      `before=${JSON.stringify(beforeSwap)} after=${JSON.stringify(afterSwap)}`,
+    );
+
+    // 光标切回主写栏后再点目录，应只替换主写栏。
+    await focusEditor();
+    await sleep(250);
+    const beforeSwap2 = await paneTitles();
+    await clickTreeDoc('第二章');
+    const afterSwap2 = await paneTitles();
+    ok(
+      '光标在主写栏时，点目录只替换主写栏',
+      afterSwap2[1] === beforeSwap2[1] && afterSwap2[0] === '第二章',
+      `before=${JSON.stringify(beforeSwap2)} after=${JSON.stringify(afterSwap2)}`,
+    );
+
+    // 复原为同一篇，供后续滚动/快照断言使用。
+    if (await evaluate(`!!document.querySelector('button[aria-label="同篇对照"]')`)) {
+      await realClick(`document.querySelector('button[aria-label="同篇对照"]')`);
+      await sleep(800);
+    }
+    void afterFirst;
+  })();
+
   /* ---------------------------- 4b. 按日自动快照（阈值 300 字） ---------------------------- */
   // 追加超过 300 字后切章，应自动生成当日 auto 快照，且同一天最多一条。
   await focusEditor();
@@ -472,20 +563,26 @@ try {
     text: '\n' + '自动快照阈值校验正文。'.repeat(40),
   });
   await sleep(1600);
-  // 新建第二个章节并切过去，触发“切章离开”的自动快照检查。
-  // 卷节点默认折叠时其“新建章节”按钮不可见，改用该卷的“更多操作”菜单。
-  await realClick(`[...document.querySelectorAll('button[aria-label="更多操作"]')][0]`);
-  await sleep(400);
-  await realClick(`[...document.querySelectorAll('[role="menuitem"]')].find(b => b.textContent.includes('新建章节'))`);
-  await sleep(700);
-  await sleep(900);
-  await typeInto('#doc-title', '第二章');
-  await realClick(`[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === '创建章节')`);
-  await sleep(1600);
-  const snapFilesAfterAuto = fs.existsSync(snapDir) ? fs.readdirSync(snapDir) : [];
-  const autoMetas = snapFilesAfterAuto
-    .filter((name) => name.endsWith('.json'))
-    .map((name) => JSON.parse(fs.readFileSync(path.join(snapDir, name), 'utf8')))
+  // 从当前章节切走（切到已存在的另一章），触发「离开章节」的自动快照检查。
+  // 注意：切章点必须与当前编辑章节不同，否则不会触发 flush + auto snapshot。
+  const currentTitle = await evaluate(`document.querySelector('#mewse-chapter-title-input')?.value`);
+  const targetTitle = currentTitle === '第二章' ? '第三章' : '第二章';
+  await realClick(
+    `[...document.querySelectorAll('aside button')].find(b => b.textContent.includes(${JSON.stringify(targetTitle)}))`,
+  );
+  await sleep(1800);
+  // 自动快照属于「被离开的那一篇」，可能在任意 docId 目录下，因此整部作品扫描。
+  const snapRoot = path.join(bookDir, '_meta', 'snapshots');
+  const allSnapDirs = fs.existsSync(snapRoot)
+    ? fs.readdirSync(snapRoot).filter((name) => fs.statSync(path.join(snapRoot, name)).isDirectory())
+    : [];
+  const autoMetas = allSnapDirs
+    .flatMap((dirName) =>
+      fs
+        .readdirSync(path.join(snapRoot, dirName))
+        .filter((name) => name.endsWith('.json'))
+        .map((name) => JSON.parse(fs.readFileSync(path.join(snapRoot, dirName, name), 'utf8'))),
+    )
     .filter((meta) => meta.kind === 'auto');
   ok(
     '切章时净变动达阈值生成当日自动快照',

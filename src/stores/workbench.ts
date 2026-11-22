@@ -69,6 +69,13 @@ interface WorkbenchState {
   /** 左栏宽度比例（0.2–0.8）。 */
   splitRatio: number;
   /** 专注模式状态与进入前的布局快照。 */
+  /**
+   * 最近获得文本光标（caret）的栏位 —— 目录点击据此决定「换哪一栏的文档」。
+   *
+   * 以编辑器真实获得焦点为准，而不是鼠标悬停位置：
+   * 用户点进哪一栏的正文，方向键/光标就在那一栏，点目录章节理应替换该栏。
+   */
+  caretPane: 'main' | 'reference';
   focusMode: boolean;
   layoutSnapshot: LayoutSnapshot | null;
   document: DocumentBody | null;
@@ -106,6 +113,16 @@ interface WorkbenchState {
   toggleSplit: () => Promise<void>;
   setReferenceDoc: (docId: string | null) => Promise<void>;
   setSplitRatio: (ratio: number) => void;
+  /** 记录指针/焦点所在栏位（悬停或点击画布时更新）。 */
+  setCaretPane: (pane: 'main' | 'reference') => void;
+  /**
+   * 目录点击的统一入口：把文档打开到**指针所在的栏位**。
+   *
+   * - 单栏：打开到主写栏；
+   * - 双栏：指针在对照栏就换对照栏，在主写栏就换主写栏；指针不在任何栏内时回落到主写栏。
+   * - 若目标栏已经是该文档则不做任何事（避免无谓的重复载入）。
+   */
+  openDocFromTree: (docId: string) => Promise<void>;
   enterFocusMode: () => void;
   exitFocusMode: () => void;
   toggleFocusMode: () => void;
@@ -202,6 +219,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   referenceDocId: null,
   splitOpen: false,
   splitRatio: 0.46,
+  caretPane: 'main',
   focusMode: false,
   layoutSnapshot: null,
   document: null,
@@ -308,6 +326,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       restoreGuidance: null,
       splitOpen: false,
       referenceDocId: null,
+      caretPane: 'main',
       focusMode: false,
       layoutSnapshot: null,
     });
@@ -417,6 +436,29 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   setSplitRatio: (ratio) => {
     set({ splitRatio: clampSplitRatio(ratio) });
+  },
+
+  setCaretPane: (pane) => {
+    if (get().caretPane === pane) return;
+    set({ caretPane: pane });
+  },
+
+  openDocFromTree: async (docId) => {
+    const { splitOpen, caretPane, activeDocId, referenceDocId } = get();
+    // 单栏：只有一个落点。
+    if (!splitOpen) {
+      if (activeDocId === docId) return;
+      await get().setActiveDoc(docId);
+      return;
+    }
+    // 双栏：换掉「光标所在的那一栏」；目标栏已是该文档则跳过。
+    if (caretPane === 'reference' && referenceDocId) {
+      if (referenceDocId === docId) return;
+      await get().setActiveDoc(docId, { pane: 'reference' });
+      return;
+    }
+    if (activeDocId === docId) return;
+    await get().setActiveDoc(docId);
   },
 
   persistBookViewState: () => {

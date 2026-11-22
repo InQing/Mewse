@@ -22,11 +22,12 @@ export function SplitView() {
   const referenceDocId = useWorkbenchStore((state) => state.referenceDocId);
   const splitRatio = useWorkbenchStore((state) => state.splitRatio);
   const setSplitRatio = useWorkbenchStore((state) => state.setSplitRatio);
+  const caretPane = useWorkbenchStore((state) => state.caretPane);
+  const setCaretPane = useWorkbenchStore((state) => state.setCaretPane);
   const persistBookViewState = useWorkbenchStore((state) => state.persistBookViewState);
   const setActiveDoc = useWorkbenchStore((state) => state.setActiveDoc);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [activePane, setActivePane] = useState<'main' | 'reference'>('main');
   const [dragging, setDragging] = useState(false);
 
   const pairedSameDoc = Boolean(activeDocId && referenceDocId && activeDocId === referenceDocId);
@@ -110,13 +111,15 @@ export function SplitView() {
         className="flex min-w-0 flex-col"
         style={{ flexBasis: `${splitRatio * 100}%`, flexGrow: 0, flexShrink: 1 }}
         aria-label="主写栏"
-        data-active-pane={activePane === 'main' ? 'true' : 'false'}
+        data-caret-pane={caretPane === 'main' ? 'true' : 'false'}
+        onMouseDownCapture={() => setCaretPane('main')}
       >
         <SplitPaneHeader
           label={mainLabel.parentLabel}
           orderLabel={mainLabel.orderLabel}
           badge={pairedSameDoc ? '同文档' : null}
           side="left"
+          isCaretPane={caretPane === 'main'}
         />
         <EditorPane
           docId={activeDocId}
@@ -125,7 +128,6 @@ export function SplitView() {
           pairedSameDoc={pairedSameDoc}
           forwardToPeer={forwardMain}
           receiveRef={mainReceiveRef}
-          onActivate={() => setActivePane('main')}
         />
       </section>
 
@@ -157,13 +159,15 @@ export function SplitView() {
         className="flex min-w-0 flex-col"
         style={{ flexBasis: `${(1 - splitRatio) * 100}%`, flexGrow: 0, flexShrink: 1 }}
         aria-label="对照栏"
-        data-active-pane={activePane === 'reference' ? 'true' : 'false'}
+        data-caret-pane={caretPane === 'reference' ? 'true' : 'false'}
+        onMouseDownCapture={() => setCaretPane('reference')}
       >
         <SplitPaneHeader
           label={referenceLabel?.parentLabel ?? '对照栏'}
           orderLabel={referenceLabel?.orderLabel ?? '未选择文档'}
           badge={pairedSameDoc ? '同文档' : null}
           side="right"
+          isCaretPane={caretPane === 'reference'}
           onPairSameDoc={
             activeDocId
               ? () => {
@@ -189,7 +193,6 @@ export function SplitView() {
             pairedSameDoc={pairedSameDoc}
             forwardToPeer={forwardReference}
             receiveRef={referenceReceiveRef}
-            onActivate={() => setActivePane('reference')}
             compact
           />
         ) : (
@@ -212,6 +215,7 @@ function SplitPaneHeader({
   onSwitchDoc,
   onPairSameDoc,
   pairedSameDoc = false,
+  isCaretPane = false,
 }: {
   label: string;
   orderLabel: string;
@@ -222,10 +226,20 @@ function SplitPaneHeader({
   /** 把对照栏切换为与主写栏同一篇文档（长章节“前文对照、后文续写”）。 */
   onPairSameDoc?: () => void;
   pairedSameDoc?: boolean;
+  /** 该栏是「光标所在栏」：点击目录章节会替换本栏，故以柔和指示点标明。 */
+  isCaretPane?: boolean;
 }) {
   return (
     <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 sm:px-5">
       <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--muted)]">
+        {isCaretPane ? (
+          <span
+            className="size-1.5 shrink-0 rounded-full bg-[var(--p-action)]"
+            title="光标所在栏：点击目录章节会在此栏打开"
+            aria-label="光标所在栏"
+            aria-hidden
+          />
+        ) : null}
         {side === 'left' ? (
           <Columns2 className="size-3.5 shrink-0" aria-hidden />
         ) : (
