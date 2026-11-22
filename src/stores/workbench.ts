@@ -1,8 +1,7 @@
 /**
- * 工作台 Store（M2）：三段式目录树、卷章草稿增删改移动、导入与回收站。
+ * 工作台 Store（M2 + M3）：三段式目录树、卷章草稿增删改移动、回收站与编辑器会话协同。
  *
- * 依赖方向：`useWorkbenchStore` → `services/ipc`；不直接触碰文件系统。
- * 所有写操作都以 Rust 返回的最新 `BookTree` 覆盖本地状态，保证界面顺序与磁盘一致。
+ * 依赖方向：`useWorkbenchStore` → `services/ipc` & `useDocumentSessionStore`；不直接触碰文件系统。
  */
 
 import { create } from 'zustand';
@@ -16,13 +15,14 @@ import {
   listTrash,
   previewTrashItem,
   purgeTrashItems as purgeTrashItemsIpc,
-  readDocument,
   renameNode,
   reorderOrMoveNodes,
   restoreTrashItem as restoreTrashItemIpc,
   softDeleteNode,
   softDeleteVolume,
 } from '@/services/ipc';
+import { toast, useAppStore, useUiStore } from '@/stores';
+import { registerDocSavedListener, useDocumentSessionStore } from '@/stores/document-session';
 import type {
   BookTree,
   DocumentBody,
@@ -35,7 +35,6 @@ import type {
   TrashPreview,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
-import { useAppStore, toast } from '@/stores';
 
 /** 拖拽落点：文档可以落到草稿箱、某个卷的指定位置。 */
 export interface DropTarget {
@@ -49,7 +48,7 @@ interface WorkbenchState {
   bookId: string | null;
   tree: BookTree | null;
   loading: boolean;
-  /** 正在打开的文档与正文（M2 为只读预览）。 */
+  /** 当前选中并挂载到编辑器的文档 ID 与基础载荷。 */
   activeDocId: string | null;
   document: DocumentBody | null;
   documentLoading: boolean;
@@ -66,16 +65,33 @@ interface WorkbenchState {
   busy: boolean;
 
   openBook: (bookId: string) => Promise<void>;
+  requestCloseBook: (force?: boolean) => Promise<boolean>;
   closeBook: () => void;
   refresh: () => Promise<void>;
-  setActiveDoc: (docId: string | null) => Promise<void>;
+  setActiveDoc: (docId: string | null, options?: { force?: boolean }) => Promise<boolean>;
+  openDocAtMatch: (
+    docId: string,
+    paragraphIndex: number,
+    utf16Offset: number,
+    utf16Len: number,
+  ) => Promise<void>;
+  syncDocWordCount: (docId: string, wordCount: number) => void;
   toggleVolume: (volumeId: string) => void;
   toggleDrafts: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
 
   addVolume: (title: string) => Promise<void>;
-  addDoc: (parentType: NodeParentType, volumeId: string | null, title: string) => Promise<string | null>;
-  rename: (input: { nodeType: 'volume' | 'doc'; nodeId: string; title: string }) => Promise<void>;
+  addDoc: (
+    parentType: NodeParentType,
+    volumeId: string | null,
+    title: string,
+  ) => Promise<string | null>;
+  rename: (input: {
+    nodeType: 'volume' | 'doc';
+    nodeId: string;
+    title: string;
+    silentToast?: boolean;
+  }) => Promise<void>;
   move: (input: MoveNodeInput) => Promise<void>;
   removeDoc: (docId: string) => Promise<void>;
   removeVolume: (volumeId: string) => Promise<void>;
@@ -138,6 +154,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   openBook: async (bookId) => {
     if (get().bookId === bookId && get().tree) return;
+    useDocumentSessionStore.getState().clearBookSessions();
     set({ loading: true, bookId, tree: null, activeDocId: null, document: null });
     try {
       const tree = await getBookTree(workspacePath(), bookId);
@@ -145,7 +162,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (tree.repaired.length > 0) {
         toast(`目录已自愈 ${tree.repaired.length} 处，章节内容未受影响`, 'warning');
       }
-      // 自动打开第一篇可用文档，便于立刻看到内容。
+      // 自动打开第一篇可用文档，便于立刻落笔。
       const first = tree.drafts[0]?.docId ?? tree.volumes[0]?.chapters[0]?.docId ?? null;
       if (first) await get().setActiveDoc(first);
     } catch (error) {
@@ -154,7 +171,45 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
   },
 
+  requestCloseBook: async (force = false) => {
+    const currentId = get().activeDocId;
+    const sessionStore = useDocumentSessionStore.getState();
+    if (!force && currentId) {
+      await sessionStore.commitPendingTitle(currentId, async (id, title) => {
+        await get().rename({ nodeType: 'doc', nodeId: id, title, silentToast: true });
+      });
+      const flush = await sessionStore.flushBeforeSwitch(currentId);
+      if (!flush.ok) {
+        useUiStore.getState().openModal({
+          type: 'unsaved-switch-guard',
+          targetDocId: null,
+          targetAction: 'back-library',
+          errorMessage: flush.error ?? '当前章节未能成功保存',
+        });
+        return false;
+      }
+    }
+    const result = force ? { allSaved: true, failed: [] } : await sessionStore.flushAllDirty();
+    if (!result.allSaved) {
+      const firstFail = result.failed[0];
+      useUiStore.getState().openModal({
+        type: 'unsaved-switch-guard',
+        targetDocId: null,
+        targetAction: 'back-library',
+        errorMessage: firstFail ? describeError(firstFail.error) : '存在未能落盘的章节',
+      });
+      return false;
+    }
+    await useAppStore.getState().refreshWorkspace();
+    get().closeBook();
+    return true;
+  },
+
   closeBook: () => {
+    useDocumentSessionStore.getState().clearBookSessions();
+    useUiStore.getState().setDrawer('none');
+    useUiStore.getState().closeFindPanel();
+    useUiStore.getState().closeGlobalSearch();
     set({
       bookId: null,
       tree: null,
@@ -178,24 +233,80 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
   },
 
-  setActiveDoc: async (docId) => {
+  setActiveDoc: async (docId, options) => {
+    const previousDocId = get().activeDocId;
+    const sessionStore = useDocumentSessionStore.getState();
+
+    if (previousDocId && previousDocId === docId && get().document?.docId === docId) {
+      return true;
+    }
+
+    if (previousDocId && previousDocId !== docId && !options?.force) {
+      await sessionStore.commitPendingTitle(previousDocId, async (id, title) => {
+        await get().rename({ nodeType: 'doc', nodeId: id, title, silentToast: true });
+      });
+      const flush = await sessionStore.flushBeforeSwitch(previousDocId);
+      if (!flush.ok) {
+        useUiStore.getState().openModal({
+          type: 'unsaved-switch-guard',
+          targetDocId: docId,
+          targetAction: 'switch-doc',
+          errorMessage: flush.error ?? '保存失败，请处理后再切换章节',
+        });
+        return false;
+      }
+    }
+
     if (!docId) {
+      sessionStore.setActiveDocId(null);
       set({ activeDocId: null, document: null });
-      return;
+      return true;
     }
     const bookId = get().bookId;
-    if (!bookId) return;
+    if (!bookId) return false;
     set({ activeDocId: docId, documentLoading: true });
     try {
-      const document = await readDocument(workspacePath(), bookId, docId);
+      const document = await sessionStore.loadDocument(workspacePath(), bookId, docId);
       // 快速连点时只接受最后一次选择的结果。
       if (get().activeDocId === docId) {
         set({ document, documentLoading: false });
+        return true;
       }
+      return false;
     } catch (error) {
       set({ documentLoading: false });
       toast(`读取章节失败：${describeError(error)}`, 'danger');
+      return false;
     }
+  },
+
+  openDocAtMatch: async (docId, paragraphIndex, utf16Offset, utf16Len) => {
+    const sessionStore = useDocumentSessionStore.getState();
+    sessionStore.setPendingJump({ docId, paragraphIndex, utf16Offset, utf16Len });
+    const switched = await get().setActiveDoc(docId);
+    if (!switched) {
+      sessionStore.setPendingJump(null);
+    }
+  },
+
+  syncDocWordCount: (docId, wordCount) => {
+    set((state) => {
+      if (!state.tree) return state;
+      return {
+        tree: {
+          ...state.tree,
+          drafts: state.tree.drafts.map((d) =>
+            d.docId === docId ? { ...d, wordCount, countedBaseline: wordCount } : d,
+          ),
+          volumes: state.tree.volumes.map((v) => ({
+            ...v,
+            chapters: v.chapters.map((c) =>
+              c.docId === docId ? { ...c, wordCount, countedBaseline: wordCount } : c,
+            ),
+          })),
+        },
+      };
+    });
   },
 
   toggleVolume: (volumeId) => {
@@ -233,18 +344,21 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     try {
       const tree = await createDocNode(workspacePath(), bookId, parentType, volumeId, title);
       set({ tree });
-      // 新建即选中，符合“新建后自动聚焦”的约定。
+      // 新建即选中并自动聚焦独立标题栏，保证起笔连贯。
       const created =
         parentType === 'drafts'
           ? tree.drafts[tree.drafts.length - 1]
           : tree.volumes.find((volume) => volume.volumeId === volumeId)?.chapters.at(-1);
-      if (created) await get().setActiveDoc(created.docId);
       if (parentType === 'volume' && volumeId) {
         set({
           collapsedVolumeIds: get().collapsedVolumeIds.filter((id) => id !== volumeId),
         });
       } else {
         set({ draftsCollapsed: false });
+      }
+      if (created) {
+        await get().setActiveDoc(created.docId);
+        useDocumentSessionStore.getState().requestFocusTitle();
       }
       return created?.docId ?? null;
     } catch (error) {
@@ -260,16 +374,30 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (!bookId) return;
     set({ busy: true });
     try {
-      const tree = await renameNode(workspacePath(), bookId, input);
+      const tree = await renameNode(workspacePath(), bookId, {
+        nodeType: input.nodeType,
+        nodeId: input.nodeId,
+        title: input.title,
+      });
       set({ tree });
-      // 标题联动：当前文档标题也要同步刷新。
-      const activeDocId = get().activeDocId;
-      if (activeDocId && input.nodeType === 'doc' && activeDocId === input.nodeId) {
-        await get().setActiveDoc(activeDocId);
-      } else {
-        await useAppStore.getState().refreshWorkspace();
+      // 仅同步会话中的显示标题，绝不重载覆盖内存正在编辑的正文与撤销栈。
+      if (input.nodeType === 'doc') {
+        const updatedNode =
+          tree.drafts.find((d) => d.docId === input.nodeId) ??
+          tree.volumes.flatMap((v) => v.chapters).find((c) => c.docId === input.nodeId);
+        if (updatedNode) {
+          useDocumentSessionStore.getState().syncTitleFromTree(input.nodeId, updatedNode.title);
+          if (get().document?.docId === input.nodeId) {
+            set((state) => ({
+              document: state.document ? { ...state.document, title: updatedNode.title } : null,
+            }));
+          }
+        }
       }
-      toast('已重命名', 'success');
+      await useAppStore.getState().refreshWorkspace();
+      if (!input.silentToast) {
+        toast('已重命名', 'success');
+      }
     } catch (error) {
       toast(`重命名失败：${describeError(error)}`, 'danger');
       throw error;
@@ -281,6 +409,14 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   move: async (input) => {
     const bookId = get().bookId;
     if (!bookId) return;
+    // 移动前若目标文档正在编辑且 Dirty，先确保落盘。
+    if (input.nodeType === 'doc') {
+      const flush = await useDocumentSessionStore.getState().flushBeforeSwitch(input.nodeId);
+      if (!flush.ok) {
+        toast(`移动前保存失败：${flush.error ?? '未知错误'}`, 'danger');
+        return;
+      }
+    }
     set({ busy: true });
     try {
       const tree = await reorderOrMoveNodes(workspacePath(), bookId, input);
@@ -298,14 +434,18 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     if (!bookId || !tree) return;
     const title = docTitle(tree, docId);
     const isActive = get().activeDocId === docId;
+    if (isActive) {
+      await useDocumentSessionStore.getState().flushBeforeSwitch(docId);
+    }
     set({ busy: true });
     try {
       const nextTree = await softDeleteNode(workspacePath(), bookId, docId);
+      useDocumentSessionStore.getState().evictDocs([docId]);
       set({ tree: nextTree });
       if (isActive) {
         const candidate = nextDocId(nextTree, docId);
         set({ activeDocId: null, document: null });
-        if (candidate) await get().setActiveDoc(candidate);
+        if (candidate) await get().setActiveDoc(candidate, { force: true });
       }
       await useAppStore.getState().refreshWorkspace();
       toast(`《${title}》已移入回收站，可在回收站恢复`, 'info');
@@ -318,20 +458,27 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   removeVolume: async (volumeId) => {
     const bookId = get().bookId;
+    const oldTree = get().tree;
     if (!bookId) return;
+    const removedDocIds =
+      oldTree?.volumes.find((v) => v.volumeId === volumeId)?.chapters.map((c) => c.docId) ?? [];
+    const activeDocId = get().activeDocId;
+    if (activeDocId && removedDocIds.includes(activeDocId)) {
+      await useDocumentSessionStore.getState().flushBeforeSwitch(activeDocId);
+    }
     set({ busy: true });
     try {
       const tree = await softDeleteVolume(workspacePath(), bookId, volumeId);
+      useDocumentSessionStore.getState().evictDocs(removedDocIds);
       set({ tree });
-      // 当前打开的文档若属于被删卷，切换到首篇可用文档。
-      const activeDocId = get().activeDocId;
       const stillExists =
         activeDocId !== null &&
-        tree.volumes.some((volume) => volume.chapters.some((doc) => doc.docId === activeDocId));
+        (tree.drafts.some((doc) => doc.docId === activeDocId) ||
+          tree.volumes.some((volume) => volume.chapters.some((doc) => doc.docId === activeDocId)));
       if (!stillExists) {
         const next = tree.drafts[0]?.docId ?? tree.volumes[0]?.chapters[0]?.docId ?? null;
         set({ activeDocId: null, document: null });
-        if (next) await get().setActiveDoc(next);
+        if (next) await get().setActiveDoc(next, { force: true });
       }
       await useAppStore.getState().refreshWorkspace();
       toast('整卷已移入回收站', 'info');
@@ -345,6 +492,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   openTrash: async () => {
     const bookId = get().bookId;
     if (!bookId) return;
+    useUiStore.getState().setDrawer('trash');
     set({ trashOpen: true, trashLoading: true });
     try {
       const listing = await listTrash(workspacePath(), bookId);
@@ -358,7 +506,12 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
   },
 
-  closeTrash: () => set({ trashOpen: false, trashPreview: null, restoreGuidance: null }),
+  closeTrash: () => {
+    if (useUiStore.getState().drawer === 'trash') {
+      useUiStore.getState().setDrawer('none');
+    }
+    set({ trashOpen: false, trashPreview: null, restoreGuidance: null });
+  },
 
   previewTrash: async (trashId) => {
     const bookId = get().bookId;
@@ -464,3 +617,7 @@ export function toTrashRow(item: TrashItem): {
     remainingDays: item.remainingDays,
   };
 }
+
+registerDocSavedListener((docId, wordCount) => {
+  useWorkbenchStore.getState().syncDocWordCount(docId, wordCount);
+});

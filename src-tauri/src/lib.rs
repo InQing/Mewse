@@ -1,13 +1,16 @@
-//! Tauri 桌面壳：薄封装层，仅装配 [`AppState`] 与转发 IPC 命令。
+//! Tauri 桌面壳：薄封装层，仅装配 [`AppState`]、窗口关闭拦截守卫与转发 IPC 命令。
 
+mod editor_ipc;
 mod ipc;
 mod workbench;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
-use tauri::Manager;
+use mewse_core::doc::SaveCoordinator;
+use tauri::{Emitter, Manager};
 
 /// 应用标识（与 `tauri.conf.json` 的 `identifier` 保持一致）。
 const APP_IDENTIFIER: &str = "com.mewse.app";
@@ -15,7 +18,7 @@ const APP_IDENTIFIER: &str = "com.mewse.app";
 /// 解析 AppData 配置目录。
 ///
 /// 优先使用 `MEWSE_APP_DATA_DIR` 覆盖（便于开发与便携部署），
-/// 否则按平台惯例推导（Windows `%APPDATA%\com.mewse.app`）。
+/// 否则按平台惯例推导（Windows `%APPDATA%\\com.mewse.app`）。
 fn resolve_app_data_dir() -> PathBuf {
     if let Ok(custom) = std::env::var("MEWSE_APP_DATA_DIR") {
         if !custom.trim().is_empty() {
@@ -44,13 +47,12 @@ fn resolve_app_data_dir() -> PathBuf {
     PathBuf::from(".").join(APP_IDENTIFIER)
 }
 
-/// 应用级共享状态：AppData 目录与内存中的最新配置快照。
-///
-/// 配置真源始终是磁盘上的 `app_config.json`；这里只做读取缓存，写盘成功后回填，
-/// 避免前端连续操作时反复读盘。
+/// 应用级共享状态：AppData 目录、内存最新配置快照、文档串行保存协调器及窗口关闭守卫标志。
 pub struct AppState {
     app_data_dir: PathBuf,
     config: Mutex<AppConfig>,
+    save_coordinator: Arc<SaveCoordinator>,
+    allow_close: AtomicBool,
 }
 
 impl AppState {
@@ -58,6 +60,8 @@ impl AppState {
         Self {
             app_data_dir,
             config: Mutex::new(config),
+            save_coordinator: Arc::new(SaveCoordinator::new()),
+            allow_close: AtomicBool::new(false),
         }
     }
 
@@ -82,9 +86,21 @@ impl AppState {
             *guard = config;
         }
     }
+
+    pub fn save_coordinator(&self) -> Arc<SaveCoordinator> {
+        self.save_coordinator.clone()
+    }
+
+    pub fn allow_window_close(&self) {
+        self.allow_close.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_close_allowed(&self) -> bool {
+        self.allow_close.load(Ordering::SeqCst)
+    }
 }
 
-/// 桌面入口：装配状态、注册命令并启动窗口。
+/// 桌面入口：装配状态、注册命令并挂载窗口关闭强刷盘守卫。
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -104,6 +120,18 @@ pub fn run() {
             .unwrap_or_else(|_| (AppConfig::fresh("Mewse"), true));
             app.manage(AppState::new(app_data_dir, config));
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let state = window.state::<AppState>();
+                if !state.is_close_allowed() {
+                    api.prevent_close();
+                    let _ = window.emit("app:close-requested", ());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             ipc::bootstrap_app,
@@ -136,6 +164,16 @@ pub fn run() {
             workbench::preview_import_cmd,
             workbench::execute_import_cmd,
             workbench::get_book_meta,
+            editor_ipc::save_document_cmd,
+            editor_ipc::flush_all_dirty_documents,
+            editor_ipc::confirm_app_close,
+            editor_ipc::save_doc_cursor_cmd,
+            editor_ipc::get_word_stats_summary_cmd,
+            editor_ipc::update_typography_cmd,
+            editor_ipc::update_publish_preset_cmd,
+            editor_ipc::search_book_cmd,
+            editor_ipc::export_chapter_to_file_cmd,
+            editor_ipc::list_system_fonts_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");
@@ -169,6 +207,9 @@ mod tests {
         let state = AppState::new(dir.clone(), config.clone());
         assert_eq!(state.config().device_id, config.device_id);
         assert_eq!(state.app_data_dir(), dir);
+        assert!(!state.is_close_allowed());
+        state.allow_window_close();
+        assert!(state.is_close_allowed());
     }
 
     #[test]

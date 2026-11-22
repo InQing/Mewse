@@ -471,6 +471,105 @@ export interface MoveNodeInput {
 export interface DocumentBody {
   docId: string;
   title: string;
-  wordCount: number;
   content: string;
+  wordCount: number;
+  cjkCount: number;
+  contentHash: string;
+  todayNetDelta: number;
+  bookTotalWords: number;
+  cursor: DocCursor | null;
+  encoding: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 写作编辑器、自动保存、全书检索与单章交付（M3）
+ * ------------------------------------------------------------------ */
+
+export interface SaveDocumentInput {
+  bookId: string;
+  docId: string;
+  content: string;
+  expectedHash?: string | null;
+}
+
+export interface SaveDocumentResult {
+  docId: string;
+  savedHash: string;
+  savedAt: number;
+  wordCount: number;
+  cjkCount: number;
+  todayDocDelta: number;
+  bookTotalWords: number;
+}
+
+export interface FlushFailure {
+  bookId: string;
+  docId: string;
+  error: MewseErrorPayload;
+}
+
+export interface FlushResult {
+  succeeded: SaveDocumentResult[];
+  failed: FlushFailure[];
+  allSaved: boolean;
+}
+
+export interface WordStatsSummary {
+  docId: string;
+  effectiveWords: number;
+  cjkWords: number;
+  todayDocDelta: number;
+  bookTotalWords: number;
+}
+
+export interface SearchDirtyOverride {
+  docId: string;
+  title?: string | null;
+  content: string;
+}
+
+export interface SnippetParts {
+  before: string;
+  matched: string;
+  after: string;
+}
+
+export interface SearchMatch {
+  docId: string;
+  title: string;
+  parentType: NodeParentType;
+  volumeId: string | null;
+  locationLabel: string;
+  updatedAt: number;
+  matchCount: number;
+  titleMatched: boolean;
+  snippet: SnippetParts;
+  firstParagraphIndex: number;
+  firstUtf16Offset: number;
+  matchUtf16Len: number;
+}
+
+export type ExportMode = 'pure' | 'publish';
+
+export interface ExportChapterInput {
+  title: string;
+  content: string;
+  mode: ExportMode;
+  preset: PublishPreset;
+  includeTitleInPure: boolean;
+  targetPath: string;
+}
+
+export interface ExportChapterResult {
+  targetPath: string;
+  mode: ExportMode;
+  wordCount: number;
+  notice: string;
+}
+
+export interface FontInfo {
+  id: string;
+  displayName: string;
+  category: 'preset' | 'system' | string;
+  cssFamily: string;
 }

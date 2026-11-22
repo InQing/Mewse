@@ -1,6 +1,6 @@
 # Mewse（喵织梦）V1 开发进度跟踪
 
-- **当前总体状态**：M2（三段式目录、纯文本导入与 180 天回收站）已完成并通过验收
+- **当前总体状态**：M3（核心纯文本编辑器、排版引擎与单章交付）已完成并通过验收
 - **最近更新时间**：2026-11-22
 - **配套计划**：[`开发计划.md`](开发计划.md)
 
@@ -13,8 +13,8 @@
 | **前置设计** | V1 需求分析、UI 设计、功能设计、架构设计与开发计划 | ✅ 已完成 | 所有设计文档已对齐至 v1.0 / v1.1 |
 | **M1** | 工程底座、三级存储与书库/书架闭环 | ✅ 已完成 | 2026-11-21 通过全部验收项 |
 | **M2** | 三段式目录、纯文本导入与 180 天回收站 | ✅ 已完成 | 2026-11-22 通过全部验收项 |
-| **M3** | 核心纯文本编辑器、排版引擎与单章交付 | ⬜ 未开始 | 下一步启动项，依赖 M2 |
-| **M4** | 双栏实时同编、专注模式、历史快照与码字日历 | ⬜ 未开始 | 依赖 M3 |
+| **M3** | 核心纯文本编辑器、排版引擎与单章交付 | ✅ 已完成 | 2026-11-22 通过全部验收项 |
+| **M4** | 双栏实时同编、专注模式、历史快照与码字日历 | ⬜ 未开始 | 下一步启动项，依赖 M3 |
 | **M5** | 外部变更感知、云端双向备份与封版验收 | ⬜ 未开始 | 依赖 M4 |
 
 ---
@@ -90,42 +90,73 @@
   - 回收站抽屉含只读预览、恢复去向引导、批量彻底删除与清空二次确认；
   - 四套主题覆盖工作台、抽屉、弹窗与拖拽高亮。
 
+---
+
+## M3 完成情况
+
+### 验收标准对照
+
+| # | 验收标准 | 状态 | 证据 |
+| :--- | :--- | :---: | :--- |
+| 1 | 单测全绿（对话高亮单段闭合隔离、粘贴净化与单步撤销、有效字数/纯汉字数前后端口径一致、发布预设 4 项规则与双模式导出校验） | ✅ | Vitest 6 文件 38 项全绿；Rust `mewse-core` 101 单测 + `src-tauri` 3 单测 + 8 项集成测试全通过；`clippy --all-targets` 零告警 |
+| 2 | 三层分离验证（开启段首缩进、对话高亮与主题时，底层 `.txt` 为 100% 纯净 `UTF-8（无 BOM）` 无空行无前缀空格无标题首行；复制导出不改原稿） | ✅ | `tests/m3_editor_pipeline.rs` 与 `scripts/e2e-ui-m3.mjs` 真实桌面端直接检验磁盘字节流与双模式导出原稿一致 |
+| 3 | 长文流畅度与保存安全（1.5 万字连续输入无明显掉帧；有未保存内容强关窗口拦截并强刷盘；文件被占用锁死时显式报「保存异常」且保留内存正文） | ✅ | `scripts/e2e-ui-m3.mjs` 实测 15,243 字连续输入耗时 102ms、PowerShell 独占锁触发「保存异常」并恢复、发送 `WM_CLOSE` 验证 `CloseRequested` 强刷盘零丢稿 |
+
+### 已交付能力
+
+- **Tiptap Headless 微内核编辑器**（`src/editor/`）：
+  - 严禁 `@tiptap/starter-kit`，仅注册 `Document`、`Paragraph`、`Text`、`SceneDivider`（仅独占行 `---` 触发，禁用 `***`/`___`）、`History`、`Placeholder`；
+  - 独立章节标题栏（`Enter` 跳入正文首段、500ms 防抖/失焦联动重命名、前后端互斥锁防并发重命名竞态、不写入正文且不计字数）；
+  - 纯文本双向 100% 幂等序列化与粘贴净化（丢弃 HTML 样式、剥离段首全角空格 `\u{3000}` 与前导空白，形成单步可撤销事务）；
+  - 预留 V2/V3 扩展槽位：`EntityDecorationProvider`、`BubbleMenuSlot`、`EditorContextBridge`。
+- **纯前端视觉装饰管线**：
+  - Layer 1 对话高亮（`dialogueHighlight.ts`）：支持 `“……”` / `「……」` 及嵌套单引号 `‘……’` / `『……』`，严格单段闭合隔离，未闭合前引号不向后续段落穿透染色，基于 `WeakMap` 节点引用实现 O(变更段) 增量重算；
+  - Layer 2 单章查找与全书定位高亮（`findHighlight.ts`）：支持 `Ctrl/Cmd+F/H`、区分大小写、上下导航、跳过 `sceneDivider`、全部替换单步撤销、关闭清理临时高亮且不产生无效 `Dirty`。
+- **无感自动保存状态机与后端串行协同**（`crates/mewse-core/src/doc/`、`src/stores/document-session.ts`）：
+  - 四态状态机（`clean` / `dirty` / `saving` / `error`），900ms 停顿防抖、切章前刷盘守卫、窗口失焦刷盘、`Ctrl/Cmd+S` 主动保存；
+  - 前后端按 `docId` 串行队列（写盘中途新修改自动合入并在本轮结束后立即续写），按 `bookId` 加锁保护 `book.json` 与 `daily_stats.json`；
+  - 主窗口关闭拦截强刷盘守卫（`src-tauri/src/lib.rs` `CloseRequested` → `app:close-requested` → `flush_all_dirty_documents` → `confirm_app_close`）。
+- **字数统计、全书检索、排版引擎与单章交付**：
+  - 统一前后端口径的 `stats` 模块（有效字数 = 汉字 + 标点 + 英数可见字符，剔除空白与独立行 `---`；纯汉字数剔除标点；`_meta/daily_stats.json` 按日期与设备 ID 分桶记账）与段落级 `WeakMap` O(1) 增量计算；
+  - `search` 全书检索（合并内存未落盘正文 `dirtyOverrides`、严格剔除 `_trash/`、列表高亮上下文、点击跳章精确偏移定位）；
+  - 正文排版抽屉（集成 `fontdb` 本地系统字体枚举带搜索筛选、字号/行高/段距/版心滑块、段首自动缩进与对话高亮开关，防抖写盘至 `app_config.json`）；
+  - 发布格式预设浮层（4 项规则自动持久化）、右上角【复制本章】与双模式【导出本章】（纯净/发布 `.txt` 独立副本）。
+
 ### 本阶段范围外（按计划推迟）
 
-- 正文编辑、自动保存、排版引擎、字数统计与复制导出（M3）——工作台中央为**只读预览**并显式标注；
-- 双栏同编、专注模式、历史快照与码字日历（M4）；
-- File Watcher 与云同步（M5）。
+- 左右双栏分屏同编、专注模式与打字机居中滚动（M4）——遵循无占位按钮红线，相关开关暂未在 M3 抽屉展示；
+- 历史快照与版本 Diff 回退、每日码字热力图日历（M4）；
+- File Watcher 外部变更感知与双向云备份同步（M5）。
 
 ### 自动化验证
 
 | 命令 | 覆盖内容 |
 | :--- | :--- |
-| `cargo test` | 90 单测 + M1 4 项 + M2 3 项集成测试 |
-| `cargo clippy --all-targets` | 零告警 |
-| `pnpm typecheck` / `pnpm build` | TypeScript strict 通过、生产构建通过 |
-| `pnpm ui-check` | M1 引导页/书架/弹窗/主题 16 项断言 |
-| `pnpm ui-check:m2` | 工作台 26 项断言（目录树、折叠、新建、导入弹窗、回收站、暗夜主题） |
-| `pnpm e2e:m2` | 真实桌面端 WebView2 驱动：新建作品→建卷→建章→软删除→回收站剩余 180 天→返回书架 |
+| `cargo test --workspace --lib --tests` | 101 核心单测 + 3 桌面壳单测 + M1 4 项 + M2 3 项 + M3 1 项集成测试 |
+| `cargo clippy --all-targets -- -D warnings` | 全工作区零告警 |
+| `pnpm test` | Vitest 6 文件 38 项前端单测（对话高亮隔离、StarterKit 禁用、粘贴净化撤销、1.5 万字增量字数、发布预设、保存状态机） |
+| `pnpm typecheck` / `pnpm build` | TypeScript strict 零错误、生产构建通过 |
+| `pnpm ui-check:m3` | M3 工作台 20 项无头浏览器断言（编辑器挂载、回车聚焦、查找高亮、全书检索、排版抽屉、发布预设、导出弹窗、暗夜主题） |
+| `pnpm e2e:m3` | 真实桌面端 WebView2 驱动：1.5 万字流畅度（102ms）、磁盘三层分离逐字节校验、全书检索未落盘正文、文件锁死「保存异常」与重试、`CloseRequested` 强刷盘零丢稿 |
 
 ---
 
 ## 已知环境约束
 
 - **Windows 强制完整性标签（MIC）与沙箱遗留权限约束**：
-  - 在受限写入沙箱中操作工作区时，沙箱曾向项目根目录写入 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)` 继承标签。由于 Windows 会依据可执行文件自身的完整性标签降级子进程权限，继承了 `Low` 标签的 `target/debug/mewse.exe` 即便在本机桌面 PowerShell 中启动，也会被降级为低完整性进程，并在 Tauri 创建 `%LOCALAPPDATA%\com.mewse.app`（`tauri/src/manager/webview.rs`）时触发 `No-Write-Up` 策略拦截，表现为 `Failed to setup app: 拒绝访问。 (os error 5)`。
-  - 2026-11-21 已通过补齐用户目录继承完全控制权并将工作区完整性级别恢复为 `Medium` 解决该问题，实测验证 `pnpm tauri:dev` 可正常启动主窗口「Mewse 喵织梦」并完成 `%APPDATA%\com.mewse.app\app_config.json` 初始化。
+  - 在受限写入沙箱中操作工作区时，沙箱曾向项目根目录写入 `Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)` 继承标签。由于 Windows 会依据可执行文件自身的完整性标签降级子进程权限，继承了 `Low` 标签的 `target/debug/mewse.exe` 即便在本机桌面 PowerShell 中启动，也会被降级为低完整性进程，并在 Tauri 创建 `%LOCALAPPDATA%\\com.mewse.app`（`tauri/src/manager/webview.rs`）时触发 `No-Write-Up` 策略拦截，表现为 `Failed to setup app: 拒绝访问。 (os error 5)`。
+  - 2026-11-21 已通过补齐用户目录继承完全控制权并将工作区完整性级别恢复为 `Medium` 解决该问题，实测验证 `pnpm tauri:dev` 可正常启动主窗口「Mewse 喵织梦」并完成 `%APPDATA%\\com.mewse.app\\app_config.json` 初始化。
   - [`scripts/tauri-launcher.mjs`](../../scripts/tauri-launcher.mjs) 已补充 Windows 完整性标签前置检查，若再次残留 `Low Mandatory Level` 将在启动前输出明确诊断与恢复命令。
-- Rust 工具链安装在 `D:\soft\rust`，已写入用户级环境变量（`RUSTUP_HOME`、`CARGO_HOME`、`PATH`），新终端自动生效。
-- 构建与测试在受限环境下需将 `TEMP`/`TMP` 指向工作区（`target/cl-tmp`），否则 MSVC 中间文件与 `tempfile` 会被系统临时目录权限阻断。
+- Rust 工具链安装在 `D:\\soft\\rust`，已写入用户级环境变量（`RUSTUP_HOME`、`CARGO_HOME`、`PATH`），新终端自动生效。
+- 构建与测试在受限环境下需将 `TEMP`/`TMP` 指向工作区（`target/cl-tmp`），否则 MSVC 中间文件与 `tempfile` 会被系统临时目录权限阻断；MSYS Bash 下需使用 `cygpath -w` 配合 `MSYS2_ARG_CONV_EXCL="*"` 避免 Windows 路径被改写。
 - **WebView2 表单自动填充不受 `autocomplete="off"` 约束**：Windows 侧会针对输入框弹出「保存的信息」候选浮层，遮挡弹窗内容。该行为由 WebView2 的浏览器级设置 `IsGeneralAutofillEnabled` 控制（默认为开），必须通过 `src-tauri/tauri.conf.json` 窗口项 `generalAutofillEnabled: false` 关闭（Tauri 2.11+ 透传至 `wry`，在创建 WebView 时写入）；前端 `Input`/`Textarea` 的 `autoComplete="off"` 仅作非 Windows 平台的兜底。
 
 ---
 
-## M3 待办清单（下一阶段）
+## M4 待办清单（下一阶段）
 
-- [ ] Tiptap Headless 微内核编辑器（禁用 `@tiptap/starter-kit`）与独立章节标题栏
-- [ ] 纯文本双向序列化、粘贴净化与预留插槽接口
-- [ ] 无感自动保存状态机与 `docId` 串行写盘队列、关闭强刷盘守卫
-- [ ] 对话高亮、单章查找替换、全书关键词检索
-- [ ] 正文排版抽屉、增量字数统计与状态栏明细
-- [ ] 【复制本章】与【导出本章】双模式交付
+- [ ] 左右双栏对照视图（`Ctrl/Cmd+\\`）、分隔线拖拽与窄窗口宽度守卫
+- [ ] 同文档双栏实时同编（`DocumentSession` 权威源与 ProseMirror `Step` 双向转发）
+- [ ] 专注模式（`F11` / `Esc` 布局快照还原）与 IME 门控打字机居中滚动
+- [ ] 章节历史快照系统（手动/按日自动/保护快照与行词级 Diff 回退）
+- [ ] 每日码字热力图日历与书库/作品维度统计指标

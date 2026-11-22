@@ -127,6 +127,39 @@ pub struct AppConfig {
     pub window: WindowState,
 }
 
+/// 允许的场景分割线发布输出样式。
+pub const PUBLISH_DIVIDER_STYLES: [&str; 3] = ["———", "***", "空行"];
+
+impl Typography {
+    /// 钳位排版参数至产品规范区间，防止异常值破坏画布。
+    pub fn normalized(mut self) -> Self {
+        self.font_size = self.font_size.clamp(14, 24);
+        self.line_height = (self.line_height * 10.0).round() / 10.0;
+        self.line_height = self.line_height.clamp(1.6, 2.2);
+        self.paragraph_gap = (self.paragraph_gap * 100.0).round() / 100.0;
+        self.paragraph_gap = self.paragraph_gap.clamp(0.6, 1.8);
+        self.measure_width = self.measure_width.clamp(520, 820);
+        self.custom_font_name = self
+            .custom_font_name
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        if self.font_family.trim().is_empty() {
+            self.font_family = "serif-noto".to_string();
+        }
+        self
+    }
+}
+
+impl PublishPreset {
+    /// 规范化发布预设，未知分割线样式回退至 `———`。
+    pub fn normalized(mut self) -> Self {
+        if !PUBLISH_DIVIDER_STYLES.contains(&self.divider_style.as_str()) {
+            self.divider_style = "———".to_string();
+        }
+        self
+    }
+}
+
 impl AppConfig {
     /// 全新装机时的初始配置：生成稳定 `deviceId`（用于码字统计分桶）。
     pub fn fresh(device_label: impl Into<String>) -> Self {
@@ -215,6 +248,16 @@ impl AppConfig {
         }
         self.theme = theme.to_string();
         Ok(())
+    }
+
+    /// 更新全局排版参数并钳位至安全范围。
+    pub fn set_typography(&mut self, typography: Typography) {
+        self.typography = typography.normalized();
+    }
+
+    /// 更新全局发布格式预设。
+    pub fn set_publish_preset(&mut self, preset: PublishPreset) {
+        self.publish_preset = preset.normalized();
     }
 }
 

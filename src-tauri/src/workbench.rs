@@ -17,6 +17,7 @@ use mewse_core::book::trash::{
     RestoreGuidance, RestoreResult, RestoreTarget, TrashItem, TrashListing,
 };
 use mewse_core::book::tree::{BookTree, BookTreeStore, NodeParent};
+use mewse_core::doc::DocumentReadPayload;
 use mewse_core::error::MewseError;
 
 use crate::ipc::IpcResult;
@@ -97,28 +98,36 @@ pub struct RenameInput {
 /// 重命名卷或文档（物理目录/文件与 `book.json` 同步联动）。
 #[tauri::command]
 pub async fn rename_node(
-    _state: tauri::State<'_, AppState>,
+    state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     input: RenameInput,
 ) -> IpcResult<BookTree> {
     let root = PathBuf::from(workspace_path);
+    let coordinator = state.save_coordinator();
     tauri::async_runtime::spawn_blocking(move || {
-        let mut store = BookTreeStore::open(&root, &book_id)?;
-        match input.node_type.as_str() {
-            "volume" => {
-                store.rename_volume(&input.node_id, &input.title, current_time_ms())?;
+        let doc_lock_id = if input.node_type == "volume" {
+            None
+        } else {
+            Some(input.node_id.as_str())
+        };
+        coordinator.with_doc_and_book_lock(&book_id, doc_lock_id, || {
+            let mut store = BookTreeStore::open(&root, &book_id)?;
+            match input.node_type.as_str() {
+                "volume" => {
+                    store.rename_volume(&input.node_id, &input.title, current_time_ms())?;
+                }
+                "doc" | "document" => {
+                    store.rename_doc(&input.node_id, &input.title, current_time_ms())?;
+                }
+                other => {
+                    return Err(MewseError::invalid_file_name(format!(
+                        "未知的节点类型：{other}"
+                    )))
+                }
             }
-            "doc" | "document" => {
-                store.rename_doc(&input.node_id, &input.title, current_time_ms())?;
-            }
-            other => {
-                return Err(MewseError::invalid_file_name(format!(
-                    "未知的节点类型：{other}"
-                )))
-            }
-        }
-        store.load_tree(current_time_ms(), false)
+            store.load_tree(current_time_ms(), false)
+        })
     })
     .await
     .map_err(join_err)?
@@ -179,37 +188,21 @@ pub async fn reorder_or_move_nodes(
     .map_err(join_err)?
 }
 
-/// 读取单篇文档正文（只读预览用）。
+/// 读取单篇文档正文与编辑元数据（解码兼容 UTF-8 / GB18030，记录最近打开文档与光标位置）。
 #[tauri::command]
 pub async fn read_document_cmd(
-    _state: tauri::State<'_, AppState>,
+    state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     doc_id: String,
-) -> IpcResult<DocumentBody> {
+) -> IpcResult<DocumentReadPayload> {
     let root = PathBuf::from(workspace_path);
+    let coordinator = state.save_coordinator();
     tauri::async_runtime::spawn_blocking(move || {
-        let store = BookTreeStore::open(&root, &book_id)?;
-        let (node, content) = store.read_doc(&doc_id)?;
-        Ok(DocumentBody {
-            doc_id: node.doc_id,
-            title: node.title,
-            word_count: node.word_count,
-            content,
-        })
+        coordinator.read_document(&root, &book_id, &doc_id, current_time_ms())
     })
     .await
     .map_err(join_err)?
-}
-
-/// 文档正文载荷。
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DocumentBody {
-    pub doc_id: String,
-    pub title: String,
-    pub word_count: u64,
-    pub content: String,
 }
 
 /// 软删除文档（草稿/章节）到作品回收站。

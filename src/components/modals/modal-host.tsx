@@ -33,6 +33,11 @@ import {
   NewVolumeModal,
   PurgeTrashModal,
 } from '@/components/workbench/workbench-modals';
+import {
+  CloseFlushErrorModal,
+  ExportChapterModal,
+  UnsavedSwitchGuardModal,
+} from '@/components/workbench/export-chapter-modal';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
   value: status,
@@ -90,6 +95,26 @@ export function ModalHost() {
       );
     case 'empty-trash':
       return <EmptyTrashModal count={modal.count} onClose={closeModal} />;
+    case 'export-chapter':
+      return (
+        <ExportChapterModal
+          docId={modal.docId}
+          title={modal.title}
+          content={modal.content}
+          onClose={closeModal}
+        />
+      );
+    case 'unsaved-switch-guard':
+      return (
+        <UnsavedSwitchGuardModal
+          targetDocId={modal.targetDocId}
+          targetAction={modal.targetAction}
+          errorMessage={modal.errorMessage}
+          onClose={closeModal}
+        />
+      );
+    case 'close-flush-error':
+      return <CloseFlushErrorModal failures={modal.failures} onClose={closeModal} />;
     default:
       return null;
   }

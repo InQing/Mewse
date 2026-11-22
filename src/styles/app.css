@@ -1,6 +1,7 @@
 /* ==========================================================================
    Mewse 应用级样式：主题 Token 之外的必要补充。
    Tailwind 负责布局与工具类，本文件只承载无法用工具类表达的细节。
+   所有颜色一律引用 var(--*) 主题变量，严禁硬编码色值。
    ========================================================================== */
 
 /* 正文与标题统一走衬线，克制后台感；界面控件保持无衬线。 */
@@ -41,4 +42,124 @@ input:-webkit-autofill:focus {
 /* 统一焦点环宽度，保证深色主题下仍可辨识。 */
 :where(button, a, [role='menuitem'], [role='radio'], [role='switch']):focus-visible {
   outline-offset: 2px;
+}
+
+/* ==========================================================================
+   M3 正文写作画布与纯前端视觉装饰层
+   ========================================================================== */
+
+.mewse-chapter-title {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--editor-ink);
+  font-family: var(--editor-font);
+  font-size: 31px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  outline: none;
+}
+
+.mewse-chapter-title::placeholder {
+  color: var(--muted);
+  opacity: 0.55;
+}
+
+.mewse-prosemirror-content {
+  color: var(--editor-ink);
+  font-family: var(--editor-font);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  letter-spacing: 0.035em;
+  caret-color: var(--p-action);
+  outline: none;
+  min-height: 380px;
+}
+
+.mewse-prosemirror-content p {
+  margin: 0 0 var(--para-gap);
+  text-indent: 2em;
+  word-break: break-word;
+}
+
+.mewse-prosemirror-content p:last-child {
+  margin-bottom: 0;
+}
+
+/* 视觉段首缩进开关（仅作用于前端显示，绝不写入底层 .txt） */
+html.no-indent .mewse-prosemirror-content p {
+  text-indent: 0;
+}
+
+/* 空白首段占位提示 */
+.mewse-prosemirror-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* 对话文本视觉高亮（严格单段闭合隔离） */
+.mewse-prosemirror-content .mewse-dialogue {
+  color: var(--dialogue);
+  transition: color 120ms var(--ease);
+}
+
+html.no-dialogue .mewse-prosemirror-content .mewse-dialogue {
+  color: inherit;
+}
+
+/* 独占行 `---` 场景分割线 */
+.mewse-prosemirror-content hr.mewse-scene-divider {
+  border: 0;
+  margin: 34px auto;
+  width: 72px;
+  height: 1px;
+  background: var(--line-strong);
+  transition: background-color 120ms var(--ease), width 120ms var(--ease);
+}
+
+.mewse-prosemirror-content hr.mewse-scene-divider.ProseMirror-selectednode {
+  width: 96px;
+  height: 2px;
+  background: var(--p-action);
+}
+
+/* 单章查找与全书定位高亮装饰 */
+.mewse-prosemirror-content .mewse-find-match {
+  background: color-mix(in srgb, var(--p-action) 20%, transparent);
+  border-radius: 2px;
+}
+
+.mewse-prosemirror-content .mewse-find-match.mewse-find-current {
+  background: color-mix(in srgb, var(--p-action) 34%, transparent);
+  outline: 1.5px solid var(--p-action);
+  outline-offset: 0.5px;
+}
+
+/* 自定义滑块样式：护眼简洁风格 */
+input[type='range'].mewse-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  accent-color: var(--p-action);
+  cursor: pointer;
+}
+
+input[type='range'].mewse-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 2px solid var(--p-action);
+  cursor: pointer;
 }

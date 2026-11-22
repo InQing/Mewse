@@ -10,6 +10,7 @@ import type {
   BookTree,
   BootstrapResult,
   DocNode,
+  FontInfo,
   ImportPreview,
   TrashListing,
   WorkspaceSnapshot,
@@ -124,16 +125,39 @@ export function demoBootstrap(): BootstrapResult {
  * ------------------------------------------------------------------ */
 
 const DEMO_TEXT = `沈舟是在第三声船鸣响起时醒来的。
-
 那声音隔着浓雾传过来，低缓，悠长，像有人在无人的水下敲响一口古老的钟。
-
+---
 门外传来母亲的声音。沈舟没有立刻回答。他望着天花板，等第四声船鸣。
-
-「听见了吗？」
-
-「听见过。」他说，「很多年前。」
-
+“你听见了吗？”
+「听见过。」他说，「很多年前，母亲常说『灯亮着，船就回来』。」
 门被推开了一条缝。母亲站在那里，手里握着那条他带回来的旧围巾。`;
+
+export const DEMO_FONTS: FontInfo[] = [
+  {
+    id: 'serif-noto',
+    displayName: '思源宋体（衬线默认）',
+    category: 'preset',
+    cssFamily: "'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif",
+  },
+  {
+    id: 'sans',
+    displayName: '系统黑体',
+    category: 'preset',
+    cssFamily: "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif",
+  },
+  {
+    id: 'kai',
+    displayName: '楷体',
+    category: 'preset',
+    cssFamily: "KaiTi, 'STKaiti', 'Kaiti SC', serif",
+  },
+  {
+    id: 'fangsong',
+    displayName: '仿宋',
+    category: 'preset',
+    cssFamily: "FangSong, 'STFangsong', 'Fangsong SC', serif",
+  },
+];
 
 function demoDoc(docId: string, title: string, fileName: string, order: number, words: number): DocNode {
   return {

@@ -16,7 +16,10 @@ import { TRASH_KIND_LABELS } from '@/types/ipc';
  * 复选批量彻底删除与一键清空。彻底删除与清空必须二次确认（由 ModalHost 承载）。
  */
 export function TrashDrawer() {
-  const open = useWorkbenchStore((state) => state.trashOpen);
+  const drawer = useUiStore((state) => state.drawer);
+  const modalType = useUiStore((state) => state.modal.type);
+  const trashOpen = useWorkbenchStore((state) => state.trashOpen);
+  const open = trashOpen && drawer === 'trash';
   const close = useWorkbenchStore((state) => state.closeTrash);
   const trash = useWorkbenchStore((state) => state.trash);
   const loading = useWorkbenchStore((state) => state.trashLoading);
@@ -37,13 +40,17 @@ export function TrashDrawer() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (preview) closePreview();
-      else if (open) close();
+      if (event.key !== 'Escape' || modalType !== 'none') return;
+      if (preview) {
+        event.stopImmediatePropagation();
+        closePreview();
+      } else if (open) {
+        close();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, preview, close, closePreview]);
+  }, [open, preview, modalType, close, closePreview]);
 
   if (!open) return null;
 

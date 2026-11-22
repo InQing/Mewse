@@ -1,32 +1,191 @@
-import { ArrowLeft, FileText, Import, PanelLeftOpen, Plus, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  BookSearch,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Import,
+  Loader2,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Type,
+  Upload,
+} from 'lucide-react';
+import { useEffect } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Button } from '@/components/ui/button';
-import { WorkbenchTree } from '@/components/workbench/workbench-tree';
+import { ChapterEditor } from '@/components/workbench/chapter-editor';
+import { FindReplacePanel } from '@/components/workbench/find-replace-panel';
+import { GlobalSearchModal } from '@/components/workbench/global-search-modal';
+import { PublishPresetPopover } from '@/components/workbench/publish-preset-popover';
 import { TrashDrawer } from '@/components/workbench/trash-drawer';
+import { TypographyDrawer } from '@/components/workbench/typography-drawer';
+import { WordStatsPopover } from '@/components/workbench/word-stats-popover';
+import { WorkbenchTree } from '@/components/workbench/workbench-tree';
+import { countWords } from '@/editor/wordCount';
 import { formatWordCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useAppStore, useUiStore } from '@/stores';
+import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
+import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useWorkbenchStore } from '@/stores/workbench';
-import type { BookSummary, BookStatus } from '@/types/ipc';
+import type { BookStatus, BookSummary } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
+import { formatForPublish } from '@/utils/publishFormat';
 
 /**
- * 作品写作工作台（M2 范围）。
+ * 作品写作工作台（M3 完整纯文本创作闭环）。
  *
- * 顶部：返回书架、作品名与连载状态、主题切换；
- * 左侧：三段式目录树（草稿箱 / 卷章 / 回收站）；
- * 中央：M2 阶段为只读正文预览 —— 正式编辑器在 M3 交付，这里绝不放置不可用入口。
+ * 布局严格遵循《UI 设计 §4.3》：
+ * - 顶部全局快捷栏（整书/全局级）：返回书架、作品名、全书检索、主题切换、正文排版、发布预设、导入章节；
+ * - 左侧三段式目录树：草稿箱 / 卷→章 / 180 天回收站；
+ * - 中央写作区：单章位置与轻量工具栏（查找、导出本章、复制本章）+ 独立标题栏 + Headless Tiptap 正文画布；
+ * - 底部状态栏：独立保存状态机（已保存 / 待保存 / 保存中… / 保存异常）+ 本章字数明细。
  */
 export function WorkbenchPage({ book }: { book: BookSummary }) {
   const sidebarCollapsed = useWorkbenchStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useWorkbenchStore((state) => state.setSidebarCollapsed);
   const tree = useWorkbenchStore((state) => state.tree);
+  const activeDocId = useWorkbenchStore((state) => state.activeDocId);
+  const addDoc = useWorkbenchStore((state) => state.addDoc);
+  const requestCloseBook = useWorkbenchStore((state) => state.requestCloseBook);
   const openModal = useUiStore((state) => state.openModal);
+  const setDrawer = useUiStore((state) => state.setDrawer);
+  const drawer = useUiStore((state) => state.drawer);
+  const openGlobalSearch = useUiStore((state) => state.openGlobalSearch);
+  const openFindPanel = useUiStore((state) => state.openFindPanel);
 
-  const handleBack = () => {
-    useWorkbenchStore.getState().closeBook();
-    useAppStore.getState().enterLibrary();
+  // 工作台全局快捷键捕获栈与窗口失焦刷盘。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const ui = useUiStore.getState();
+
+      if (event.key === 'Escape') {
+        if (ui.closeTopOverlay()) {
+          event.preventDefault();
+          const editor = useDocumentSessionStore.getState().activeEditor;
+          if (editor && !editor.isDestroyed && useUiStore.getState().modal.type === 'none') {
+            editor.commands.focus();
+          }
+        }
+        return;
+      }
+
+      // 有模态确认弹窗遮挡时，拦截所有底层快捷键。
+      if (ui.modal.type !== 'none') return;
+
+      const modifier = event.ctrlKey || event.metaKey;
+      if (!modifier) return;
+
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && key === 'f') {
+        event.preventDefault();
+        ui.openGlobalSearch();
+      } else if (key === 's') {
+        event.preventDefault();
+        void triggerManualSave();
+      } else if (key === 'f') {
+        event.preventDefault();
+        if (useWorkbenchStore.getState().activeDocId) {
+          ui.openFindPanel(false);
+        }
+      } else if (key === 'h') {
+        event.preventDefault();
+        if (useWorkbenchStore.getState().activeDocId) {
+          ui.openFindPanel(true);
+        }
+      }
+    };
+
+    const flushOnBlur = () => {
+      const docId = useDocumentSessionStore.getState().activeDocId;
+      if (!docId) return;
+      const session = useDocumentSessionStore.getState().sessions[docId];
+      if (session?.saveState === 'dirty') {
+        void useDocumentSessionStore.getState().saveNow(docId);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushOnBlur();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', flushOnBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', flushOnBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  const handleBack = async () => {
+    const ok = await requestCloseBook(false);
+    if (ok) {
+      useAppStore.getState().enterLibrary();
+    }
+  };
+
+  const activeLocation = (() => {
+    if (!tree || !activeDocId) return null;
+    const draft = tree.drafts.find((doc) => doc.docId === activeDocId);
+    if (draft) {
+      return {
+        doc: draft,
+        parentLabel: '灵感与草稿箱',
+        orderLabel: `草稿 ${String(draft.order).padStart(3, '0')}`,
+      };
+    }
+    for (const volume of tree.volumes) {
+      const chapter = volume.chapters.find((doc) => doc.docId === activeDocId);
+      if (chapter) {
+        return {
+          doc: chapter,
+          parentLabel: volume.title,
+          orderLabel: `第 ${chapter.order} 章`,
+        };
+      }
+    }
+    return null;
+  })();
+
+  const handleCopyChapter = async () => {
+    if (!activeDocId) return;
+    const session = useDocumentSessionStore.getState().sessions[activeDocId];
+    if (!session) return;
+    const preset = useSettingsStore.getState().publishPreset;
+    const text = formatForPublish(session.title, session.content, preset);
+    const copiedWords = countWords(text);
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        fallbackCopy(text);
+      }
+      toast(`已按发布格式复制，共 ${formatWordCount(copiedWords)} 字`, 'success');
+    } catch {
+      fallbackCopy(text);
+      toast(`已按发布格式复制，共 ${formatWordCount(copiedWords)} 字`, 'success');
+    }
+  };
+
+  const handleOpenExport = () => {
+    if (!activeDocId) return;
+    const session = useDocumentSessionStore.getState().sessions[activeDocId];
+    if (!session) return;
+    openModal({
+      type: 'export-chapter',
+      docId: session.docId,
+      title: session.title,
+      content: session.content,
+    });
   };
 
   return (
@@ -34,7 +193,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--line)] bg-[var(--topbar)] px-4">
         <button
           type="button"
-          onClick={handleBack}
+          onClick={() => void handleBack()}
           className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
         >
           <ArrowLeft className="size-4" aria-hidden />
@@ -45,16 +204,52 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           <span className="truncate font-serif text-[16px] text-[var(--ink)]">{book.title}</span>
           <StatusTag status={tree?.status ?? book.status} />
         </div>
-        <div className="ml-auto flex items-center gap-1.5">
+
+        <div className="ml-auto flex items-center gap-1">
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => openModal({ type: 'import-preview', sourcePath: '', mode: 'chapters', bookId: book.bookId })}
+            onClick={() =>
+              openModal({
+                type: 'import-preview',
+                sourcePath: '',
+                mode: 'chapters',
+                bookId: book.bookId,
+              })
+            }
+            className="mr-1"
           >
             <Upload className="size-3.5" aria-hidden />
-            导入章节
+            <span className="hidden sm:inline">导入章节</span>
           </Button>
+
+          <button
+            type="button"
+            onClick={openGlobalSearch}
+            title="全书检索（Ctrl + Shift + F）"
+            aria-label="全书检索"
+            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+          >
+            <BookSearch className="size-4" aria-hidden />
+          </button>
+
           <ThemeSwitcher />
+
+          <button
+            type="button"
+            onClick={() => setDrawer(drawer === 'typography' ? 'none' : 'typography')}
+            title="正文排版"
+            aria-label="正文排版"
+            aria-expanded={drawer === 'typography'}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+              drawer === 'typography' && 'bg-[var(--hover)] text-[var(--ink)]',
+            )}
+          >
+            <Type className="size-4" aria-hidden />
+          </button>
+
+          <PublishPresetPopover />
         </div>
       </header>
 
@@ -84,33 +279,160 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           </aside>
         )}
 
-        <main className="flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
-          <DocumentPreview />
+        <main className="relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
+          {!tree ? (
+            <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
+              正在打开作品…
+            </div>
+          ) : !activeLocation ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+              <p className="m-0 text-[14px] text-[var(--ink)]">这部作品还没有可打开的章节</p>
+              <Button
+                variant="primary"
+                onClick={() => void addDoc('volume', tree.volumes[0]?.volumeId ?? null, '第一章')}
+                disabled={tree.volumes.length === 0}
+              >
+                <Plus className="size-4" aria-hidden />
+                写第一章
+              </Button>
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col">
+              {/* 单章级顶部章节栏 */}
+              <div className="flex h-12 shrink-0 items-center justify-between px-6 sm:px-8">
+                <span className="truncate text-[12px] text-[var(--muted)]">
+                  {activeLocation.parentLabel}
+                  <span className="px-1.5 opacity-60">/</span>
+                  {activeLocation.orderLabel}
+                </span>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openFindPanel(false)}
+                    title="本章查找与替换（Ctrl + F）"
+                    aria-label="本章查找"
+                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                  >
+                    <Search className="size-3.5" aria-hidden />
+                  </button>
+
+                  <span className="mx-1 h-3.5 w-px bg-[var(--line-strong)]" aria-hidden />
+
+                  <button
+                    type="button"
+                    onClick={handleOpenExport}
+                    title="导出本章"
+                    aria-label="导出本章"
+                    className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                  >
+                    <Download className="size-3.5" aria-hidden />
+                    <span className="hidden md:inline">导出本章</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyChapter()}
+                    title="复制本章（按当前发布预设）"
+                    aria-label="复制本章"
+                    className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                  >
+                    <Copy className="size-3.5" aria-hidden />
+                    <span className="hidden md:inline">复制本章</span>
+                  </button>
+                </div>
+              </div>
+
+              <ChapterEditor
+                docId={activeLocation.doc.docId}
+                orderLabel={activeLocation.orderLabel}
+              />
+            </div>
+          )}
         </main>
       </div>
 
       <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
-        <span className="flex items-center gap-1.5">
-          <FileText className="size-3.5" aria-hidden />
-          {tree
-            ? `草稿 ${tree.drafts.length} · 章节 ${tree.volumes.reduce((sum, v) => sum + v.chapters.length, 0)}`
-            : '加载中…'}
-        </span>
-        <span>
-          {tree
-            ? `${formatWordCount(
-                tree.drafts.reduce((sum, d) => sum + d.wordCount, 0) +
-                  tree.volumes.reduce(
-                    (sum, v) => sum + v.chapters.reduce((inner, c) => inner + c.wordCount, 0),
-                    0,
-                  ),
-              )} 字`
-            : ''}
-        </span>
+        <div className="flex items-center gap-3">
+          <SaveStatusIndicator />
+          <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
+          <span className="hidden items-center gap-1.5 sm:flex">
+            <FileText className="size-3.5" aria-hidden />
+            {tree
+              ? `草稿 ${tree.drafts.length} · 章节 ${tree.volumes.reduce((sum, v) => sum + v.chapters.length, 0)}`
+              : '加载中…'}
+          </span>
+        </div>
+
+        <WordStatsPopover />
       </footer>
 
       <TrashDrawer />
+      <TypographyDrawer />
+      <FindReplacePanel />
+      <GlobalSearchModal />
     </div>
+  );
+}
+
+/** 底部状态栏独立保存状态指示器（已保存 / 待保存 / 保存中… / 保存异常）。 */
+function SaveStatusIndicator() {
+  const activeDocId = useWorkbenchStore((state) => state.activeDocId);
+  const session = useDocumentSessionStore((state) =>
+    activeDocId ? state.sessions[activeDocId] : undefined,
+  );
+
+  if (!activeDocId || !session) {
+    return (
+      <span className="flex items-center gap-1.5 text-[var(--muted)]">
+        <Check className="size-3.5 text-[var(--sync-ok)]" aria-hidden />
+        <span>已就绪</span>
+      </span>
+    );
+  }
+
+  if (session.saveState === 'error') {
+    return (
+      <button
+        type="button"
+        onClick={() => void triggerManualSave()}
+        title={`${session.saveError ?? '写入失败'}（点击重试保存）`}
+        className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-[var(--danger)] transition-colors hover:bg-[var(--hover)]"
+      >
+        <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+        <span>保存异常 · 点击重试</span>
+      </button>
+    );
+  }
+
+  if (session.saveState === 'saving') {
+    return (
+      <span className="flex items-center gap-1.5 text-[var(--muted)]" aria-live="polite">
+        <Loader2 className="size-3.5 animate-spin text-[var(--p-action)]" aria-hidden />
+        <span>保存中…</span>
+      </span>
+    );
+  }
+
+  if (session.saveState === 'dirty') {
+    return (
+      <button
+        type="button"
+        onClick={() => void triggerManualSave()}
+        title="有未落盘改动，即将自动保存（点击立即保存）"
+        className="flex items-center gap-1.5 rounded px-1 py-0.5 text-[var(--sync-warn)] transition-colors hover:bg-[var(--hover)]"
+      >
+        <span className="size-1.5 rounded-full bg-[var(--sync-warn)]" aria-hidden />
+        <span>待保存</span>
+      </button>
+    );
+  }
+
+  return (
+    <span className="flex items-center gap-1.5 text-[var(--muted)]" aria-live="polite">
+      <Check className="size-3.5 text-[var(--sync-ok)]" aria-hidden />
+      <span>已保存</span>
+    </span>
   );
 }
 
@@ -129,90 +451,14 @@ function StatusTag({ status }: { status: BookStatus }) {
   );
 }
 
-/** 中央正文：M2 为只读预览，明确说明编辑器在 M3 开放。 */
-function DocumentPreview() {
-  const document = useWorkbenchStore((state) => state.document);
-  const documentLoading = useWorkbenchStore((state) => state.documentLoading);
-  const tree = useWorkbenchStore((state) => state.tree);
-  const activeDocId = useWorkbenchStore((state) => state.activeDocId);
-  const addDoc = useWorkbenchStore((state) => state.addDoc);
-
-  const activeDoc = (() => {
-    if (!tree || !activeDocId) return null;
-    const draft = tree.drafts.find((doc) => doc.docId === activeDocId);
-    if (draft) return { doc: draft, volumeTitle: '灵感与草稿箱' };
-    for (const volume of tree.volumes) {
-      const chapter = volume.chapters.find((doc) => doc.docId === activeDocId);
-      if (chapter) return { doc: chapter, volumeTitle: volume.title };
-    }
-    return null;
-  })();
-
-  if (!tree) {
-    return <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">正在打开作品…</div>;
-  }
-
-  if (!activeDoc) {
-    return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="m-0 text-[14px] text-[var(--ink)]">这部作品还没有可打开的章节</p>
-        <Button
-          variant="primary"
-          onClick={() => void addDoc('volume', tree.volumes[0]?.volumeId ?? null, '第一章')}
-          disabled={tree.volumes.length === 0}
-        >
-          <Plus className="size-4" aria-hidden />
-          写第一章
-        </Button>
-      </div>
-    );
-  }
-
-  const paragraphs = (document?.docId === activeDoc.doc.docId ? document.content : '')
-    .split('\n')
-    .map((line) => line.trimEnd());
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center justify-between px-8 text-[12px] text-[var(--muted)]">
-        <span className="truncate">{activeDoc.volumeTitle}</span>
-        <span className="rounded bg-[var(--hover)] px-2 py-0.5">只读预览 · 编辑器将在 M3 开放</span>
-      </div>      <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-16">
-        <div className="mx-auto w-full" style={{ maxWidth: 'var(--measure)' }}>
-          <h1 className="mb-6 mt-4 font-serif text-[30px] font-medium leading-snug tracking-tight text-[var(--ink)]">
-            {activeDoc.doc.title}
-          </h1>
-          {documentLoading && !document ? (
-            <p className="text-[13px] text-[var(--muted)]">读取中…</p>
-          ) : paragraphs.length === 0 || paragraphs.every((line) => line === '') ? (
-            <p className="text-[13px] text-[var(--muted)]">本章还是空白。</p>
-          ) : (
-            <div
-              className="font-editor text-[var(--editor-ink)]"
-              style={{
-                fontFamily: 'var(--editor-font)',
-                fontSize: 'var(--font-size)',
-                lineHeight: 'var(--line-height)',
-              }}
-            >
-              {paragraphs.map((line, index) =>
-                line === '' ? (
-                  <p key={index} className="m-0 h-[var(--para-gap)]" aria-hidden />
-                ) : (
-                  <p key={index} className="m-0" style={{ textIndent: '2em', marginBottom: 'var(--para-gap)' }}>
-                    {line}
-                  </p>
-                ),
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="shrink-0 border-t border-[var(--line)] px-8 py-3 text-[12px] text-[var(--muted)]">
-        正文编辑与自动保存将在 M3 交付；当前可完成目录组织、导入与回收站管理。
-      </div>
-    </div>
-  );
+function fallbackCopy(text: string): void {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  textarea.remove();
 }
 
 /** 工作台空态：直接提示导入已有作品。 */

@@ -1,9 +1,9 @@
 /**
- * Zustand 领域 Store 群（M1 范围）：
+ * Zustand 领域 Store 群：
  * - `useAppStore`：启动阶段、书库挂载、视图路由、全局错误；
  * - `useLibraryStore`：书架列表与作品 CRUD 动作；
- * - `useSettingsStore`：护眼主题与排版变量，立即作用于 `<html data-theme>`；
- * - `useUiStore`：弹窗/浮层互斥栈与 Toast。
+ * - `useSettingsStore`：护眼主题、阅读排版变量、发布预设与系统字体列表；
+ * - `useUiStore`：弹窗/抽屉/浮层互斥栈与 Toast。
  *
  * 依赖方向严格单向：Settings → App → Library，Ui 仅被页面消费。
  */
@@ -15,10 +15,13 @@ import {
   createBook as createBookIpc,
   deleteOrRemoveBook,
   listBooks,
+  listSystemFonts,
   selectOrCreateWorkspace,
   switchWorkspace,
   updateBookMeta,
+  updatePublishPreset as updatePublishPresetIpc,
   updateTheme,
+  updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
 import type {
   AppConfig,
@@ -27,6 +30,8 @@ import type {
   BookUpdate,
   CoverPresetId,
   CreateBookInput,
+  FontInfo,
+  PublishPreset,
   ThemeId,
   Typography,
   WorkspaceSnapshot,
@@ -35,16 +40,7 @@ import { describeError, THEME_IDS } from '@/types/ipc';
 
 /* ============================== 设置 Store ============================== */
 
-interface SettingsState {
-  config: AppConfig | null;
-  theme: ThemeId;
-  typography: Typography | null;
-  setInitialConfig: (config: AppConfig) => void;
-  setTheme: (theme: ThemeId) => Promise<void>;
-  applyThemeToDom: (theme: ThemeId) => void;
-}
-
-const DEFAULT_TYPOGRAPHY: Typography = {
+export const DEFAULT_TYPOGRAPHY: Typography = {
   fontFamily: 'serif-noto',
   customFontName: null,
   fontSize: 19,
@@ -56,25 +52,89 @@ const DEFAULT_TYPOGRAPHY: Typography = {
   typewriterScroll: false,
 };
 
+export const DEFAULT_PUBLISH_PRESET: PublishPreset = {
+  indentFullWidth: true,
+  blankLineBetweenParagraphs: false,
+  prependTitle: false,
+  dividerStyle: '———',
+};
+
+const DEFAULT_FONT_CSS = "'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif";
+
+const PRESET_FONT_CSS: Record<string, string> = {
+  'serif-noto': DEFAULT_FONT_CSS,
+  sans: "'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif",
+  kai: "KaiTi, 'STKaiti', 'Kaiti SC', serif",
+  fangsong: "FangSong, 'STFangsong', 'Fangsong SC', serif",
+};
+
+interface SettingsState {
+  config: AppConfig | null;
+  theme: ThemeId;
+  typography: Typography;
+  publishPreset: PublishPreset;
+  systemFonts: FontInfo[];
+  fontsLoaded: boolean;
+  setInitialConfig: (config: AppConfig) => void;
+  setTheme: (theme: ThemeId) => Promise<void>;
+  applyThemeToDom: (theme: ThemeId) => void;
+  loadSystemFonts: () => Promise<FontInfo[]>;
+  updateTypography: (patch: Partial<Typography>) => void;
+  updatePublishPreset: (patch: Partial<PublishPreset>) => void;
+}
+
 function normalizeTheme(raw: string): ThemeId {
   return (THEME_IDS as readonly string[]).includes(raw) ? (raw as ThemeId) : 'paper';
 }
 
-/** 把排版设置写入 CSS 变量，供书架与后续工作台共用。 */
-function applyTypographyToDom(typography: Typography): void {
+function resolveEditorFontCss(typography: Typography, systemFonts: FontInfo[]): string {
+  if (typography.customFontName && typography.customFontName.trim().length > 0) {
+    const matched = systemFonts.find(
+      (f) => f.id === typography.fontFamily || f.displayName === typography.customFontName,
+    );
+    if (matched) return matched.cssFamily;
+    const escaped = typography.customFontName.trim().replace(/'/g, "\\'");
+    return `'${escaped}', serif`;
+  }
+  const byId = systemFonts.find((f) => f.id === typography.fontFamily);
+  if (byId) return byId.cssFamily;
+  const presetCss = PRESET_FONT_CSS[typography.fontFamily];
+  if (presetCss) {
+    return presetCss;
+  }
+  if (typography.fontFamily.startsWith('system:')) {
+    const raw = typography.fontFamily.slice('system:'.length).replace(/'/g, "\\'");
+    return `'${raw}', serif`;
+  }
+  return DEFAULT_FONT_CSS;
+}
+
+/** 把排版设置即时写入 CSS 变量与文档级类名，绝不污染底层文稿。 */
+export function applyTypographyToDom(typography: Typography, systemFonts: FontInfo[] = []): void {
+  if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  root.style.setProperty('--editor-font', resolveEditorFontCss(typography, systemFonts));
   root.style.setProperty('--font-size', `${typography.fontSize}px`);
   root.style.setProperty('--line-height', String(typography.lineHeight));
   root.style.setProperty('--para-gap', `${typography.paragraphGap}em`);
   root.style.setProperty('--measure', `${typography.measureWidth}px`);
+  root.classList.toggle('no-indent', !typography.autoIndent);
+  root.classList.toggle('no-dialogue', !typography.dialogueHighlight);
 }
+
+let typographySaveTimer: number | null = null;
+let presetSaveTimer: number | null = null;
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   config: null,
   theme: 'paper',
-  typography: null,
+  typography: DEFAULT_TYPOGRAPHY,
+  publishPreset: DEFAULT_PUBLISH_PRESET,
+  systemFonts: [],
+  fontsLoaded: false,
 
   applyThemeToDom: (theme) => {
+    if (typeof document === 'undefined') return;
     document.documentElement.dataset.theme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
     const colors: Record<ThemeId, string> = {
@@ -88,9 +148,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setInitialConfig: (config) => {
     const theme = normalizeTheme(config.theme);
+    const typography = { ...DEFAULT_TYPOGRAPHY, ...config.typography };
+    const publishPreset = { ...DEFAULT_PUBLISH_PRESET, ...config.publishPreset };
     get().applyThemeToDom(theme);
-    applyTypographyToDom(config.typography);
-    set({ config, theme, typography: config.typography });
+    applyTypographyToDom(typography, get().systemFonts);
+    set({ config, theme, typography, publishPreset });
   },
 
   setTheme: async (theme) => {
@@ -107,6 +169,55 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       throw error;
     }
   },
+
+  loadSystemFonts: async () => {
+    if (get().fontsLoaded && get().systemFonts.length > 0) {
+      return get().systemFonts;
+    }
+    try {
+      const fonts = await listSystemFonts();
+      set({ systemFonts: fonts, fontsLoaded: true });
+      applyTypographyToDom(get().typography, fonts);
+      return fonts;
+    } catch {
+      return get().systemFonts;
+    }
+  },
+
+  updateTypography: (patch) => {
+    const next: Typography = { ...get().typography, ...patch };
+    applyTypographyToDom(next, get().systemFonts);
+    set({ typography: next });
+    if (typeof window === 'undefined') return;
+    if (typographySaveTimer !== null) {
+      window.clearTimeout(typographySaveTimer);
+    }
+    typographySaveTimer = window.setTimeout(() => {
+      typographySaveTimer = null;
+      void updateTypographyIpc(get().typography)
+        .then((config) => set({ config }))
+        .catch(() => {
+          // 忽略偶发写盘异常，界面状态保持在内存
+        });
+    }, 450);
+  },
+
+  updatePublishPreset: (patch) => {
+    const next: PublishPreset = { ...get().publishPreset, ...patch };
+    set({ publishPreset: next });
+    if (typeof window === 'undefined') return;
+    if (presetSaveTimer !== null) {
+      window.clearTimeout(presetSaveTimer);
+    }
+    presetSaveTimer = window.setTimeout(() => {
+      presetSaveTimer = null;
+      void updatePublishPresetIpc(get().publishPreset)
+        .then((config) => set({ config }))
+        .catch(() => {
+          // ignore
+        });
+    }, 250);
+  },
 }));
 
 /* ================================ UI Store =============================== */
@@ -118,6 +229,9 @@ export interface ToastItem {
   message: string;
   tone: ToastTone;
 }
+
+export type DrawerKind = 'none' | 'typography' | 'trash';
+export type PopoverKind = 'none' | 'theme' | 'publish' | 'word-stats';
 
 export type ModalKind =
   | { type: 'none' }
@@ -140,16 +254,45 @@ export type ModalKind =
       title: string;
       chapterCount: number;
     }
-  | { type: 'import-preview'; sourcePath: string; mode: 'folder_as_book' | 'chapters';
-      bookId?: string | null; targetVolumeId?: string | null }
+  | {
+      type: 'import-preview';
+      sourcePath: string;
+      mode: 'folder_as_book' | 'chapters';
+      bookId?: string | null;
+      targetVolumeId?: string | null;
+    }
   | { type: 'purge-trash'; trashIds: string[]; titles: string[] }
-  | { type: 'empty-trash'; count: number };
+  | { type: 'empty-trash'; count: number }
+  /* ---- M3 编辑器与单章交付 ---- */
+  | { type: 'export-chapter'; docId: string; title: string; content: string }
+  | {
+      type: 'unsaved-switch-guard';
+      targetDocId: string | null;
+      targetAction: 'switch-doc' | 'back-library';
+      errorMessage: string;
+    }
+  | {
+      type: 'close-flush-error';
+      failures: Array<{ docId: string; title: string; message: string }>;
+    };
 
 interface UiState {
   modal: ModalKind;
+  drawer: DrawerKind;
+  popover: PopoverKind;
+  globalSearchOpen: boolean;
+  findPanelOpen: boolean;
+  findShowReplace: boolean;
   toasts: ToastItem[];
   openModal: (modal: Exclude<ModalKind, { type: 'none' }>) => void;
   closeModal: () => void;
+  setDrawer: (drawer: DrawerKind) => void;
+  setPopover: (popover: PopoverKind) => void;
+  openGlobalSearch: () => void;
+  closeGlobalSearch: () => void;
+  openFindPanel: (withReplace?: boolean) => void;
+  closeFindPanel: () => void;
+  closeTopOverlay: () => boolean;
   pushToast: (message: string, tone?: ToastTone) => void;
   dismissToast: (id: number) => void;
 }
@@ -158,15 +301,82 @@ let toastSeq = 0;
 
 export const useUiStore = create<UiState>((set, get) => ({
   modal: { type: 'none' },
+  drawer: 'none',
+  popover: 'none',
+  globalSearchOpen: false,
+  findPanelOpen: false,
+  findShowReplace: false,
   toasts: [],
 
-  openModal: (modal) => set({ modal }),
+  openModal: (modal) =>
+    set({
+      modal,
+      popover: 'none',
+      globalSearchOpen: false,
+    }),
   closeModal: () => set({ modal: { type: 'none' } }),
+
+  setDrawer: (drawer) =>
+    set({
+      drawer,
+      popover: 'none',
+      globalSearchOpen: false,
+    }),
+
+  setPopover: (popover) =>
+    set((state) => ({
+      popover: state.popover === popover ? 'none' : popover,
+    })),
+
+  openGlobalSearch: () =>
+    set({
+      globalSearchOpen: true,
+      popover: 'none',
+      drawer: 'none',
+    }),
+  closeGlobalSearch: () => set({ globalSearchOpen: false }),
+
+  openFindPanel: (withReplace = false) =>
+    set({
+      findPanelOpen: true,
+      findShowReplace: withReplace,
+      popover: 'none',
+      globalSearchOpen: false,
+    }),
+  closeFindPanel: () => set({ findPanelOpen: false, findShowReplace: false }),
+
+  /** 按优先级关闭最顶层浮层，若消费了关闭则返回 `true`。 */
+  closeTopOverlay: () => {
+    const state = get();
+    if (state.modal.type !== 'none') {
+      set({ modal: { type: 'none' } });
+      return true;
+    }
+    if (state.globalSearchOpen) {
+      set({ globalSearchOpen: false });
+      return true;
+    }
+    if (state.popover !== 'none') {
+      set({ popover: 'none' });
+      return true;
+    }
+    if (state.findPanelOpen) {
+      set({ findPanelOpen: false, findShowReplace: false });
+      return true;
+    }
+    if (state.drawer !== 'none') {
+      set({ drawer: 'none' });
+      return true;
+    }
+    return false;
+  },
 
   pushToast: (message, tone = 'info') => {
     const id = ++toastSeq;
     set((state) => ({ toasts: [...state.toasts, { id, message, tone }].slice(-3) }));
-    window.setTimeout(() => get().dismissToast(id), 3200);
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => get().dismissToast(id), 3200);
+    }
   },
 
   dismissToast: (id) =>
@@ -207,6 +417,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const result = await bootstrapApp();
       useSettingsStore.getState().setInitialConfig(result.config);
+      void useSettingsStore.getState().loadSystemFonts();
       if (result.workspace) {
         set({ workspace: result.workspace, route: 'library' });
       } else {
@@ -318,5 +529,3 @@ export const DEFAULT_NEW_BOOK: {
   status: 'serializing',
   coverPreset: 'tide',
 };
-
-export { DEFAULT_TYPOGRAPHY };

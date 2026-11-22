@@ -5,11 +5,17 @@ import { Toaster } from '@/components/ui/toaster';
 import { LibraryPage } from '@/pages/library-page';
 import { BootErrorScreen, OnboardingPage } from '@/pages/onboarding-page';
 import { WorkbenchPage } from '@/pages/workbench-page';
+import { confirmAppClose, listenCloseRequested } from '@/services/ipc';
 import { useAppStore } from '@/stores';
+import {
+  showCloseFlushFailureModal,
+  useDocumentSessionStore,
+} from '@/stores/document-session';
 import { useWorkbenchStore } from '@/stores/workbench';
+import { describeError } from '@/types/ipc';
 
 /**
- * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）。
+ * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）与主窗口关闭强刷盘守卫。
  */
 export default function App() {
   const route = useAppStore((state) => state.route);
@@ -20,6 +26,47 @@ export default function App() {
   useEffect(() => {
     void boot();
   }, [boot]);
+
+  // 监听后端 `CloseRequested` 强刷盘事件：有未保存内容时先落盘再放行退出。
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void listenCloseRequested(async () => {
+      const sessionStore = useDocumentSessionStore.getState();
+      const currentDocId = sessionStore.activeDocId;
+      if (currentDocId) {
+        await sessionStore.commitPendingTitle(currentDocId, async (id, title) => {
+          await useWorkbenchStore
+            .getState()
+            .rename({ nodeType: 'doc', nodeId: id, title, silentToast: true });
+        });
+      }
+
+      const result = await sessionStore.flushAllDirty();
+      if (result.allSaved) {
+        await confirmAppClose();
+        return;
+      }
+
+      const sessions = useDocumentSessionStore.getState().sessions;
+      showCloseFlushFailureModal(
+        result.failed.map((fail) => ({
+          docId: fail.docId,
+          title: sessions[fail.docId]?.title ?? fail.docId,
+          message: describeError(fail.error),
+        })),
+      );
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
 
   if (route === 'booting') {
     return <BootSplash />;

@@ -146,41 +146,10 @@ pub struct ImportReport {
     pub read_only_notice: String,
 }
 
-/// 字数口径（后端权威）：中文等 CJK 字符逐字计数，英文按单词计数，数字按连续串计数，
-/// 空白与标点不计入。与前端 `countWords` 保持同一口径。
+/// 字数口径（后端权威）：委托给 [`crate::stats::count_words`]，
+/// 统计汉字 + 中英文标点 + 英文字母/数字可见字符，剔除所有空白与独占行 `---`。
 pub fn count_words(text: &str) -> u64 {
-    let mut words: u64 = 0;
-    let mut in_ascii_word = false;
-    for ch in text.chars() {
-        if is_cjk(ch) {
-            words += 1;
-            in_ascii_word = false;
-        } else if ch.is_ascii_alphanumeric() {
-            // 连续字母数字视为一个单词（`Chapter17` 计 1）。
-            if !in_ascii_word {
-                words += 1;
-                in_ascii_word = true;
-            }
-        } else if ch.is_ascii_digit() {
-            if !in_ascii_word {
-                words += 1;
-                in_ascii_word = true;
-            }
-        } else {
-            in_ascii_word = false;
-        }
-    }
-    words
-}
-
-fn is_cjk(ch: char) -> bool {
-    matches!(ch as u32,
-        0x3400..=0x4DBF
-        | 0x4E00..=0x9FFF
-        | 0xF900..=0xFAFF
-        | 0x3040..=0x30FF
-        | 0xAC00..=0xD7AF
-        | 0x20000..=0x2FA1F)
+    crate::stats::count_words(text)
 }
 
 /// 从文件名提取展示标题：去扩展名、去序号前缀、去扩展名前缀。
@@ -740,13 +709,13 @@ mod tests {
 
     #[test]
     fn count_words_matches_cjk_and_latin_rules() {
-        assert_eq!(count_words("雨停了。"), 3);
-        assert_eq!(count_words("Hello world"), 2);
-        assert_eq!(count_words("Chapter17"), 1);
-        assert_eq!(count_words("2026 年"), 2);
+        assert_eq!(count_words("雨停了。"), 4);
+        assert_eq!(count_words("Hello world"), 10);
+        assert_eq!(count_words("Chapter17"), 9);
+        assert_eq!(count_words("2026 年"), 5);
         assert_eq!(count_words("---"), 0);
-        // 标点不计入，只数“走”“吧”两个汉字。
-        assert_eq!(count_words("「走吧。」"), 2);
+        // 标点计入有效字数，空白（含全角空格）剔除。
+        assert_eq!(count_words("　　「走吧。」"), 5);
     }
 
     #[test]
