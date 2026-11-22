@@ -50,8 +50,6 @@ export interface EditorPaneProps {
   onEditorReady?: (instance: Editor | null) => void;
   /** 当前 pane 成为活动 pane（点击、聚焦）时通知外层。 */
   onActivate?: () => void;
-  /** 精简头部（对照栏使用）。 */
-  compact?: boolean;
 }
 
 /** 把一组步骤重放到给定文档上（版本偏离时用于生成整篇目标文档）。 */
@@ -72,7 +70,6 @@ export function EditorPane({
   receiveRef,
   onEditorReady,
   onActivate,
-  compact = false,
 }: EditorPaneProps) {
   const session = useDocumentSessionStore((state) => state.sessions[docId]);
   const focusTitleToken = useDocumentSessionStore((state) => state.focusTitleToken);
@@ -356,29 +353,19 @@ export function EditorPane({
           }}
         />
 
-        {compact ? (
-          <div className="mb-8 mt-2.5 flex items-center gap-2.5 text-[12px] tracking-[0.1em] text-[var(--muted)]">
-            <span>{orderLabel}</span>
-            {typewriterEnabled && pane === 'main' ? (
-              <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] tracking-normal text-[var(--tag-ink)]">
-                居中滚动
-              </span>
-            ) : null}
-          </div>
-        ) : (
-          <div className="mb-9 mt-2.5 flex items-center gap-2.5 text-[12px] tracking-[0.1em] text-[var(--muted)]">
-            <span>{orderLabel}</span>
-            <span className="opacity-50" aria-hidden>
-              ·
+        {/* 左右两栏使用同一套位置信息，保证双栏观感完全对称。 */}
+        <div className="mb-9 mt-2.5 flex items-center gap-2.5 text-[12px] tracking-[0.1em] text-[var(--muted)]">
+          <span>{orderLabel}</span>
+          <span className="opacity-50" aria-hidden>
+            ·
+          </span>
+          <span>正文</span>
+          {typewriterEnabled && pane === 'main' ? (
+            <span className="ml-1 rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] tracking-normal text-[var(--tag-ink)]">
+              居中滚动
             </span>
-            <span>正文</span>
-            {typewriterEnabled && pane === 'main' ? (
-              <span className="ml-1 rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] tracking-normal text-[var(--tag-ink)]">
-                居中滚动
-              </span>
-            ) : null}
-          </div>
-        )}
+          ) : null}
+        </div>
 
         <EditorContent editor={editor} />
 

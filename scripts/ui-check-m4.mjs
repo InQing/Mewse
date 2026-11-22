@@ -289,7 +289,7 @@ try {
   check('退出专注后恢复状态栏', await evaluate(`!!document.querySelector('footer')`), true);
 
   /* ---------------------------- 历史快照 ---------------------------- */
-  await realClick(`document.querySelector('button[aria-label="退出双栏"]')`);
+  await realClick(`document.querySelector('button[aria-label="分屏对照"]')`);
   await sleep(500);
   await realClick(`document.querySelector('button[aria-label="历史快照"]')`);
   await sleep(800);

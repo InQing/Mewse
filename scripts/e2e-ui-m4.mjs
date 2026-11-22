@@ -422,10 +422,10 @@ try {
   );
 
   /* ---------------------------- 4. 历史快照 ---------------------------- */
-  // 退出双栏，避免两栏同时刷新干扰断言
-  if (await evaluate(`!!document.querySelector('button[aria-label="退出双栏"]')`)) {
-    await realClick(`document.querySelector('button[aria-label="退出双栏"]')`);
-    await sleep(700);
+  // 退出双栏（复用顶栏「分屏对照」按钮，界面不再提供独立退出入口）
+  if (await evaluate(`!!document.querySelector('[data-split="on"]')`)) {
+    await realClick(`document.querySelector('button[aria-label="分屏对照"]')`);
+    await sleep(800);
   }
 
   await realClick(`document.querySelector('button[aria-label="历史快照"]')`);

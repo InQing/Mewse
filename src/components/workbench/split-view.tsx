@@ -167,9 +167,6 @@ export function SplitView() {
           badge={pairedSameDoc ? '同文档' : null}
           side="right"
           isCaretPane={caretPane === 'reference'}
-          onClose={() => {
-            useWorkbenchStore.getState().closeSplit();
-          }}
         />
         {referenceDocId ? (
           <EditorPane
@@ -179,7 +176,6 @@ export function SplitView() {
             pairedSameDoc={pairedSameDoc}
             forwardToPeer={forwardReference}
             receiveRef={referenceReceiveRef}
-            compact
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
@@ -193,24 +189,22 @@ export function SplitView() {
 }
 
 /**
- * 栏头：显示当前卷章位置与「同文档」标识，右栏仅保留「退出」。
+ * 栏头：只显示当前卷章位置与「同文档」标识，不放置任何操作按钮。
  *
- * 文档切换全部收敛到左侧目录：光标在哪一栏，点目录章节就替换哪一栏（见 store `openDocFromTree`），
- * 因此不再提供「同篇对照 / 换一篇」这类重复入口。
+ * - 文档切换收敛到左侧目录：光标在哪一栏，点目录章节就替换哪一栏（见 store `openDocFromTree`）；
+ * - 退出分屏复用顶栏「分屏对照」按钮（或 `Ctrl/Cmd + \`），不再重复提供「退出」入口。
  */
 function SplitPaneHeader({
   label,
   orderLabel,
   badge,
   side,
-  onClose,
   isCaretPane = false,
 }: {
   label: string;
   orderLabel: string;
   badge: string | null;
   side: 'left' | 'right';
-  onClose?: () => void;
   /** 该栏是「光标所在栏」：点击目录章节会替换本栏，故以柔和指示点标明。 */
   isCaretPane?: boolean;
 }) {
@@ -241,19 +235,6 @@ function SplitPaneHeader({
           </span>
         ) : null}
       </span>
-      {side === 'right' ? (
-        <span className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={onClose}
-            title="退出双栏（Ctrl + \\）"
-            aria-label="退出双栏"
-            className="flex h-7 items-center rounded px-1.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-          >
-            退出
-          </button>
-        </span>
-      ) : null}
     </div>
   );
 }

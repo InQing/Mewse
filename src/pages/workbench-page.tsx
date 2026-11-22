@@ -273,9 +273,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         </div>
 
         <div className="ml-auto flex items-center gap-1">
-          <Button
-            variant="secondary"
-            size="sm"
+          <button
+            type="button"
             onClick={() =>
               openModal({
                 type: 'import-preview',
@@ -284,11 +283,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                 bookId: book.bookId,
               })
             }
-            className="mr-1"
+            title="导入章节"
+            aria-label="导入章节"
+            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
           >
-            <Upload className="size-3.5" aria-hidden />
-            <span className="hidden sm:inline">导入章节</span>
-          </Button>
+            <Upload className="size-4" aria-hidden />
+          </button>
 
           <button
             type="button"
@@ -460,10 +460,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     onClick={handleOpenExport}
                     title="导出本章"
                     aria-label="导出本章"
-                    className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                   >
                     <Download className="size-3.5" aria-hidden />
-                    <span className="hidden md:inline">导出本章</span>
                   </button>
 
                   <button
@@ -471,10 +470,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     onClick={() => void handleCopyChapter()}
                     title="复制本章（按当前发布预设）"
                     aria-label="复制本章"
-                    className="flex h-8 items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                   >
                     <Copy className="size-3.5" aria-hidden />
-                    <span className="hidden md:inline">复制本章</span>
                   </button>
                 </div>
               </div>
