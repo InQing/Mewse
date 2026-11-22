@@ -142,7 +142,18 @@ export interface BookViewState {
   referenceDocId: string | null;
   sidebarCollapsed: boolean;
   collapsedVolumeIds: string[];
+  /** 双栏宽度比例（左栏占比，后端钳制在 0.2–0.8）。 */
+  splitRatio?: number;
   docCursors: Record<string, DocCursor>;
+}
+
+/** 局部更新单部作品的视图状态（M4 双栏比例与分屏态记忆）。 */
+export interface BookViewStatePatch {
+  isSplit?: boolean;
+  referenceDocId?: string | null;
+  splitRatio?: number;
+  sidebarCollapsed?: boolean;
+  collapsedVolumeIds?: string[];
 }
 
 export interface WorkspaceState {
@@ -572,4 +583,109 @@ export interface FontInfo {
   displayName: string;
   category: 'preset' | 'system' | string;
   cssFamily: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 章节历史快照（M4）
+ * ------------------------------------------------------------------ */
+
+export type SnapshotKind =
+  | 'manual'
+  | 'auto'
+  | 'conflict_local'
+  | 'conflict_cloud'
+  | 'pre_revert'
+  | 'pre_cloud_update';
+
+export const SNAPSHOT_KIND_LABELS: Record<SnapshotKind, string> = {
+  manual: '手动快照',
+  auto: '自动快照',
+  conflict_local: '本地冲突备份',
+  conflict_cloud: '云端冲突备份',
+  pre_revert: '回退前保护',
+  pre_cloud_update: '云端更新前保护',
+};
+
+export interface SnapshotMeta {
+  snapId: string;
+  docId: string;
+  kind: SnapshotKind;
+  note: string;
+  wordCount: number;
+  cjkCount: number;
+  createdAt: number;
+  autoRollDate: string | null;
+  deviceId: string;
+  contentHash: string;
+}
+
+export interface SnapshotPayload {
+  meta: SnapshotMeta;
+  content: string;
+}
+
+export type DiffRowKind = 'equal' | 'insert' | 'delete' | 'replace';
+
+export interface DiffSegment {
+  text: string;
+  changed: boolean;
+}
+
+export interface DiffRow {
+  kind: DiffRowKind;
+  /** 1 基行号；空侧为 0。 */
+  leftLine: number;
+  rightLine: number;
+  left: string;
+  right: string;
+  leftSegments: DiffSegment[];
+  rightSegments: DiffSegment[];
+}
+
+export interface DiffSummary {
+  addedLines: number;
+  removedLines: number;
+  addedChars: number;
+  removedChars: number;
+}
+
+export interface SnapshotDiff {
+  rows: DiffRow[];
+  summary: DiffSummary;
+  changed: boolean;
+}
+
+export interface SnapshotRestoreResult {
+  content: string;
+  protection: SnapshotMeta;
+  savedHash: string;
+  wordCount: number;
+  cjkCount: number;
+  todayDocDelta: number;
+  bookTotalWords: number;
+}
+
+/* ------------------------------------------------------------------ *
+ * 每日码字热力图（M4）
+ * ------------------------------------------------------------------ */
+
+export interface HeatmapDay {
+  date: string;
+  words: number;
+  /** 0–4 五档色阶（0 表示当日无产出）。 */
+  level: number;
+}
+
+export interface HeatmapResult {
+  year: number;
+  scope: 'workspace' | 'book';
+  bookId: string | null;
+  bookTitle: string | null;
+  days: HeatmapDay[];
+  totalWords: number;
+  monthWords: number;
+  currentStreak: number;
+  longestStreak: number;
+  bestDay: HeatmapDay | null;
+  activeDays: number;
 }

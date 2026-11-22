@@ -1,4 +1,4 @@
-import { ChevronRight, Folder, Plus, Upload } from 'lucide-react';
+import { CalendarDays, ChevronRight, Folder, Plus, Upload } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { BookCard } from '@/components/library/book-card';
@@ -104,6 +104,16 @@ export function LibraryPage() {
               {totals.count}
             </span>
           </h2>
+          {books.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => openModal({ type: 'heatmap', bookId: null, bookTitle: '全部作品' })}
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            >
+              <CalendarDays className="size-3.5" aria-hidden />
+              码字日历
+            </button>
+          ) : null}
         </div>
 
         {books.length === 0 ? (

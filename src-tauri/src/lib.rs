@@ -2,6 +2,7 @@
 
 mod editor_ipc;
 mod ipc;
+mod snapshot_ipc;
 mod workbench;
 
 use std::path::PathBuf;
@@ -174,6 +175,14 @@ pub fn run() {
             editor_ipc::search_book_cmd,
             editor_ipc::export_chapter_to_file_cmd,
             editor_ipc::list_system_fonts_cmd,
+            snapshot_ipc::list_snapshots_cmd,
+            snapshot_ipc::create_snapshot_cmd,
+            snapshot_ipc::read_snapshot_cmd,
+            snapshot_ipc::diff_snapshot_cmd,
+            snapshot_ipc::restore_snapshot_cmd,
+            snapshot_ipc::maybe_auto_snapshot_cmd,
+            snapshot_ipc::get_heatmap_cmd,
+            snapshot_ipc::save_book_view_state_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

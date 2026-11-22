@@ -117,6 +117,8 @@ interface DocumentSessionState {
   flushBeforeSwitch: (docId: string) => Promise<{ ok: boolean; error: string | null }>;
   flushAllDirty: () => Promise<FlushResult>;
   discardUnsavedChanges: (docId: string) => void;
+  /** 用外部正文（历史快照回退）覆盖会话并进入待保存态。 */
+  applyExternalContent: (docId: string, content: string) => void;
   evictDocs: (docIds: string[]) => void;
   clearBookSessions: () => void;
 
@@ -568,6 +570,36 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
         },
       },
     }));
+  },
+
+  applyExternalContent: (docId, content) => {
+    const current = get().sessions[docId];
+    if (!current) return;
+    const stats = countTextWords(content);
+    const liveDelta = stats.effective - current.persistedWordCount;
+    set((state) => ({
+      sessions: {
+        ...state.sessions,
+        [docId]: {
+          ...current,
+          content,
+          wordCount: stats.effective,
+          cjkCount: stats.cjk,
+          todayDocDelta: Math.max(0, current.persistedTodayDelta + liveDelta),
+          bookTotalWords: Math.max(0, current.persistedBookTotalWords + liveDelta),
+          saveState: content === current.persistedContent ? 'clean' : 'dirty',
+          saveError: null,
+        },
+      },
+    }));
+    clearTimer(autoSaveTimers, docId);
+    if (typeof window !== 'undefined' && content !== current.persistedContent) {
+      const timer = window.setTimeout(() => {
+        autoSaveTimers.delete(docId);
+        void get().saveNow(docId);
+      }, AUTO_SAVE_DELAY_MS);
+      autoSaveTimers.set(docId, timer);
+    }
   },
 
   evictDocs: (docIds) => {

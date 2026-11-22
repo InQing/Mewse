@@ -8,6 +8,7 @@ pub use app::{
     Typography, WindowState, CONFIG_FILE_NAME, CONFIG_SCHEMA_VERSION, THEME_IDS,
 };
 pub use workspace::{
-    ensure_mewse_dir, mewse_dir, workspace_state_path, BookViewState, DocCursor, SyncTargetConfig,
-    WorkspaceState, MEWSE_DIR_NAME, WORKSPACE_STATE_FILE,
+    clamp_split_ratio, default_split_ratio, ensure_mewse_dir, mewse_dir, workspace_state_path,
+    BookViewState, BookViewStatePatch, DocCursor, SyncTargetConfig, WorkspaceState,
+    DEFAULT_SPLIT_RATIO, MEWSE_DIR_NAME, SPLIT_RATIO_MAX, SPLIT_RATIO_MIN, WORKSPACE_STATE_FILE,
 };

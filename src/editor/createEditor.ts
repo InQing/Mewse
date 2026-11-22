@@ -12,6 +12,11 @@ import {
 import { FindHighlight } from '@/editor/extensions/findHighlight';
 import { SceneDivider } from '@/editor/extensions/sceneDivider';
 import {
+  createSessionSyncExtension,
+  type SessionSyncPayload,
+} from '@/editor/extensions/sessionSync';
+import { createTypewriterScrollExtension } from '@/editor/extensions/typewriterScroll';
+import {
   createEntityDecorationSlot,
   type EntityDecorationProvider,
 } from '@/editor/extensions/slots/types';
@@ -33,14 +38,25 @@ import {
  * - 粘贴强制纯文本净化（剥离 HTML/样式及段首冗余全角空格），形成单步可撤销事务。
  */
 
+/** 同文档双栏 Step 转发契约（由 `EditorPane` 注入）。 */
+export interface SessionSyncOptions {
+  forward: (payload: SessionSyncPayload) => void;
+  shouldEmit: () => boolean;
+}
+
 export interface CreateMewseEditorOptions {
   initialText?: string;
   placeholder?: string;
   dialogueHighlight?: boolean;
   entityProviders?: EntityDecorationProvider[];
+  /** 同文档双栏：把本侧步骤转发给另一侧。 */
+  sessionSync?: SessionSyncOptions;
+  /** 打字机居中滚动开关读取器；缺省表示不启用。 */
+  typewriterScroll?: () => boolean;
   onContentChange?: (editor: Editor) => void;
   onSelectionChange?: (editor: Editor) => void;
   onBlur?: (editor: Editor) => void;
+  onFocus?: (editor: Editor) => void;
 }
 
 export function createMewseEditor(options: CreateMewseEditorOptions = {}): Editor {
@@ -49,9 +65,12 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
     placeholder = '从这里落笔…',
     dialogueHighlight = true,
     entityProviders = [],
+    sessionSync,
+    typewriterScroll,
     onContentChange,
     onSelectionChange,
     onBlur,
+    onFocus,
   } = options;
 
   return new Editor({
@@ -71,6 +90,12 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
       createDialogueHighlightExtension(dialogueHighlight),
       FindHighlight,
       createEntityDecorationSlot(entityProviders),
+      ...(sessionSync
+        ? [createSessionSyncExtension(sessionSync)]
+        : []),
+      ...(typewriterScroll
+        ? [createTypewriterScrollExtension(typewriterScroll)]
+        : []),
     ],
     content: {
       type: 'doc',
@@ -105,6 +130,9 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
     },
     onSelectionUpdate: ({ editor }) => {
       onSelectionChange?.(editor);
+    },
+    onFocus: ({ editor }) => {
+      onFocus?.(editor);
     },
     onBlur: ({ editor }) => {
       onBlur?.(editor);

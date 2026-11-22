@@ -17,6 +17,13 @@ use crate::error::{io_err, MewseError, Result};
 use crate::fs::atomic::atomic_write;
 use crate::fs::encoding::normalize_newlines;
 
+pub mod heatmap;
+
+pub use heatmap::{
+    build_heatmap, heatmap_level, HeatmapDay, HeatmapResult, HEATMAP_LEVEL_COUNT,
+    HEATMAP_LEVEL_MIN_WORDS,
+};
+
 /// 每日统计 Schema 版本。
 pub const DAILY_STATS_SCHEMA_VERSION: u32 = 1;
 

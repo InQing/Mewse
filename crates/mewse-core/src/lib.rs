@@ -14,6 +14,7 @@ pub mod export;
 pub mod fonts;
 pub mod fs;
 pub mod search;
+pub mod snapshot;
 pub mod stats;
 
 pub use app::{bootstrap, mount_and_remember, BootstrapResult, WorkspaceSnapshot};

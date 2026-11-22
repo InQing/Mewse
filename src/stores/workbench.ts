@@ -12,12 +12,15 @@ import {
   emptyTrash as emptyTrashIpc,
   getBookTree,
   getRestoreGuidance,
+  getWorkspaceState,
   listTrash,
+  maybeAutoSnapshot,
   previewTrashItem,
   purgeTrashItems as purgeTrashItemsIpc,
   renameNode,
   reorderOrMoveNodes,
   restoreTrashItem as restoreTrashItemIpc,
+  saveBookViewState,
   softDeleteNode,
   softDeleteVolume,
 } from '@/services/ipc';
@@ -35,6 +38,7 @@ import type {
   TrashPreview,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
+import { clampSplitRatio } from '@/utils/writingSession';
 
 /** 拖拽落点：文档可以落到草稿箱、某个卷的指定位置。 */
 export interface DropTarget {
@@ -44,12 +48,29 @@ export interface DropTarget {
   index: number | null;
 }
 
+/** 专注模式进入前的布局快照（退出时精确还原）。 */
+export interface LayoutSnapshot {
+  sidebarCollapsed: boolean;
+  splitOpen: boolean;
+  referenceDocId: string | null;
+  splitRatio: number;
+}
+
 interface WorkbenchState {
   bookId: string | null;
   tree: BookTree | null;
   loading: boolean;
-  /** 当前选中并挂载到编辑器的文档 ID 与基础载荷。 */
+  /** 左栏（主写区）当前选中并挂载到编辑器的文档 ID 与基础载荷。 */
   activeDocId: string | null;
+  /** 右栏（对照区）文档 ID；`splitOpen` 为真时才有意义。 */
+  referenceDocId: string | null;
+  /** 是否开启左右双栏对照视图。 */
+  splitOpen: boolean;
+  /** 左栏宽度比例（0.2–0.8）。 */
+  splitRatio: number;
+  /** 专注模式状态与进入前的布局快照。 */
+  focusMode: boolean;
+  layoutSnapshot: LayoutSnapshot | null;
   document: DocumentBody | null;
   documentLoading: boolean;
   /** 折叠的卷 ID 集合（展开状态是默认）。 */
@@ -68,7 +89,7 @@ interface WorkbenchState {
   requestCloseBook: (force?: boolean) => Promise<boolean>;
   closeBook: () => void;
   refresh: () => Promise<void>;
-  setActiveDoc: (docId: string | null, options?: { force?: boolean }) => Promise<boolean>;
+  setActiveDoc: (docId: string | null, options?: { force?: boolean; pane?: 'main' | 'reference'; flushPrevious?: boolean }) => Promise<boolean>;
   openDocAtMatch: (
     docId: string,
     paragraphIndex: number,
@@ -79,6 +100,16 @@ interface WorkbenchState {
   toggleVolume: (volumeId: string) => void;
   toggleDrafts: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+
+  openSplit: () => Promise<void>;
+  closeSplit: () => void;
+  toggleSplit: () => Promise<void>;
+  setReferenceDoc: (docId: string | null) => Promise<void>;
+  setSplitRatio: (ratio: number) => void;
+  enterFocusMode: () => void;
+  exitFocusMode: () => void;
+  toggleFocusMode: () => void;
+  persistBookViewState: () => void;
 
   addVolume: (title: string) => Promise<void>;
   addDoc: (
@@ -113,6 +144,34 @@ function workspacePath(): string {
   return workspace.workspacePath;
 }
 
+/** 自动快照检查（切章/切作品/关闭前各调用一次；失败静默，绝不阻断写作）。 */
+async function maybeAutoSnapshotForDoc(docId: string): Promise<void> {
+  const bookId = useWorkbenchStore.getState().bookId;
+  const workspace = useAppStore.getState().workspace;
+  if (!bookId || !workspace) return;
+  try {
+    await maybeAutoSnapshot(workspace.workspacePath, bookId, docId);
+  } catch {
+    // 快照属于保护性增强，失败不得打断创作流程。
+  }
+}
+
+/** 默认对照文档：优先上一章/上一篇，其次下一篇，再次第一篇非当前文档。 */
+function pickReferenceCandidate(state: WorkbenchState): string | null {
+  const tree = state.tree;
+  if (!tree) return null;
+  const flat = [
+    ...tree.drafts.map((doc) => doc.docId),
+    ...tree.volumes.flatMap((volume) => volume.chapters.map((chapter) => chapter.docId)),
+  ];
+  if (flat.length === 0) return null;
+  const current = state.activeDocId;
+  const index = current ? flat.indexOf(current) : -1;
+  if (index > 0) return flat[index - 1] ?? null;
+  if (index === 0 && flat.length > 1) return flat[1] ?? null;
+  return flat.find((docId) => docId !== current) ?? flat[0] ?? null;
+}
+
 /** 递归查找文档标题（用于删除后选择相邻文档）。 */
 function docTitle(tree: BookTree, docId: string): string {
   const draft = tree.drafts.find((doc) => doc.docId === docId);
@@ -140,6 +199,11 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   tree: null,
   loading: false,
   activeDocId: null,
+  referenceDocId: null,
+  splitOpen: false,
+  splitRatio: 0.46,
+  focusMode: false,
+  layoutSnapshot: null,
   document: null,
   documentLoading: false,
   collapsedVolumeIds: [],
@@ -158,7 +222,26 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set({ loading: true, bookId, tree: null, activeDocId: null, document: null });
     try {
       const tree = await getBookTree(workspacePath(), bookId);
-      set({ tree, loading: false });
+      const viewState = await getWorkspaceState(workspacePath())
+        .then((state) => state.bookViewStates?.[bookId] ?? null)
+        .catch(() => null);
+      const allDocIds = new Set([
+        ...tree.drafts.map((doc) => doc.docId),
+        ...tree.volumes.flatMap((volume) => volume.chapters.map((chapter) => chapter.docId)),
+      ]);
+      const restoredReference =
+        viewState?.referenceDocId && allDocIds.has(viewState.referenceDocId)
+          ? viewState.referenceDocId
+          : null;
+      set({
+        tree,
+        loading: false,
+        splitOpen: Boolean(viewState?.isSplit && restoredReference),
+        referenceDocId: restoredReference,
+        splitRatio: clampSplitRatio(viewState?.splitRatio ?? 0.46),
+        sidebarCollapsed: viewState?.sidebarCollapsed ?? get().sidebarCollapsed,
+        collapsedVolumeIds: viewState?.collapsedVolumeIds ?? get().collapsedVolumeIds,
+      });
       if (tree.repaired.length > 0) {
         toast(`目录已自愈 ${tree.repaired.length} 处，章节内容未受影响`, 'warning');
       }
@@ -173,6 +256,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
   requestCloseBook: async (force = false) => {
     const currentId = get().activeDocId;
+    const referenceId = get().splitOpen ? get().referenceDocId : null;
     const sessionStore = useDocumentSessionStore.getState();
     if (!force && currentId) {
       await sessionStore.commitPendingTitle(currentId, async (id, title) => {
@@ -188,6 +272,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         });
         return false;
       }
+      // 关闭作品前按日滚动策略留存自动快照（净变动达阈值才真正写入）。
+      await maybeAutoSnapshotForDoc(currentId);
+      if (referenceId && referenceId !== currentId) await maybeAutoSnapshotForDoc(referenceId);
     }
     const result = force ? { allSaved: true, failed: [] } : await sessionStore.flushAllDirty();
     if (!result.allSaved) {
@@ -219,6 +306,10 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       trashOpen: false,
       trashPreview: null,
       restoreGuidance: null,
+      splitOpen: false,
+      referenceDocId: null,
+      focusMode: false,
+      layoutSnapshot: null,
     });
   },
 
@@ -234,14 +325,17 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   setActiveDoc: async (docId, options) => {
-    const previousDocId = get().activeDocId;
+    const pane = options?.pane ?? 'main';
+    const previousDocId = pane === 'reference' ? get().referenceDocId : get().activeDocId;
     const sessionStore = useDocumentSessionStore.getState();
 
-    if (previousDocId && previousDocId === docId && get().document?.docId === docId) {
+    // `flushPrevious: false` 用于“已知原文档刚保存过”的场景（如删除后的相邻切换），跳过重复刷盘。
+    const flushPrevious = options?.flushPrevious ?? true;
+    if (previousDocId === docId && pane === 'main' && get().document?.docId === docId) {
       return true;
     }
 
-    if (previousDocId && previousDocId !== docId && !options?.force) {
+    if (flushPrevious && previousDocId && previousDocId !== docId) {
       await sessionStore.commitPendingTitle(previousDocId, async (id, title) => {
         await get().rename({ nodeType: 'doc', nodeId: id, title, silentToast: true });
       });
@@ -255,21 +349,30 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         });
         return false;
       }
+      // 离开章节是「按日滚动自动快照」的核心触发时机之一（正文已落盘，快照口径才准确）。
+      await maybeAutoSnapshotForDoc(previousDocId);
     }
 
     if (!docId) {
-      sessionStore.setActiveDocId(null);
-      set({ activeDocId: null, document: null });
+      if (pane === 'reference') {
+        set({ referenceDocId: null, splitOpen: false });
+      } else {
+        sessionStore.setActiveDocId(null);
+        set({ activeDocId: null, document: null });
+      }
       return true;
     }
     const bookId = get().bookId;
     if (!bookId) return false;
-    set({ activeDocId: docId, documentLoading: true });
+    if (pane === 'reference') set({ referenceDocId: docId });
+    else set({ activeDocId: docId, documentLoading: true });
     try {
       const document = await sessionStore.loadDocument(workspacePath(), bookId, docId);
       // 快速连点时只接受最后一次选择的结果。
-      if (get().activeDocId === docId) {
-        set({ document, documentLoading: false });
+      if (pane === 'reference' ? get().referenceDocId === docId : get().activeDocId === docId) {
+        if (pane === 'main') set({ document, documentLoading: false });
+        else set({ activeDocId: get().activeDocId });
+        await maybeAutoSnapshotForDoc(docId);
         return true;
       }
       return false;
@@ -278,6 +381,96 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       toast(`读取章节失败：${describeError(error)}`, 'danger');
       return false;
     }
+  },
+
+  openSplit: async () => {
+    if (get().splitOpen && get().referenceDocId) return;
+    const candidate = get().referenceDocId ?? pickReferenceCandidate(get());
+    if (!candidate) {
+      toast('这部作品还没有可以对照的文档', 'info');
+      return;
+    }
+    set({ splitOpen: true });
+    await get().setReferenceDoc(candidate);
+    get().persistBookViewState();
+  },
+
+  closeSplit: () => {
+    set({ splitOpen: false });
+    get().persistBookViewState();
+  },
+
+  toggleSplit: async () => {
+    if (get().splitOpen) get().closeSplit();
+    else await get().openSplit();
+  },
+
+  setReferenceDoc: async (docId) => {
+    if (!docId) {
+      set({ referenceDocId: null });
+      get().persistBookViewState();
+      return;
+    }
+    await get().setActiveDoc(docId, { pane: 'reference' });
+    get().persistBookViewState();
+  },
+
+  setSplitRatio: (ratio) => {
+    set({ splitRatio: clampSplitRatio(ratio) });
+  },
+
+  persistBookViewState: () => {
+    const { bookId, splitOpen, referenceDocId, splitRatio, sidebarCollapsed, collapsedVolumeIds } =
+      get();
+    const workspace = useAppStore.getState().workspace;
+    if (!bookId || !workspace) return;
+    const run = () =>
+      saveBookViewState(workspace.workspacePath, bookId, {
+        isSplit: splitOpen,
+        referenceDocId,
+        splitRatio,
+        sidebarCollapsed,
+        collapsedVolumeIds,
+      }).catch(() => {
+        // 视图记忆失败不打扰写作，下次打开回落到默认布局。
+      });
+    void run();
+  },
+
+  enterFocusMode: () => {
+    if (get().focusMode) return;
+    set({
+      focusMode: true,
+      layoutSnapshot: {
+        sidebarCollapsed: get().sidebarCollapsed,
+        splitOpen: get().splitOpen,
+        referenceDocId: get().referenceDocId,
+        splitRatio: get().splitRatio,
+      },
+    });
+    useUiStore.getState().setDrawer('none');
+  },
+
+  exitFocusMode: () => {
+    const snapshot = get().layoutSnapshot;
+    if (!get().focusMode) return;
+    set({
+      focusMode: false,
+      layoutSnapshot: null,
+      ...(snapshot
+        ? {
+            sidebarCollapsed: snapshot.sidebarCollapsed,
+            splitOpen: snapshot.splitOpen,
+            referenceDocId: snapshot.referenceDocId,
+            splitRatio: snapshot.splitRatio,
+          }
+        : {}),
+    });
+  },
+
+  toggleFocusMode: () => {
+    if (get().focusMode) get().exitFocusMode();
+    else get().enterFocusMode();
   },
 
   openDocAtMatch: async (docId, paragraphIndex, utf16Offset, utf16Len) => {
@@ -316,11 +509,15 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         ? collapsed.filter((id) => id !== volumeId)
         : [...collapsed, volumeId],
     });
+    get().persistBookViewState();
   },
 
   toggleDrafts: () => set({ draftsCollapsed: !get().draftsCollapsed }),
 
-  setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+  setSidebarCollapsed: (collapsed) => {
+    set({ sidebarCollapsed: collapsed });
+    get().persistBookViewState();
+  },
 
   addVolume: async (title) => {
     const bookId = get().bookId;
@@ -436,16 +633,21 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const isActive = get().activeDocId === docId;
     if (isActive) {
       await useDocumentSessionStore.getState().flushBeforeSwitch(docId);
+      // 删除属于“非手工码字批量事件”：先按日策略留存快照，避免作者后悔。
+      await maybeAutoSnapshotForDoc(docId);
     }
     set({ busy: true });
     try {
       const nextTree = await softDeleteNode(workspacePath(), bookId, docId);
       useDocumentSessionStore.getState().evictDocs([docId]);
-      set({ tree: nextTree });
+      set({
+        tree: nextTree,
+        ...(get().referenceDocId === docId ? { referenceDocId: null, splitOpen: false } : {}),
+      });
       if (isActive) {
         const candidate = nextDocId(nextTree, docId);
         set({ activeDocId: null, document: null });
-        if (candidate) await get().setActiveDoc(candidate, { force: true });
+        if (candidate) await get().setActiveDoc(candidate, { flushPrevious: false });
       }
       await useAppStore.getState().refreshWorkspace();
       toast(`《${title}》已移入回收站，可在回收站恢复`, 'info');
@@ -470,7 +672,12 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     try {
       const tree = await softDeleteVolume(workspacePath(), bookId, volumeId);
       useDocumentSessionStore.getState().evictDocs(removedDocIds);
-      set({ tree });
+      set({
+        tree,
+        ...(get().referenceDocId && removedDocIds.includes(get().referenceDocId ?? '')
+          ? { referenceDocId: null, splitOpen: false }
+          : {}),
+      });
       const stillExists =
         activeDocId !== null &&
         (tree.drafts.some((doc) => doc.docId === activeDocId) ||
@@ -478,7 +685,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (!stillExists) {
         const next = tree.drafts[0]?.docId ?? tree.volumes[0]?.chapters[0]?.docId ?? null;
         set({ activeDocId: null, document: null });
-        if (next) await get().setActiveDoc(next, { force: true });
+        if (next) await get().setActiveDoc(next, { flushPrevious: false });
       }
       await useAppStore.getState().refreshWorkspace();
       toast('整卷已移入回收站', 'info');

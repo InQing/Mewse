@@ -2,10 +2,14 @@ import {
   AlertCircle,
   ArrowLeft,
   BookSearch,
+  CalendarDays,
   Check,
+  Columns2,
   Copy,
   Download,
   FileText,
+  Focus,
+  History,
   Import,
   Loader2,
   PanelLeftOpen,
@@ -14,11 +18,13 @@ import {
   Type,
   Upload,
 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Button } from '@/components/ui/button';
-import { ChapterEditor } from '@/components/workbench/chapter-editor';
+import { EditorPane } from '@/components/workbench/editor-pane';
+import { HistoryDrawer } from '@/components/workbench/history-drawer';
+import { SplitView } from '@/components/workbench/split-view';
 import { FindReplacePanel } from '@/components/workbench/find-replace-panel';
 import { GlobalSearchModal } from '@/components/workbench/global-search-modal';
 import { PublishPresetPopover } from '@/components/workbench/publish-preset-popover';
@@ -34,6 +40,7 @@ import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-se
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookStatus, BookSummary } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
+import { splitMinWidth } from '@/utils/writingSession';
 import { formatForPublish } from '@/utils/publishFormat';
 
 /**
@@ -57,6 +64,37 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const drawer = useUiStore((state) => state.drawer);
   const openGlobalSearch = useUiStore((state) => state.openGlobalSearch);
   const openFindPanel = useUiStore((state) => state.openFindPanel);
+  const splitOpen = useWorkbenchStore((state) => state.splitOpen);
+  const focusMode = useWorkbenchStore((state) => state.focusMode);
+  const toggleSplit = useWorkbenchStore((state) => state.toggleSplit);
+  const enterFocusMode = useWorkbenchStore((state) => state.enterFocusMode);
+  const measureWidth = useSettingsStore((state) => state.typography.measureWidth);
+  const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
+
+  /** 是否满足双栏最小可用宽度（窄窗口先折叠目录，仍不足则明确拒绝）。 */
+  const tryToggleSplit = async () => {
+    if (splitOpen) {
+      await toggleSplit();
+      return;
+    }
+    const width = typeof window === 'undefined' ? 1440 : window.innerWidth;
+    const minWidth = splitMinWidth(measureWidth, { sidebarVisible: !sidebarCollapsed });
+    if (width < minWidth) {
+      if (!sidebarCollapsed) {
+        setSidebarCollapsed(true);
+        const retryWidth = width;
+        if (retryWidth >= splitMinWidth(measureWidth, { sidebarVisible: false })) {
+          setSplitGuardMessage(null);
+          await toggleSplit();
+          return;
+        }
+      }
+      setSplitGuardMessage('窗口较窄，先折叠左侧目录或拓宽窗口后再开启双栏');
+      return;
+    }
+    setSplitGuardMessage(null);
+    await toggleSplit();
+  };
 
   // 工作台全局快捷键捕获栈与窗口失焦刷盘。
   useEffect(() => {
@@ -70,6 +108,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           if (editor && !editor.isDestroyed && useUiStore.getState().modal.type === 'none') {
             editor.commands.focus();
           }
+          return;
+        }
+        // 浮层全部关闭后，Esc 退出专注模式（UI 设计 §4.5）。
+        if (useWorkbenchStore.getState().focusMode) {
+          event.preventDefault();
+          useWorkbenchStore.getState().exitFocusMode();
         }
         return;
       }
@@ -77,8 +121,22 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       // 有模态确认弹窗遮挡时，拦截所有底层快捷键。
       if (ui.modal.type !== 'none') return;
 
+      // 专注模式开关：F11（macOS 另支持 Ctrl/Cmd + F 组合中的 F 由下方分支处理）。
+      if (event.key === 'F11') {
+        event.preventDefault();
+        useWorkbenchStore.getState().toggleFocusMode();
+        return;
+      }
+
       const modifier = event.ctrlKey || event.metaKey;
       if (!modifier) return;
+
+      // 双栏对照：Ctrl/Cmd + `\`。
+      if (event.key === '\\' || event.code === 'Backslash') {
+        event.preventDefault();
+        void tryToggleSplitRef.current();
+        return;
+      }
 
       const key = event.key.toLowerCase();
       if (event.shiftKey && key === 'f') {
@@ -124,6 +182,10 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
+
+  // 快捷键闭包引用最新版的双栏切换逻辑（避免把函数塞进依赖导致重复绑定）。
+  const tryToggleSplitRef = useRef(tryToggleSplit);
+  tryToggleSplitRef.current = tryToggleSplit;
 
   const handleBack = async () => {
     const ok = await requestCloseBook(false);
@@ -189,7 +251,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)]">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)]" data-focus-mode={focusMode ? 'true' : 'false'}>
+      {focusMode ? (
+        <>
+          <FocusExitHotzone onExit={() => useWorkbenchStore.getState().exitFocusMode()} />
+        </>
+      ) : (
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--line)] bg-[var(--topbar)] px-4">
         <button
           type="button"
@@ -233,6 +300,30 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             <BookSearch className="size-4" aria-hidden />
           </button>
 
+          <button
+            type="button"
+            onClick={() => void tryToggleSplit()}
+            title="分屏对照（Ctrl + \\）"
+            aria-label="分屏对照"
+            aria-pressed={splitOpen}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+              splitOpen && 'bg-[var(--hover)] text-[var(--ink)]',
+            )}
+          >
+            <Columns2 className="size-4" aria-hidden />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openModal({ type: 'heatmap', bookId: book.bookId, bookTitle: book.title })}
+            title="码字日历"
+            aria-label="码字日历"
+            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+          >
+            <CalendarDays className="size-4" aria-hidden />
+          </button>
+
           <ThemeSwitcher />
 
           <button
@@ -252,9 +343,26 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           <PublishPresetPopover />
         </div>
       </header>
+      )}
+
+      {splitGuardMessage ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--line)] bg-[var(--tag-bg)] px-4 py-1.5 text-[12px] text-[var(--tag-ink)]"
+        >
+          {splitGuardMessage}
+          <button
+            type="button"
+            onClick={() => setSplitGuardMessage(null)}
+            className="rounded px-1 text-[11px] underline decoration-dotted underline-offset-2"
+          >
+            知道了
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex min-h-0 flex-1">
-        {sidebarCollapsed ? (
+        {focusMode ? null : sidebarCollapsed ? (
           <button
             type="button"
             onClick={() => setSidebarCollapsed(false)}
@@ -317,6 +425,34 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     <Search className="size-3.5" aria-hidden />
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => setDrawer(drawer === 'history' ? 'none' : 'history')}
+                    title="历史快照"
+                    aria-label="历史快照"
+                    aria-expanded={drawer === 'history'}
+                    className={cn(
+                      'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                      drawer === 'history' && 'bg-[var(--hover)] text-[var(--ink)]',
+                    )}
+                  >
+                    <History className="size-3.5" aria-hidden />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (focusMode ? useWorkbenchStore.getState().exitFocusMode() : enterFocusMode())}
+                    title="专注模式（F11，Esc 退出）"
+                    aria-label="专注模式"
+                    aria-pressed={focusMode}
+                    className={cn(
+                      'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                      focusMode && 'bg-[var(--hover)] text-[var(--ink)]',
+                    )}
+                  >
+                    <Focus className="size-3.5" aria-hidden />
+                  </button>
+
                   <span className="mx-1 h-3.5 w-px bg-[var(--line-strong)]" aria-hidden />
 
                   <button
@@ -343,32 +479,41 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                 </div>
               </div>
 
-              <ChapterEditor
-                docId={activeLocation.doc.docId}
-                orderLabel={activeLocation.orderLabel}
-              />
+              {splitOpen ? (
+                <SplitView />
+              ) : (
+                <EditorPane
+                  docId={activeLocation.doc.docId}
+                  orderLabel={activeLocation.orderLabel}
+                  pane="main"
+                  pairedSameDoc={false}
+                />
+              )}
             </div>
           )}
         </main>
       </div>
 
-      <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
-        <div className="flex items-center gap-3">
-          <SaveStatusIndicator />
-          <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
-          <span className="hidden items-center gap-1.5 sm:flex">
-            <FileText className="size-3.5" aria-hidden />
-            {tree
-              ? `草稿 ${tree.drafts.length} · 章节 ${tree.volumes.reduce((sum, v) => sum + v.chapters.length, 0)}`
-              : '加载中…'}
-          </span>
-        </div>
+      {focusMode ? null : (
+        <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
+          <div className="flex items-center gap-3">
+            <SaveStatusIndicator />
+            <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
+            <span className="hidden items-center gap-1.5 sm:flex">
+              <FileText className="size-3.5" aria-hidden />
+              {tree
+                ? `草稿 ${tree.drafts.length} · 章节 ${tree.volumes.reduce((sum, v) => sum + v.chapters.length, 0)}`
+                : '加载中…'}
+            </span>
+          </div>
 
-        <WordStatsPopover />
-      </footer>
+          <WordStatsPopover />
+        </footer>
+      )}
 
       <TrashDrawer />
       <TypographyDrawer />
+      <HistoryDrawer />
       <FindReplacePanel />
       <GlobalSearchModal />
     </div>
@@ -470,6 +615,27 @@ export function WorkbenchImportHint({ onImport }: { onImport: () => void }) {
       <Button variant="secondary" onClick={onImport}>
         导入作品
       </Button>
+    </div>
+  );
+}
+
+/**
+ * 专注模式顶部热区：鼠标靠近顶部时淡入极简退出按钮，
+ * 平时完全融进画布，不打扰沉浸写作（UI 设计 §4.5）。
+ */
+function FocusExitHotzone({ onExit }: { onExit: () => void }) {
+  return (
+    <div className="group fixed inset-x-0 top-0 z-30 flex h-14 justify-end px-4">
+      <div className="pointer-events-none flex items-center opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100">
+        <button
+          type="button"
+          onClick={onExit}
+          className="flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--topbar)] px-3 text-[12px] text-[var(--muted)] shadow-[var(--shadow-card)] transition-colors hover:text-[var(--ink)]"
+        >
+          退出专注
+          <kbd className="rounded bg-[var(--hover)] px-1 text-[10px] text-[var(--muted)]">Esc</kbd>
+        </button>
+      </div>
     </div>
   );
 }

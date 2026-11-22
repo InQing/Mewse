@@ -230,7 +230,7 @@ export interface ToastItem {
   tone: ToastTone;
 }
 
-export type DrawerKind = 'none' | 'typography' | 'trash';
+export type DrawerKind = 'none' | 'typography' | 'trash' | 'history';
 export type PopoverKind = 'none' | 'theme' | 'publish' | 'word-stats';
 
 export type ModalKind =
@@ -274,7 +274,17 @@ export type ModalKind =
   | {
       type: 'close-flush-error';
       failures: Array<{ docId: string; title: string; message: string }>;
-    };
+    }
+  /* ---- M4 快照与码字日历 ---- */
+  | {
+      type: 'snapshot-diff';
+      docId: string;
+      snapId: string;
+      /** 打开对比时正在编辑的实时正文（可能尚未落盘）。 */
+      currentContent: string;
+      title: string;
+    }
+  | { type: 'heatmap'; bookId: string | null; bookTitle: string };
 
 interface UiState {
   modal: ModalKind;
@@ -283,6 +293,8 @@ interface UiState {
   globalSearchOpen: boolean;
   findPanelOpen: boolean;
   findShowReplace: boolean;
+  /** 历史快照抽屉的失效计数器：回退/新建后自增以触发重新拉取。 */
+  historyRefreshToken: number;
   toasts: ToastItem[];
   openModal: (modal: Exclude<ModalKind, { type: 'none' }>) => void;
   closeModal: () => void;
@@ -293,6 +305,7 @@ interface UiState {
   openFindPanel: (withReplace?: boolean) => void;
   closeFindPanel: () => void;
   closeTopOverlay: () => boolean;
+  setHistoryRefreshToken: () => void;
   pushToast: (message: string, tone?: ToastTone) => void;
   dismissToast: (id: number) => void;
 }
@@ -306,6 +319,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   globalSearchOpen: false,
   findPanelOpen: false,
   findShowReplace: false,
+  historyRefreshToken: 0,
   toasts: [],
 
   openModal: (modal) =>
@@ -370,6 +384,8 @@ export const useUiStore = create<UiState>((set, get) => ({
     }
     return false;
   },
+
+  setHistoryRefreshToken: () => set((state) => ({ historyRefreshToken: state.historyRefreshToken + 1 })),
 
   pushToast: (message, tone = 'info') => {
     const id = ++toastSeq;

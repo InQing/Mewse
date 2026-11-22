@@ -37,6 +37,21 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
   const toggleDrafts = useWorkbenchStore((state) => state.toggleDrafts);
   const toggleVolume = useWorkbenchStore((state) => state.toggleVolume);
   const setActiveDoc = useWorkbenchStore((state) => state.setActiveDoc);
+
+  /**
+   * 目录点击的落点规则（FR-5.4）：
+   * - 单栏：打开到主写栏；
+   * - 双栏：先填对照栏（若对照栏已有文档，则打开到主写栏），符合“左栏对照、右栏续写”的直觉。
+   */
+  const openDocInPane = async (docId: string) => {
+    const { splitOpen, referenceDocId } = useWorkbenchStore.getState();
+    if (splitOpen && !referenceDocId) {
+      await setActiveDoc(docId, { pane: 'reference' });
+      return;
+    }
+    if (splitOpen && referenceDocId && referenceDocId === docId) return;
+    await setActiveDoc(docId);
+  };
   const removeDoc = useWorkbenchStore((state) => state.removeDoc);
   const removeVolume = useWorkbenchStore((state) => state.removeVolume);
   const move = useWorkbenchStore((state) => state.move);
@@ -149,7 +164,7 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
                   doc={doc}
                   depth={1}
                   active={activeDocId === doc.docId}
-                  onOpen={() => void setActiveDoc(doc.docId)}
+                  onOpen={() => void openDocInPane(doc.docId)}
                   onRename={(title) => renameDoc(doc.docId, title)}
                   onDelete={() => removeDoc(doc.docId)}
                   onDragStart={() => handleDragStart({ kind: 'doc', docId: doc.docId })}
@@ -201,7 +216,7 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
               });
             }}
             onDeleteVolume={() => removeVolume(volume.volumeId)}
-            onOpenDoc={(docId) => void setActiveDoc(docId)}
+            onOpenDoc={(docId) => void openDocInPane(docId)}
             onRenameDoc={(docId, title) => renameDoc(docId, title)}
             onDeleteDoc={(docId) => removeDoc(docId)}
             onDragStart={handleDragStart}

@@ -10,7 +10,8 @@ import { DEFAULT_TYPOGRAPHY, useSettingsStore, useUiStore } from '@/stores';
  *
  * - 支持调用 Rust 枚举的本地系统已安装字体与预设文学字体；
  * - 实时调节字号（14–24px）、行高（1.6–2.2）、段距（0.3–1.8em）、版心（520–820px）；
- * - 段首自动缩进两字符与对话高亮开关，纯视觉作用于画布，绝不污染底层 `.txt`。
+ * - 段首自动缩进、对话高亮与打字机居中滚动开关，纯视觉作用于画布，绝不污染底层 `.txt`；
+ * - 打字机滚动在输入法组字（IME composition）期间自动让行，避免候选框闪烁。
  */
 export function TypographyDrawer() {
   const drawer = useUiStore((state) => state.drawer);
@@ -220,6 +221,14 @@ export function TypographyDrawer() {
             checked={typography.dialogueHighlight}
             onToggle={() =>
               updateTypography({ dialogueHighlight: !typography.dialogueHighlight })
+            }
+          />
+
+          <SwitchRow
+            label="打字机居中滚动"
+            checked={typography.typewriterScroll}
+            onToggle={() =>
+              updateTypography({ typewriterScroll: !typography.typewriterScroll })
             }
           />
         </div>

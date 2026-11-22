@@ -38,6 +38,8 @@ import {
   ExportChapterModal,
   UnsavedSwitchGuardModal,
 } from '@/components/workbench/export-chapter-modal';
+import { HeatmapModal } from '@/components/workbench/heatmap-modal';
+import { SnapshotDiffModal } from '@/components/workbench/snapshot-diff-modal';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
   value: status,
@@ -60,6 +62,23 @@ export function ModalHost() {
       return <DeleteBookModal book={modal.book} onClose={closeModal} />;
     case 'switch-workspace':
       return <SwitchWorkspaceModal onClose={closeModal} />;
+    case 'snapshot-diff':
+      return (
+        <SnapshotDiffModal
+          docId={modal.docId}
+          snapId={modal.snapId}
+          title={modal.title}
+          onClose={closeModal}
+        />
+      );
+    case 'heatmap':
+      return (
+        <HeatmapModal
+          bookId={modal.bookId}
+          bookTitle={modal.bookTitle}
+          onClose={closeModal}
+        />
+      );
     case 'new-volume':
       return <NewVolumeModal onClose={closeModal} />;
     case 'new-doc':

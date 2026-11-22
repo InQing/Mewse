@@ -14,8 +14,10 @@ import type {
   BookSummary,
   BookTree,
   BookUpdate,
+  BookViewStatePatch,
   BootstrapResult,
   CreateBookInput,
+  DiffRow,
   DocCursor,
   DocNode,
   DocumentBody,
@@ -24,6 +26,7 @@ import type {
   ExportChapterResult,
   FlushResult,
   FontInfo,
+  HeatmapResult,
   ImportPreview,
   ImportPreviewInput,
   ImportReport,
@@ -40,6 +43,10 @@ import type {
   SaveDocumentResult,
   SearchDirtyOverride,
   SearchMatch,
+  SnapshotDiff,
+  SnapshotMeta,
+  SnapshotPayload,
+  SnapshotRestoreResult,
   ThemeId,
   TrashListing,
   TrashPreview,
@@ -73,6 +80,90 @@ interface PreviewWorkbench {
   cursors: Record<string, DocCursor>;
   todayDeltas: Record<string, number>;
   baseline: Record<string, number>;
+  viewState: BookViewStatePatch;
+}
+
+/** 预览模式的极简 Diff：按行 LCS，行内替换整体标红，足以支撑界面自检。 */
+function buildPreviewDiff(leftText: string, rightText: string): SnapshotDiff {
+  const left = leftText.length > 0 ? leftText.split('\n') : [];
+  const right = rightText.length > 0 ? rightText.split('\n') : [];
+  const rows: DiffRow[] = [];
+  const n = left.length;
+  const m = right.length;
+  const at = (list: string[], index: number): string => list[index] ?? '';
+  const cell = (row: number, col: number): number => table[row]?.[col] ?? 0;
+
+  const table: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    const row = table[i];
+    if (!row) continue;
+    for (let j = m - 1; j >= 0; j--) {
+      const same = at(left, i) === at(right, j);
+      row[j] = same ? cell(i + 1, j + 1) + 1 : Math.max(cell(i + 1, j), cell(i, j + 1));
+    }
+  }
+
+  let added = 0;
+  let removed = 0;
+  let pendingDelete: { text: string; line: number } | null = null;
+  let i = 0;
+  let j = 0;
+  const flushDelete = () => {
+    if (!pendingDelete) return;
+    removed += 1;
+    rows.push({
+      kind: 'delete',
+      leftLine: pendingDelete.line,
+      rightLine: 0,
+      left: pendingDelete.text,
+      right: '',
+      leftSegments: [{ text: pendingDelete.text, changed: true }],
+      rightSegments: [],
+    });
+    pendingDelete = null;
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && at(left, i) === at(right, j)) {
+      flushDelete();
+      rows.push({
+        kind: 'equal',
+        leftLine: i + 1,
+        rightLine: j + 1,
+        left: at(left, i),
+        right: at(right, j),
+        leftSegments: [],
+        rightSegments: [],
+      });
+      i++;
+      j++;
+      continue;
+    }
+    const canDelete = i < n && (j >= m || cell(i + 1, j) >= cell(i, j + 1));
+    if (canDelete) {
+      if (pendingDelete) flushDelete();
+      pendingDelete = { text: at(left, i), line: i + 1 };
+      i++;
+      continue;
+    }
+    flushDelete();
+    added += 1;
+    rows.push({
+      kind: 'insert',
+      leftLine: 0,
+      rightLine: j + 1,
+      left: '',
+      right: at(right, j),
+      leftSegments: [],
+      rightSegments: [{ text: at(right, j), changed: true }],
+    });
+    j++;
+  }
+  flushDelete();
+  return {
+    rows,
+    summary: { addedLines: added, removedLines: removed, addedChars: 0, removedChars: 0 },
+    changed: added + removed > 0,
+  };
 }
 
 function findPreviewNode(
@@ -136,6 +227,7 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
         cursors: {},
         todayDeltas: { 'doc-ch-5': 1284 },
         baseline,
+        viewState: {},
       };
     }
     return holder[globalKey];
@@ -442,6 +534,93 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
     }
     case 'preview_import_cmd':
       return demo.demoImportPreview() as T;
+    case 'save_book_view_state_cmd': {
+      const patch = args?.patch as BookViewStatePatch | undefined;
+      if (patch) {
+        previewState.viewState = {
+          ...previewState.viewState,
+          ...(patch.isSplit !== undefined ? { isSplit: patch.isSplit } : {}),
+          ...(patch.referenceDocId !== undefined ? { referenceDocId: patch.referenceDocId } : {}),
+          ...(patch.splitRatio !== undefined ? { splitRatio: patch.splitRatio } : {}),
+          ...(patch.sidebarCollapsed !== undefined
+            ? { sidebarCollapsed: patch.sidebarCollapsed }
+            : {}),
+          ...(patch.collapsedVolumeIds !== undefined
+            ? { collapsedVolumeIds: patch.collapsedVolumeIds }
+            : {}),
+        };
+      }
+      return undefined as T;
+    }
+    case 'list_snapshots_cmd':
+      return demo.demoSnapshots(String(args?.docId ?? '')) as T;
+    case 'read_snapshot_cmd': {
+      const docId = String(args?.docId ?? '');
+      const snapId = String(args?.snapId ?? '');
+      const meta = demo.demoSnapshots(docId).find((item) => item.snapId === snapId);
+      if (!meta) throw new Error('快照不存在');
+      return { meta, content: demo.demoSnapshotContent(docId, snapId) } as T;
+    }
+    case 'diff_snapshot_cmd': {
+      const docId = String(args?.docId ?? '');
+      const snapId = String(args?.snapId ?? '');
+      const left = demo.demoSnapshotContent(docId, snapId);
+      const right =
+        (args?.currentContent as string | undefined) ?? (previewState.docs[docId] ?? demo.demoDocument(docId));
+      return buildPreviewDiff(left, right) as T;
+    }
+    case 'create_snapshot_cmd': {
+      const docId = String(args?.docId ?? '');
+      const note = String(args?.note ?? '').trim() || '手动保存的版本';
+      const content = previewState.docs[docId] ?? demo.demoDocument(docId);
+      const stats = countTextWords(content);
+      const created: SnapshotMeta = {
+        snapId: `${Date.now()}`,
+        docId,
+        kind: 'manual',
+        note,
+        wordCount: stats.effective,
+        cjkCount: stats.cjk,
+        createdAt: Date.now(),
+        autoRollDate: null,
+        deviceId: 'dev-preview1',
+        contentHash: `preview:${content.length}`,
+      };
+      return created as T;
+    }
+    case 'maybe_auto_snapshot_cmd':
+      return null as T;
+    case 'restore_snapshot_cmd': {
+      const docId = String(args?.docId ?? '');
+      const snapId = String(args?.snapId ?? '');
+      const content = demo.demoSnapshotContent(docId, snapId);
+      previewState.docs[docId] = content;
+      const stats = countTextWords(content);
+      const protection = demo.demoSnapshots(docId)[0];
+      return {
+        content,
+        protection,
+        savedHash: `preview:${content.length}:${Date.now()}`,
+        wordCount: stats.effective,
+        cjkCount: stats.cjk,
+        todayDocDelta: Math.max(0, stats.effective - (previewState.baseline[docId] ?? 0)),
+        bookTotalWords: previewState.tree.drafts.concat(
+          ...previewState.tree.volumes.map((volume) => volume.chapters),
+        ).length
+          ? previewState.tree.drafts.reduce((sum, doc) => sum + doc.wordCount, 0) +
+            previewState.tree.volumes.reduce(
+              (sum, volume) =>
+                sum + volume.chapters.reduce((inner, chapter) => inner + chapter.wordCount, 0),
+              0,
+            )
+          : 0,
+      } as T;
+    }
+    case 'get_heatmap_cmd': {
+      const bookId = (args?.bookId as string | null) ?? null;
+      const year = Number(args?.year ?? new Date().getFullYear());
+      return demo.demoHeatmap(year, bookId ? 'book' : 'workspace') as T;
+    }
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
@@ -717,6 +896,75 @@ export const executeImport = (
   workspacePath: string,
   input: ExecuteImportInput,
 ): Promise<ImportReport> => call('execute_import_cmd', { workspacePath, input });
+
+/* ---------------------------- 章节历史快照（M4） ---------------------------- */
+
+/** 列出某文档的全部历史快照（倒序）。 */
+export const listSnapshots = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+): Promise<SnapshotMeta[]> => call('list_snapshots_cmd', { workspacePath, bookId, docId });
+
+/** 为当前正文手动创建快照（正文由后端从磁盘读取，避免信任前端缓存）。 */
+export const createSnapshot = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  note: string,
+): Promise<SnapshotMeta> => call('create_snapshot_cmd', { workspacePath, bookId, docId, note });
+
+/** 读取快照元数据与正文。 */
+export const readSnapshot = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  snapId: string,
+): Promise<SnapshotPayload> =>
+  call('read_snapshot_cmd', { workspacePath, bookId, docId, snapId });
+
+/** 快照与当前正文的行/词级差异（左侧快照、右侧当前正文）。 */
+export const diffSnapshot = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  snapId: string,
+  currentContent: string | null,
+): Promise<SnapshotDiff> =>
+  call('diff_snapshot_cmd', { workspacePath, bookId, docId, snapId, currentContent });
+
+/** 恢复快照；后端强制先留存 `pre_revert` 保护快照再落盘。 */
+export const restoreSnapshot = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  snapId: string,
+): Promise<SnapshotRestoreResult> =>
+  call('restore_snapshot_cmd', { workspacePath, bookId, docId, snapId });
+
+/** 按日滚动策略检查是否需要生成自动快照（切章/关闭/检查点时调用）。 */
+export const maybeAutoSnapshot = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+): Promise<SnapshotMeta | null> =>
+  call('maybe_auto_snapshot_cmd', { workspacePath, bookId, docId });
+
+/* ---------------------------- 码字热力图（M4） ---------------------------- */
+
+/** 查询年度码字热力图（`bookId` 为空表示当前书库汇总）。 */
+export const getHeatmap = (
+  workspacePath: string,
+  bookId: string | null,
+  year: number,
+): Promise<HeatmapResult> => call('get_heatmap_cmd', { workspacePath, bookId, year });
+
+/** 持久化单部作品的视图状态（双栏开关、比例、折叠态等）。 */
+export const saveBookViewState = (
+  workspacePath: string,
+  bookId: string,
+  patch: BookViewStatePatch,
+): Promise<void> => call('save_book_view_state_cmd', { workspacePath, bookId, patch });
 
 export const getBookMeta = (workspacePath: string, bookId: string): Promise<BookMeta> =>
   call('get_book_meta', { workspacePath, bookId });

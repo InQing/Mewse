@@ -11,7 +11,11 @@ import type {
   BootstrapResult,
   DocNode,
   FontInfo,
+  HeatmapDay,
+  HeatmapResult,
   ImportPreview,
+  SnapshotKind,
+  SnapshotMeta,
   TrashListing,
   WorkspaceSnapshot,
 } from '@/types/ipc';
@@ -255,6 +259,106 @@ export function demoTrash(): TrashListing {
         location: '灵感与草稿箱',
       },
     ],
+  };
+}
+
+/** 预览模式下的历史快照（真实运行时由 Rust 读取 `_meta/snapshots/`）。 */
+export function demoSnapshots(docId: string): SnapshotMeta[] {
+  const kinds: SnapshotKind[] = ['manual', 'auto', 'pre_revert', 'auto', 'manual'];
+  const notes = ['大改结局前', '自动快照', '回退前自动保护', '自动快照', '手动保存的版本'];
+  return kinds.map((kind, index) => {
+    const createdAt = now - hour * (index * 6 + 2);
+    const words = 3560 - index * 120;
+    return {
+      snapId: `20261122-2130${45 - index}-demo${index}`,
+      docId,
+      kind,
+      note: notes[index] ?? '手动保存的版本',
+      wordCount: words,
+      cjkCount: Math.round(words * 0.82),
+      createdAt,
+      autoRollDate: kind === 'auto' ? '2026-11-22' : null,
+      deviceId: 'dev-preview1',
+      contentHash: `preview:${words}`,
+    };
+  });
+}
+
+/** 预览模式下的快照正文（比当前正文略短，便于展示 Diff）。 */
+export function demoSnapshotContent(docId: string, snapId: string): string {
+  const index = demoSnapshots(docId).findIndex((item) => item.snapId === snapId);
+  const lines = DEMO_TEXT.split('\n');
+  const dropFrom = Math.max(1, lines.length - 1 - (index + 1) * 2);
+  return lines
+    .filter((_, lineIndex) => lineIndex !== dropFrom)
+    .map((line, lineIndex) => (lineIndex === 2 ? `${line}（旧版措辞）` : line))
+    .join('\n');
+}
+
+/** 预览模式下的码字热力图（模拟一年里有节律的写作）。 */
+export function demoHeatmap(year: number, scope: 'workspace' | 'book'): HeatmapResult {
+  const days: HeatmapDay[] = [];
+  const start = new Date(year, 0, 1);
+  for (let offset = 0; offset < 365; offset++) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
+    if (date.getFullYear() !== year) break;
+    // 用确定性伪随机制造节律，保证每次截图一致。
+    const seed = (offset * 2654435761) % 1000;
+    const hasOutput = seed % 100 < 62;
+    if (!hasOutput) continue;
+    const words = 60 + (seed % 1400);
+    const level = words >= 1000 ? 4 : words >= 500 ? 3 : words >= 200 ? 2 : 1;
+    days.push({
+      date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+      words,
+      level,
+    });
+  }
+  const totalWords = days.reduce((sum, day) => sum + day.words, 0);
+  const lastMonth = `${year}-12`;
+  // 与真实后端一致：连续天数基于“当日展示净增 > 0 的活跃日期”自下而上计算。
+  const active = new Set(days.map((day) => day.date));
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const keyOf = (date: Date) =>
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const today = new Date();
+  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  if (!active.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1);
+  let currentStreak = 0;
+  while (active.has(keyOf(cursor))) {
+    currentStreak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  let longestStreak = 0;
+  let running = 0;
+  const firstDay = new Date(year, 0, 1);
+  for (let offset = 0; offset < 366; offset++) {
+    const date = new Date(firstDay.getFullYear(), firstDay.getMonth(), firstDay.getDate() + offset);
+    if (date.getFullYear() !== year) break;
+    if (active.has(keyOf(date))) {
+      running += 1;
+      longestStreak = Math.max(longestStreak, running);
+    } else {
+      running = 0;
+    }
+  }
+  return {
+    year,
+    scope,
+    bookId: scope === 'book' ? 'book-demo01' : null,
+    bookTitle: scope === 'book' ? '雾港来信' : null,
+    days,
+    totalWords,
+    monthWords: days
+      .filter((day) => day.date.startsWith(lastMonth))
+      .reduce((sum, day) => sum + day.words, 0),
+    currentStreak,
+    longestStreak,
+    bestDay: days.reduce(
+      (best, day) => (best === null || day.words > best.words ? day : best),
+      null as HeatmapDay | null,
+    ),
+    activeDays: days.length,
   };
 }
 
