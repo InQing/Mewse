@@ -2,7 +2,6 @@ import {
   AlertCircle,
   ArrowLeft,
   BookSearch,
-  CalendarDays,
   Check,
   Columns2,
   Copy,
@@ -312,16 +311,6 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             )}
           >
             <Columns2 className="size-4" aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openModal({ type: 'heatmap', bookId: book.bookId, bookTitle: book.title })}
-            title="码字日历"
-            aria-label="码字日历"
-            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-          >
-            <CalendarDays className="size-4" aria-hidden />
           </button>
 
           <ThemeSwitcher />

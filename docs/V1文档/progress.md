@@ -193,7 +193,8 @@
   - 基于 `_meta/daily_stats.json` 的 `日期 → deviceId` 分桶聚合，多设备同日自动叠加、跨作品汇总；
   - 年度网格按周一开始铺满并在首尾补位上/下一年；5 档色阶阈值 `0 / <200 / <500 / <1000 / ≥1000` 与后端严格一致；
   - 指标：连续创作天数（今天未写但昨天有产出仍计入）、最长连续、当月/年度累计、最佳单日、活跃天数；
-  - 支持「书库汇总 / 单部作品」与年份切换；展示口径负值一律归 0，账本保留真实差值。
+  - 支持「书库汇总 / 单部作品」与年份切换；展示口径负值一律归 0，账本保留真实差值；
+  - 入口只保留在书架页作品列表上方（书库维度），工作台顶栏不再放置日历图标。
 - **IPC 契约补齐**（`src-tauri/src/snapshot_ipc.rs`）：`list_snapshots_cmd`、`create_snapshot_cmd`、`read_snapshot_cmd`、`diff_snapshot_cmd`、`restore_snapshot_cmd`、`maybe_auto_snapshot_cmd`、`get_heatmap_cmd`、`save_book_view_state_cmd`，全部下沉核心层并在 `spawn_blocking` 中执行。
 
 ### 本阶段范围外（按计划推迟）

@@ -16,7 +16,8 @@ import { formatWordCount, greeting, shortenPath } from '@/lib/format';
  * 顶部：应用标识 + 主题切换；书库路径条（点击切换书库）；
  * 中部：标题区、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
  *
- * 严格遵循 UI 设计 §4.2：不放置用户头像与码字日历（M4）等未实现入口。
+ * 严格遵循 UI 设计 §4.2：不放置用户头像等冗余入口；「码字日历」是**书库维度**的统计入口，
+ * 只在此页作品列表上方提供，工作台顶栏不再重复放置。
  */
 export function LibraryPage() {
   const workspace = useAppStore((state) => state.workspace);

@@ -624,20 +624,27 @@ try {
   const todayBucket = daily?.days?.[todayKey]?.devices?.['dev-e2em401'];
   ok('当日设备桶记录本书净增', typeof todayBucket?.bookNetDelta === 'number', JSON.stringify(todayBucket ?? null));
 
-  await realClick(`document.querySelector('button[aria-label="码字日历"]')`);
-  await sleep(1400);
+  // 码字日历只保留书库维度入口：工作台顶栏不应再有该按钮。
+  ok(
+    '工作台顶栏不再放置码字日历入口',
+    !(await evaluate(`!!document.querySelector('button[aria-label="码字日历"]')`)),
+  );
+
+  // 返回书架页，从「全部作品」上方打开码字日历。
+  await realClick(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '书架')`);
+  await sleep(1200);
+  ok('已返回书架页', (await bodyText()).includes('全部作品'));
+  ok(
+    '书库页保留码字日历入口',
+    await evaluate(`!!document.querySelector('button[aria-label="码字日历"], button[title="码字日历"]') ||
+      [...document.querySelectorAll('button')].some(b => b.textContent.includes('码字日历'))`),
+  );
+  await realClick(
+    `[...document.querySelectorAll('button')].find(b => b.textContent.includes('码字日历')) ||
+     document.querySelector('button[aria-label="码字日历"]')`,
+  );
+  await sleep(1600);
   const modalText = await bodyText();
-  if (!modalText.includes('码字日历')) {
-    console.error('[debug] dialog present:', await evaluate(`!!document.querySelector('[role="dialog"]')`));
-    console.error('[debug] button rect:', await evaluate(`JSON.stringify(document.querySelector('button[aria-label="码字日历"]')?.getBoundingClientRect())`));
-    console.error('[debug] top element at button:', await evaluate(`(() => {
-      const b = document.querySelector('button[aria-label="码字日历"]');
-      const r = b.getBoundingClientRect();
-      const top = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
-      return top ? (top.outerHTML || '').slice(0, 200) : 'null';
-    })()`));
-    console.error('[debug] overlays:', await evaluate(`[...document.querySelectorAll('[role="dialog"],[data-radix-popper-content-wrapper]')].map(e => e.getAttribute('role') || e.className).slice(0,5).join(' | ')`));
-  }
   ok('码字日历弹窗打开', modalText.includes('码字日历'));
   ok('热力图展示书库/作品维度切换', modalText.includes('书库汇总') && modalText.includes('单部作品'));
   await realClick(`[...document.querySelectorAll('[role="dialog"] button')].find(b => b.textContent.trim() === '单部作品')`);

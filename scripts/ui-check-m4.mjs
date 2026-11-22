@@ -319,8 +319,12 @@ try {
   await sleep(300);
 
   /* ---------------------------- 码字日历 ---------------------------- */
-  await realClick(`document.querySelector('button[aria-label="码字日历"]')`);
-  await sleep(900);
+  // 入口只保留在书库页：先确认工作台没有该按钮，再回书架打开。
+  check('工作台顶栏无码字日历入口', await evaluate(`!!document.querySelector('button[aria-label="码字日历"]')`), false);
+  await realClick(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === '书架')`);
+  await sleep(1100);
+  await realClick(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('码字日历'))`);
+  await sleep(1100);
   await screenshot('m4-heatmap');
   check('码字日历弹窗打开', (await text()).includes('码字日历'), true);
   check('热力图含五档色阶图例', await evaluate(`document.querySelectorAll('[title="<200"], [title="≥1000"]').length >= 2`), true);
@@ -333,6 +337,9 @@ try {
   await sleep(300);
 
   /* ---------------------------- 四套主题巡检 ---------------------------- */
+  // 主题巡检针对工作台的历史快照抽屉，先回到工作台。
+  await realClick(`document.querySelector('article')`);
+  await sleep(1200);
   for (const theme of ['white', 'green', 'dark']) {
     await realClick(`document.querySelector('button[aria-label="切换阅读与界面主题"]')`);
     await sleep(260);
