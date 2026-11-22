@@ -1,6 +1,7 @@
 //! Tauri 桌面壳：薄封装层，仅装配 [`AppState`] 与转发 IPC 命令。
 
 mod ipc;
+mod workbench;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -118,6 +119,23 @@ pub fn run() {
             ipc::get_workspace_state,
             ipc::get_book_detail,
             ipc::probe_workspace_path,
+            workbench::get_book_tree,
+            workbench::create_volume_cmd,
+            workbench::create_doc_node,
+            workbench::rename_node,
+            workbench::reorder_or_move_nodes,
+            workbench::read_document_cmd,
+            workbench::soft_delete_node,
+            workbench::soft_delete_volume_cmd,
+            workbench::list_trash_cmd,
+            workbench::preview_trash_cmd,
+            workbench::get_restore_guidance,
+            workbench::restore_trash_item_cmd,
+            workbench::purge_trash_items_cmd,
+            workbench::empty_trash_cmd,
+            workbench::preview_import_cmd,
+            workbench::execute_import_cmd,
+            workbench::get_book_meta,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

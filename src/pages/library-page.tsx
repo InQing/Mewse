@@ -1,11 +1,12 @@
-import { ChevronRight, Folder, Plus } from 'lucide-react';
+import { ChevronRight, Folder, Plus, Upload } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Button } from '@/components/ui/button';
-import { toast, useAppStore, useUiStore } from '@/stores';
+import { useAppStore, useUiStore } from '@/stores';
+import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookSummary } from '@/types/ipc';
 import { formatWordCount, greeting, shortenPath } from '@/lib/format';
 
@@ -13,12 +14,13 @@ import { formatWordCount, greeting, shortenPath } from '@/lib/format';
  * 书架首页。
  *
  * 顶部：应用标识 + 主题切换；书库路径条（点击切换书库）；
- * 中部：标题区与新建作品入口；作品网格；底部书库汇总与切换入口。
+ * 中部：标题区、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
  *
- * 严格遵循 UI 设计 §4.2：不放置用户头像、导入作品（M2）与码字日历（M4）等未实现入口。
+ * 严格遵循 UI 设计 §4.2：不放置用户头像与码字日历（M4）等未实现入口。
  */
 export function LibraryPage() {
   const workspace = useAppStore((state) => state.workspace);
+  const enterWorkbench = useAppStore((state) => state.enterWorkbench);
   const openModal = useUiStore((state) => state.openModal);
 
   const books = workspace?.books ?? [];
@@ -28,9 +30,13 @@ export function LibraryPage() {
   }, [books]);
 
   const handleOpenBook = (book: BookSummary) => {
-    // 工作台属于 M2 里程碑，M1 明确告知而不再渲染不可用的空工作台。
-    toast(`《${book.title}》已就绪，写作工作台将在下一阶段开放`, 'info');
+    // 路由切换后由 WorkbenchRoute 统一触发目录树加载，避免重复请求。
+    useWorkbenchStore.setState({ bookId: book.bookId });
+    enterWorkbench();
   };
+
+  const openImport = () =>
+    openModal({ type: 'import-preview', sourcePath: '', mode: 'folder_as_book' });
 
   const workspacePath = workspace?.workspacePath ?? '';
 
@@ -72,6 +78,14 @@ export function LibraryPage() {
           </div>
           <div className="flex gap-2.5 max-[640px]:w-full">
             <Button
+              variant="secondary"
+              className="h-10 max-[640px]:flex-1"
+              onClick={openImport}
+            >
+              <Upload className="size-4" aria-hidden />
+              导入作品
+            </Button>
+            <Button
               variant="primary"
               className="h-10 max-[640px]:flex-1"
               onClick={() => openModal({ type: 'create-book' })}
@@ -93,7 +107,10 @@ export function LibraryPage() {
         </div>
 
         {books.length === 0 ? (
-          <EmptyLibrary onCreate={() => openModal({ type: 'create-book' })} />
+          <EmptyLibrary
+            onCreate={() => openModal({ type: 'create-book' })}
+            onImport={openImport}
+          />
         ) : (
           <div className="grid grid-cols-3 gap-6 max-[1150px]:gap-5 max-[820px]:gap-4 max-[640px]:grid-cols-1">
             {books.map((book) => (
@@ -122,7 +139,13 @@ export function LibraryPage() {
   );
 }
 
-function EmptyLibrary({ onCreate }: { onCreate: () => void }) {
+function EmptyLibrary({
+  onCreate,
+  onImport,
+}: {
+  onCreate: () => void;
+  onImport: () => void;
+}) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--sidebar)_50%,transparent)] px-6 py-16 text-center">
       <div className="flex size-12 items-center justify-center rounded-full bg-[var(--active)] text-[var(--p-action)]">
@@ -131,13 +154,19 @@ function EmptyLibrary({ onCreate }: { onCreate: () => void }) {
       <div>
         <p className="mb-1.5 text-[14px] text-[var(--ink)]">这个书库还是空的</p>
         <p className="m-0 text-[12.5px] leading-relaxed text-[var(--muted)]">
-          新建一部作品，Mewse 会为它创建标准目录：草稿箱、第一卷、回收站与元数据。
+          新建一部作品，或把已经写好的 `.txt` 稿件导入进来。
         </p>
       </div>
-      <Button variant="primary" onClick={onCreate}>
-        <Plus className="size-4" aria-hidden />
-        新建作品
-      </Button>
+      <div className="flex flex-wrap items-center justify-center gap-2.5">
+        <Button variant="primary" onClick={onCreate}>
+          <Plus className="size-4" aria-hidden />
+          新建作品
+        </Button>
+        <Button variant="secondary" onClick={onImport}>
+          <Upload className="size-4" aria-hidden />
+          导入作品
+        </Button>
+      </div>
     </div>
   );
 }

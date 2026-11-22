@@ -241,15 +241,7 @@ pub fn create_book(root: &Path, input: CreateBookInput, now: i64) -> Result<Book
         &layout.volume_dir(&first_volume_folder),
         &file_name,
     )?;
-    let doc = DocNode {
-        doc_id,
-        title: "第一章".to_string(),
-        file_name: final_name,
-        order: 1,
-        word_count: 0,
-        counted_baseline: 0,
-        updated_at: now,
-    };
+    let doc = DocNode::new(doc_id, "第一章".to_string(), 1, now, final_name);
     meta.volumes.push(crate::book::meta::VolumeNode {
         volume_id,
         title: "第一卷".to_string(),

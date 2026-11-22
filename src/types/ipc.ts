@@ -276,3 +276,201 @@ export interface PathProbeResult {
   isDir: boolean;
   writable: boolean;
 }
+
+/* ------------------------------------------------------------------ *
+ * Level 3 扩展：工作台三段式目录树（M2）
+ * ------------------------------------------------------------------ */
+
+/** 目录树容器类型。 */
+export type NodeParentType = 'drafts' | 'volume';
+
+/** 工作台目录树中的卷节点（含章节）。 */
+export interface TreeVolume {
+  volumeId: string;
+  title: string;
+  folderName: string;
+  order: number;
+  updatedAt: number;
+  chapters: DocNode[];
+}
+
+/** 三段式目录树：草稿箱 + 卷章 + 自愈记录。 */
+export interface BookTree {
+  bookId: string;
+  title: string;
+  status: BookStatus;
+  drafts: DocNode[];
+  volumes: TreeVolume[];
+  /** 打开时自愈修复的条目描述，用于轻提示。 */
+  repaired: string[];
+  /** 后端时间戳，回收站剩余天数与相对时间以此为准。 */
+  serverTime: number;
+}
+
+/* ------------------------------------------------------------------ *
+ * 回收站（M2）
+ * ------------------------------------------------------------------ */
+
+export type TrashKind = 'draft' | 'chapter' | 'volume';
+
+export const TRASH_KIND_LABELS: Record<TrashKind, string> = {
+  draft: '草稿',
+  chapter: '章节',
+  volume: '整卷',
+};
+
+export interface TrashEntry {
+  trashId: string;
+  kind: TrashKind;
+  title: string;
+  originalParentId: string | null;
+  originalParentTitle: string;
+  deletedAt: number;
+  expireAt: number;
+  wordCount: number;
+  fileName: string | null;
+  chapters: DocNode[];
+  folderName: string | null;
+}
+
+export interface TrashItem extends TrashEntry {
+  /** 距自动清理的剩余天数：`max(0, ceil((expireAt - now) / 1 天))`。 */
+  remainingDays: number;
+  /** 原所属卷是否仍在活动目录树中。 */
+  parentAvailable: boolean;
+  /** 原卷是否仍在回收站中（可“连同原卷一并恢复”）。 */
+  parentInTrash: boolean;
+  /** 删除时的原位置描述。 */
+  location: string;
+}
+
+export interface TrashListing {
+  bookId: string;
+  items: TrashItem[];
+  /** 本次读取时因超期被自动清理的数量。 */
+  autoPurged: number;
+  serverTime: number;
+}
+
+export interface TrashPreview {
+  item: TrashItem;
+  content: string;
+}
+
+export interface VolumeOption {
+  volumeId: string;
+  title: string;
+  order: number;
+}
+
+/** 单章/草稿原卷不可用时的恢复去处引导。 */
+export interface RestoreGuidance {
+  trashId: string;
+  title: string;
+  originalParentTitle: string;
+  availableVolumes: VolumeOption[];
+  parentInTrash: boolean;
+  canRestoreToDrafts: boolean;
+}
+
+export type RestoreTargetType = 'drafts' | 'volume' | 'original_volume';
+
+export interface RestoreInput {
+  trashId: string;
+  targetType?: RestoreTargetType;
+  targetVolumeId?: string;
+}
+
+export interface RestoreResult {
+  tree: BookTree;
+  docId: string | null;
+  volumeId: string | null;
+  message: string;
+}
+
+export interface PurgeResult {
+  removed: number;
+  failed: string[];
+}
+
+/* ------------------------------------------------------------------ *
+ * 导入（M2）
+ * ------------------------------------------------------------------ */
+
+export type ImportMode = 'folder_as_book' | 'chapters';
+
+export interface ImportPreviewItem {
+  sourcePath: string;
+  fileName: string;
+  title: string;
+  leadingNumber: number | null;
+  encoding: string;
+  wordCount: number;
+  paragraphCount: number;
+  folder: string | null;
+}
+
+export interface ImportPreview {
+  mode: ImportMode;
+  items: ImportPreviewItem[];
+  skippedNonTxt: number;
+  skippedFailed: number;
+  folders: string[];
+  autoSort: boolean;
+  suggestedBookTitle: string;
+  readOnlyNotice: string;
+}
+
+export interface ImportPreviewInput {
+  mode: ImportMode;
+  sourcePath: string;
+  filePaths?: string[];
+  autoSort?: boolean;
+  targetVolumeId?: string | null;
+  bookId?: string | null;
+}
+
+export interface ExecuteImportInput {
+  mode: ImportMode;
+  sourcePath: string;
+  filePaths?: string[];
+  autoSort?: boolean;
+  bookId?: string | null;
+  targetVolumeId?: string | null;
+  titlePrefix?: string | null;
+}
+
+export interface ImportReport {
+  imported: number;
+  skippedNonTxt: number;
+  skippedFailed: number;
+  bookId: string | null;
+  bookTitle: string | null;
+  tree: BookTree | null;
+  readOnlyNotice: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * 工作台动作入参（M2）
+ * ------------------------------------------------------------------ */
+
+export interface RenameNodeInput {
+  nodeType: 'volume' | 'doc';
+  nodeId: string;
+  title: string;
+}
+
+export interface MoveNodeInput {
+  nodeType: 'volume' | 'doc';
+  nodeId: string;
+  targetParentType?: NodeParentType;
+  targetVolumeId?: string | null;
+  targetIndex?: number | null;
+}
+
+export interface DocumentBody {
+  docId: string;
+  title: string;
+  wordCount: number;
+  content: string;
+}

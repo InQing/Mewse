@@ -10,12 +10,26 @@ import type {
   AppConfig,
   BookMeta,
   BookSummary,
+  BookTree,
   BookUpdate,
   BootstrapResult,
   CreateBookInput,
+  DocumentBody,
+  ExecuteImportInput,
+  ImportPreview,
+  ImportPreviewInput,
+  ImportReport,
+  MoveNodeInput,
   PathProbeResult,
+  PurgeResult,
   RemoveBookResult,
+  RenameNodeInput,
+  RestoreGuidance,
+  RestoreInput,
+  RestoreResult,
   ThemeId,
+  TrashListing,
+  TrashPreview,
   WorkspaceSnapshot,
   WorkspaceState,
 } from '@/types/ipc';
@@ -37,10 +51,21 @@ const PREVIEW_KEY = 'mewse:preview-workspace';
 const PREVIEW_KEY_INIT = 'mewse:preview-first-launch';
 
 async function previewCall<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  const { DEMO_CONFIG, demoBootstrap, demoWorkspace } = await import('@/services/demo');
+  const demo = await import('@/services/demo');
+  const { DEMO_CONFIG, demoBootstrap, demoWorkspace } = demo;
   // 预览模式下用 session 标记模拟“首次启动”，便于截图校验引导页。
   const firstLaunch =
     PREVIEW_KEY_INIT in sessionStorage ? sessionStorage.getItem(PREVIEW_KEY_INIT) === '1' : false;
+
+  /** 预览模式的工作台状态：内存中维护，足以检查界面与交互。 */
+  const previewState = (() => {
+    const globalKey = '__mewsePreviewWorkbench';
+    const holder = window as unknown as Record<string, PreviewWorkbench | undefined>;
+    if (!holder[globalKey]) {
+      holder[globalKey] = { tree: structuredClone(demo.DEMO_TREE), trash: demo.demoTrash() };
+    }
+    return holder[globalKey];
+  })();
 
   switch (command) {
     case 'bootstrap_app': {
@@ -71,9 +96,34 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
     case 'remember_opened_book_cmd':
     case 'get_workspace_state':
       return demoBootstrap().workspaceState as T;
+    case 'get_book_tree':
+      return structuredClone(previewState.tree) as T;
+    case 'read_document_cmd':
+      return {
+        docId: String(args?.docId ?? ''),
+        title: previewState.tree.volumes[0]?.chapters[0]?.title ?? '',
+        wordCount: 357,
+        content: demo.demoDocument(String(args?.docId ?? '')),
+      } as T;
+    case 'list_trash_cmd':
+      return structuredClone(previewState.trash) as T;
+    case 'preview_trash_cmd': {
+      const item = previewState.trash.items.find((row) => row.trashId === args?.trashId);
+      return {
+        item,
+        content: '这条内容已经被移入回收站，恢复后即可继续编辑。',
+      } as T;
+    }
+    case 'preview_import_cmd':
+      return demo.demoImportPreview() as T;
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
+}
+
+interface PreviewWorkbench {
+  tree: import('@/types/ipc').BookTree;
+  trash: import('@/types/ipc').TrashListing;
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -155,3 +205,119 @@ export async function pickDirectory(options?: {
   });
   return typeof selected === 'string' ? selected : null;
 }
+
+/** 打开多选文件选择器（仅 `.txt`）；用户取消时返回空数组。 */
+export async function pickTextFiles(options?: {
+  title?: string;
+  defaultPath?: string;
+}): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const selected = await open({
+    multiple: true,
+    directory: false,
+    filters: [{ name: '纯文本', extensions: ['txt'] }],
+    title: options?.title ?? '选择要导入的 .txt 文件',
+    defaultPath: options?.defaultPath,
+  });
+  if (Array.isArray(selected)) return selected.filter((item): item is string => typeof item === 'string');
+  return typeof selected === 'string' ? [selected] : [];
+}
+
+/* ------------------------------ 工作台目录树 ------------------------------ */
+
+export const getBookTree = (workspacePath: string, bookId: string): Promise<BookTree> =>
+  call('get_book_tree', { workspacePath, bookId });
+
+export const createVolume = (
+  workspacePath: string,
+  bookId: string,
+  title: string,
+): Promise<BookTree> => call('create_volume_cmd', { workspacePath, bookId, title });
+
+export const createDocNode = (
+  workspacePath: string,
+  bookId: string,
+  parentType: 'drafts' | 'volume',
+  volumeId: string | null,
+  title: string,
+): Promise<BookTree> =>
+  call('create_doc_node', { workspacePath, bookId, parentType, volumeId, title });
+
+export const renameNode = (
+  workspacePath: string,
+  bookId: string,
+  input: RenameNodeInput,
+): Promise<BookTree> => call('rename_node', { workspacePath, bookId, input });
+
+export const reorderOrMoveNodes = (
+  workspacePath: string,
+  bookId: string,
+  input: MoveNodeInput,
+): Promise<BookTree> => call('reorder_or_move_nodes', { workspacePath, bookId, input });
+
+export const readDocument = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+): Promise<DocumentBody> => call('read_document_cmd', { workspacePath, bookId, docId });
+
+export const softDeleteNode = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+): Promise<BookTree> => call('soft_delete_node', { workspacePath, bookId, docId });
+
+export const softDeleteVolume = (
+  workspacePath: string,
+  bookId: string,
+  volumeId: string,
+): Promise<BookTree> =>
+  call('soft_delete_volume_cmd', { workspacePath, bookId, volumeId });
+
+/* -------------------------------- 回收站 -------------------------------- */
+
+export const listTrash = (workspacePath: string, bookId: string): Promise<TrashListing> =>
+  call('list_trash_cmd', { workspacePath, bookId });
+
+export const previewTrashItem = (
+  workspacePath: string,
+  bookId: string,
+  trashId: string,
+): Promise<TrashPreview> => call('preview_trash_cmd', { workspacePath, bookId, trashId });
+
+export const getRestoreGuidance = (
+  workspacePath: string,
+  bookId: string,
+  trashId: string,
+): Promise<RestoreGuidance> =>
+  call('get_restore_guidance', { workspacePath, bookId, trashId });
+
+export const restoreTrashItem = (
+  workspacePath: string,
+  bookId: string,
+  input: RestoreInput,
+): Promise<RestoreResult> =>
+  call('restore_trash_item_cmd', { workspacePath, bookId, input });
+
+export const purgeTrashItems = (
+  workspacePath: string,
+  bookId: string,
+  trashIds: string[],
+): Promise<PurgeResult> =>
+  call('purge_trash_items_cmd', { workspacePath, bookId, trashIds });
+
+export const emptyTrash = (workspacePath: string, bookId: string): Promise<PurgeResult> =>
+  call('empty_trash_cmd', { workspacePath, bookId });
+
+/* --------------------------------- 导入 --------------------------------- */
+
+export const previewImport = (input: ImportPreviewInput): Promise<ImportPreview> =>
+  call('preview_import_cmd', { input });
+
+export const executeImport = (
+  workspacePath: string,
+  input: ExecuteImportInput,
+): Promise<ImportReport> => call('execute_import_cmd', { workspacePath, input });
+
+export const getBookMeta = (workspacePath: string, bookId: string): Promise<BookMeta> =>
+  call('get_book_meta', { workspacePath, bookId });

@@ -28,6 +28,10 @@ pub const BOOK_FILE_NAME: &str = "book.json";
 pub const DAILY_STATS_FILE_NAME: &str = "daily_stats.json";
 /// 历史快照目录名。
 pub const SNAPSHOTS_DIR_NAME: &str = "snapshots";
+/// 章/草稿文件扩展名（含点号）。
+pub const CHAPTER_SUFFIX: &str = ".txt";
+/// 回收站保留天数（功能设计 §3.4）。
+pub const TRASH_RETENTION_DAYS: i64 = 180;
 
 fn default_schema_version() -> u32 {
     BOOK_SCHEMA_VERSION
@@ -108,11 +112,11 @@ pub struct DocNode {
 }
 
 impl DocNode {
-    pub fn new(doc_id: String, title: String, order: u32, now_ms: i64) -> Self {
+    pub fn new(doc_id: String, title: String, order: u32, now_ms: i64, file_name: String) -> Self {
         Self {
             doc_id,
             title,
-            file_name: String::new(),
+            file_name,
             order,
             word_count: 0,
             counted_baseline: 0,

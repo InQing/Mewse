@@ -4,17 +4,18 @@ import { ModalHost } from '@/components/modals/modal-host';
 import { Toaster } from '@/components/ui/toaster';
 import { LibraryPage } from '@/pages/library-page';
 import { BootErrorScreen, OnboardingPage } from '@/pages/onboarding-page';
+import { WorkbenchPage } from '@/pages/workbench-page';
 import { useAppStore } from '@/stores';
+import { useWorkbenchStore } from '@/stores/workbench';
 
 /**
- * 应用根：视图路由（启动中 / 引导页 / 书架 / 启动失败）。
- *
- * M1 只包含引导与书架两条主路径；工作台路由将在 M2 接入。
+ * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）。
  */
 export default function App() {
   const route = useAppStore((state) => state.route);
   const bootError = useAppStore((state) => state.bootError);
   const boot = useAppStore((state) => state.boot);
+  const activeBookId = useWorkbenchStore((state) => state.bookId);
 
   useEffect(() => {
     void boot();
@@ -38,9 +39,42 @@ export default function App() {
     );
   }
 
+  if (route === 'workbench' && activeBookId) {
+    return <WorkbenchRoute bookId={activeBookId} />;
+  }
+
   return (
     <>
       <LibraryPage />
+      <ModalHost />
+      <Toaster />
+    </>
+  );
+}
+
+/** 工作台路由：从书架列表中取到对应作品摘要后渲染。 */
+function WorkbenchRoute({ bookId }: { bookId: string }) {
+  const books = useAppStore((state) => state.workspace?.books);
+  const book = books?.find((item) => item.bookId === bookId);
+  const openBook = useWorkbenchStore((state) => state.openBook);
+
+  useEffect(() => {
+    if (bookId) void openBook(bookId);
+  }, [bookId, openBook]);
+
+  if (!book) {
+    return (
+      <>
+        <LibraryPage />
+        <ModalHost />
+        <Toaster />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <WorkbenchPage book={book} />
       <ModalHost />
       <Toaster />
     </>

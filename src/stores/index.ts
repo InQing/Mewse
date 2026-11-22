@@ -126,7 +126,24 @@ export type ModalKind =
   | { type: 'remove-book'; book: BookSummary }
   | { type: 'delete-book'; book: BookSummary }
   | { type: 'switch-workspace' }
-  | { type: 'unsaved-note' };
+  /* ---- M2 工作台 ---- */
+  | { type: 'new-volume' }
+  | {
+      type: 'new-doc';
+      parentType: 'drafts' | 'volume';
+      volumeId: string | null;
+      volumeTitle: string;
+    }
+  | {
+      type: 'confirm-delete-volume';
+      volumeId: string;
+      title: string;
+      chapterCount: number;
+    }
+  | { type: 'import-preview'; sourcePath: string; mode: 'folder_as_book' | 'chapters';
+      bookId?: string | null; targetVolumeId?: string | null }
+  | { type: 'purge-trash'; trashIds: string[]; titles: string[] }
+  | { type: 'empty-trash'; count: number };
 
 interface UiState {
   modal: ModalKind;
@@ -163,7 +180,7 @@ export function toast(message: string, tone: ToastTone = 'info'): void {
 
 /* =============================== 应用 Store ============================== */
 
-export type AppRoute = 'booting' | 'onboarding' | 'library' | 'error';
+export type AppRoute = 'booting' | 'onboarding' | 'library' | 'workbench' | 'error';
 
 interface AppState {
   route: AppRoute;
@@ -175,6 +192,7 @@ interface AppState {
   switchToWorkspace: (path: string) => Promise<void>;
   refreshWorkspace: () => Promise<void>;
   enterLibrary: () => void;
+  enterWorkbench: () => void;
   goOnboarding: () => void;
 }
 
@@ -237,6 +255,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   enterLibrary: () => set({ route: 'library' }),
+  enterWorkbench: () => set({ route: 'workbench' }),
   goOnboarding: () => set({ route: 'onboarding' }),
 }));
 

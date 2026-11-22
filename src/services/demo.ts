@@ -4,7 +4,16 @@
  * 仅在 **非 Tauri 运行时**（`pnpm dev` 直接在浏览器打开）下启用，
  * 让界面与交互可以在浏览器里被检查；真实桌面端永远走 Rust IPC，绝不分叉业务逻辑。
  */
-import type { AppConfig, BookSummary, BootstrapResult, WorkspaceSnapshot } from '@/types/ipc';
+import type {
+  AppConfig,
+  BookSummary,
+  BookTree,
+  BootstrapResult,
+  DocNode,
+  ImportPreview,
+  TrashListing,
+  WorkspaceSnapshot,
+} from '@/types/ipc';
 
 const now = Date.now();
 const minute = 60 * 1000;
@@ -107,5 +116,164 @@ export function demoBootstrap(): BootstrapResult {
       bookViewStates: {},
     },
     isFirstLaunch: false,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 工作台演示数据（M2）：三段式目录树、只读正文、回收站与导入预览
+ * ------------------------------------------------------------------ */
+
+const DEMO_TEXT = `沈舟是在第三声船鸣响起时醒来的。
+
+那声音隔着浓雾传过来，低缓，悠长，像有人在无人的水下敲响一口古老的钟。
+
+门外传来母亲的声音。沈舟没有立刻回答。他望着天花板，等第四声船鸣。
+
+「听见了吗？」
+
+「听见过。」他说，「很多年前。」
+
+门被推开了一条缝。母亲站在那里，手里握着那条他带回来的旧围巾。`;
+
+function demoDoc(docId: string, title: string, fileName: string, order: number, words: number): DocNode {
+  return {
+    docId,
+    title,
+    fileName,
+    order,
+    wordCount: words,
+    countedBaseline: words,
+    updatedAt: now - minute * 12,
+  };
+}
+
+export const DEMO_TREE: BookTree = {
+  bookId: 'book-demo01',
+  title: '雾港来信',
+  status: 'serializing',
+  serverTime: now,
+  repaired: [],
+  drafts: [
+    demoDoc('doc-draft-1', '第二卷分章大纲', '001_第二卷分章大纲.txt', 1, 860),
+    demoDoc('doc-draft-2', '关于沈舟的过去', '002_关于沈舟的过去.txt', 2, 1420),
+    demoDoc('doc-draft-3', '未命名的片段', '003_未命名的片段.txt', 3, 120),
+  ],
+  volumes: [
+    {
+      volumeId: 'vol-01',
+      title: '第一卷·归港',
+      folderName: '01_第一卷·归港',
+      order: 1,
+      updatedAt: now - hour,
+      chapters: [
+        demoDoc('doc-ch-1', '雨夜来客', '001_雨夜来客.txt', 1, 3102),
+        demoDoc('doc-ch-2', '旧灯塔', '002_旧灯塔.txt', 2, 2680),
+        demoDoc('doc-ch-3', '没有地址的信', '003_没有地址的信.txt', 3, 4180),
+        demoDoc('doc-ch-4', '潮汐表', '004_潮汐表.txt', 4, 1990),
+        demoDoc('doc-ch-5', '雾中的船鸣', '005_雾中的船鸣.txt', 5, 357),
+      ],
+    },
+    {
+      volumeId: 'vol-02',
+      title: '第二卷·远海',
+      folderName: '02_第二卷·远海',
+      order: 2,
+      updatedAt: now - day,
+      chapters: [demoDoc('doc-ch-6', '离港之前', '001_离港之前.txt', 1, 5240)],
+    },
+  ],
+};
+
+/** 预览模式下的正文内容（真实运行时由 Rust 读取磁盘）。 */
+export function demoDocument(docId: string): string {
+  if (docId.startsWith('doc-draft')) return '这一章还只是零散的设想，先把人物关系记下来。';
+  return DEMO_TEXT;
+}
+
+export function demoTrash(): TrashListing {
+  return {
+    bookId: 'book-demo01',
+    serverTime: now,
+    autoPurged: 0,
+    items: [
+      {
+        trashId: 'trash-demo1',
+        kind: 'chapter',
+        title: '候补的船票',
+        originalParentId: 'vol-01',
+        originalParentTitle: '第一卷·归港',
+        deletedAt: now - day * 3,
+        expireAt: now + day * 177,
+        wordCount: 2140,
+        fileName: '006_候补的船票.txt',
+        chapters: [],
+        folderName: null,
+        remainingDays: 177,
+        parentAvailable: true,
+        parentInTrash: false,
+        location: '第一卷·归港',
+      },
+      {
+        trashId: 'trash-demo2',
+        kind: 'draft',
+        title: '废弃的开头',
+        originalParentId: null,
+        originalParentTitle: '灵感与草稿箱',
+        deletedAt: now - day * 40,
+        expireAt: now + day * 140,
+        wordCount: 460,
+        fileName: '004_废弃的开头.txt',
+        chapters: [],
+        folderName: null,
+        remainingDays: 140,
+        parentAvailable: false,
+        parentInTrash: false,
+        location: '灵感与草稿箱',
+      },
+    ],
+  };
+}
+
+export function demoImportPreview(): ImportPreview {
+  return {
+    mode: 'folder_as_book',
+    autoSort: true,
+    skippedNonTxt: 2,
+    skippedFailed: 0,
+    folders: ['番外'],
+    suggestedBookTitle: '旧稿-雾港',
+    readOnlyNotice: '原始文件全程只读，内容、编码与修改时间均不会被改动',
+    items: [
+      {
+        sourcePath: 'D:/Old/旧稿-雾港/第1章-归港.txt',
+        fileName: '第1章-归港.txt',
+        title: '第1章-归港',
+        leadingNumber: 1,
+        encoding: 'gb18030',
+        wordCount: 3120,
+        paragraphCount: 42,
+        folder: null,
+      },
+      {
+        sourcePath: 'D:/Old/旧稿-雾港/第2章-旧灯塔.txt',
+        fileName: '第2章-旧灯塔.txt',
+        title: '第2章-旧灯塔',
+        leadingNumber: 2,
+        encoding: 'utf-8-bom',
+        wordCount: 2860,
+        paragraphCount: 38,
+        folder: null,
+      },
+      {
+        sourcePath: 'D:/Old/旧稿-雾港/番外/第3章-守夜人.txt',
+        fileName: '第3章-守夜人.txt',
+        title: '第3章-守夜人',
+        leadingNumber: 3,
+        encoding: 'utf-8',
+        wordCount: 1520,
+        paragraphCount: 19,
+        folder: '番外',
+      },
+    ],
   };
 }

@@ -13,6 +13,8 @@
     "test:watch": "vitest",
     "icons": "python scripts/generate-icons.py",
     "ui-check": "node scripts/ui-check.mjs",
+    "ui-check:m2": "node scripts/ui-check-m2.mjs",
+    "e2e:m2": "node scripts/e2e-ui-m2.mjs",
     "tauri": "node scripts/tauri-launcher.mjs",
     "tauri:dev": "node scripts/tauri-launcher.mjs dev",
     "tauri:build": "node scripts/tauri-launcher.mjs build"

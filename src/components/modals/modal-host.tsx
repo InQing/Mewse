@@ -25,6 +25,14 @@ import {
 } from '@/types/ipc';
 import { bookTitle } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import {
+  DeleteVolumeModal,
+  EmptyTrashModal,
+  ImportPreviewModal,
+  NewDocModal,
+  NewVolumeModal,
+  PurgeTrashModal,
+} from '@/components/workbench/workbench-modals';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
   value: status,
@@ -47,8 +55,41 @@ export function ModalHost() {
       return <DeleteBookModal book={modal.book} onClose={closeModal} />;
     case 'switch-workspace':
       return <SwitchWorkspaceModal onClose={closeModal} />;
-    case 'unsaved-note':
-      return <UnsavedNoteModal onClose={closeModal} />;
+    case 'new-volume':
+      return <NewVolumeModal onClose={closeModal} />;
+    case 'new-doc':
+      return (
+        <NewDocModal
+          parentType={modal.parentType}
+          volumeId={modal.volumeId}
+          volumeTitle={modal.volumeTitle}
+          onClose={closeModal}
+        />
+      );
+    case 'confirm-delete-volume':
+      return (
+        <DeleteVolumeModal
+          volumeId={modal.volumeId}
+          title={modal.title}
+          chapterCount={modal.chapterCount}
+          onClose={closeModal}
+        />
+      );
+    case 'import-preview':
+      return (
+        <ImportPreviewModal
+          mode={modal.mode}
+          bookId={modal.bookId ?? null}
+          targetVolumeId={modal.targetVolumeId ?? null}
+          onClose={closeModal}
+        />
+      );
+    case 'purge-trash':
+      return (
+        <PurgeTrashModal trashIds={modal.trashIds} titles={modal.titles} onClose={closeModal} />
+      );
+    case 'empty-trash':
+      return <EmptyTrashModal count={modal.count} onClose={closeModal} />;
     default:
       return null;
   }
@@ -479,28 +520,7 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/* ----------------------------- 通用 ------------ ------------------- */
-
-function UnsavedNoteModal({ onClose }: { onClose: () => void }) {
-  return (
-    <Modal open onOpenChange={(open) => !open && onClose()}>
-      <ModalContent size="sm">
-        <ModalHeader>
-          <ModalTitle>写作工作台即将开放</ModalTitle>
-          <ModalDescription>
-            目录树、三栏工作台与纯文本编辑器将在下一阶段（M2–M3）交付。当前版本已可安全地建立书库、
-            新建与整理作品。
-          </ModalDescription>
-        </ModalHeader>
-        <ModalFooter>
-          <Button variant="primary" onClick={onClose}>
-            知道了
-          </Button>
-        </ModalFooter>
-      </ModalContent>
-    </Modal>
-  );
-}
+/* ----------------------------- 通用 ----------------------------- */
 
 function InlineError({ message, className }: { message: string; className?: string }) {
   return (
