@@ -353,9 +353,9 @@ fn token_diff(left: &[String], right: &[String]) -> (Vec<DiffSegment>, Vec<DiffS
             pending_changed = changed;
         }
         match op {
-            LineOp::Equal { left: i, .. } => {
+            LineOp::Equal { left: i, right: j } => {
                 pending_left.push_str(&left[i]);
-                pending_right.push_str(&right[i]);
+                pending_right.push_str(&right[j]);
             }
             LineOp::Delete { left: i } => pending_left.push_str(&left[i]),
             LineOp::Insert { right: j } => pending_right.push_str(&right[j]),
@@ -597,5 +597,18 @@ mod tests {
         // 多字节字符不能被当成 ASCII 单词碎片。
         let tokens = tokenize("雨夜，灯塔。");
         assert_eq!(tokens, vec!["雨", "夜", "，", "灯", "塔", "。"]);
+    }
+
+    #[test]
+    fn asymmetric_inline_replace_uses_right_index_without_panic() {
+        let diff = diff_texts("本地设备A改写的另一版结局", "云端设备B改写的新结局");
+        assert!(diff.changed);
+        assert_eq!(kinds(&diff), vec![DiffRowKind::Replace]);
+        let right_rebuilt: String = diff.rows[0]
+            .right_segments
+            .iter()
+            .map(|s| s.text.as_str())
+            .collect();
+        assert_eq!(right_rebuilt, "云端设备B改写的新结局");
     }
 }

@@ -38,8 +38,16 @@ import {
   ExportChapterModal,
   UnsavedSwitchGuardModal,
 } from '@/components/workbench/export-chapter-modal';
+import { CloudUpdateModal } from '@/components/sync/cloud-update-modal';
+import {
+  ExternalDeletedModal,
+  SyncConflictModal,
+  UnlinkCloudModal,
+} from '@/components/sync/conflict-modal';
+import { ImportCloudWorkspaceModal } from '@/components/sync/import-cloud-modal';
 import { HeatmapModal } from '@/components/workbench/heatmap-modal';
 import { SnapshotDiffModal } from '@/components/workbench/snapshot-diff-modal';
+import { useSyncStore } from '@/stores/sync';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
   value: status,
@@ -134,6 +142,16 @@ export function ModalHost() {
       );
     case 'close-flush-error':
       return <CloseFlushErrorModal failures={modal.failures} onClose={closeModal} />;
+    case 'import-cloud-workspace':
+      return <ImportCloudWorkspaceModal onClose={closeModal} />;
+    case 'cloud-updates':
+      return <CloudUpdateModal onClose={closeModal} />;
+    case 'sync-conflict':
+      return <SyncConflictModal onClose={closeModal} />;
+    case 'unlink-cloud':
+      return <UnlinkCloudModal onClose={closeModal} />;
+    case 'external-deleted':
+      return <ExternalDeletedModal onClose={closeModal} />;
     default:
       return null;
   }
@@ -511,6 +529,10 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
   const workspace = useAppStore((state) => state.workspace);
   const switchToWorkspace = useAppStore((state) => state.switchToWorkspace);
   const busy = useAppStore((state) => state.busy);
+  const cloudPath = useSyncStore((state) => state.overview.cloudPath);
+  const bindCloudFolder = useSyncStore((state) => state.bindCloudFolder);
+  const syncBusy = useSyncStore((state) => state.busy);
+  const openModal = useUiStore((state) => state.openModal);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -533,31 +555,84 @@ function SwitchWorkspaceModal({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const handleBindCloud = async () => {
+    setPending(true);
+    setError(null);
+    try {
+      const selected = await pickDirectory({ title: '选择云盘同步文件夹作为备份目录' });
+      if (!selected) return;
+      await bindCloudFolder(selected);
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const disabled = busy || pending || syncBusy;
+
   return (
     <Modal open onOpenChange={(open) => !open && onClose()}>
-      <ModalContent size="sm">
+      <ModalContent size="md">
         <ModalHeader>
-          <ModalTitle>切换书库</ModalTitle>
+          <ModalTitle>当前书库与云备份</ModalTitle>
         </ModalHeader>
 
-        <div className="space-y-4">
-          <div className="rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3 py-2.5">
-            <p className="mb-1 text-[12px] text-[var(--muted)]">当前书库</p>
+        <div className="space-y-3">
+          <div className="rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-2.5">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[12px] text-[var(--muted)]">本地主书库</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => void handlePick()}
+                className="text-[12px] text-[var(--p-action)] underline-offset-2 hover:underline"
+              >
+                切换书库…
+              </button>
+            </div>
             <p className="m-0 break-all font-mono text-[12px] text-[var(--ink)]">
               {workspace?.workspacePath ?? '未挂载'}
+            </p>
+          </div>
+
+          <div className="rounded-md border border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-2.5">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[12px] text-[var(--muted)]">关联云备份目录</span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => void handleBindCloud()}
+                className="text-[12px] text-[var(--p-action)] underline-offset-2 hover:underline"
+              >
+                {cloudPath ? '更换关联' : '立即关联'}
+              </button>
+            </div>
+            <p className="m-0 break-all font-mono text-[12px] text-[var(--ink)]">
+              {cloudPath ?? '尚未关联云备份目录'}
             </p>
           </div>
 
           {error ? <InlineError message={error} /> : null}
         </div>
 
-        <ModalFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy || pending}>
-            取消
-          </Button>
-          <Button variant="primary" onClick={() => void handlePick()} disabled={busy || pending}>
-            {pending || busy ? '正在切换…' : '选择其他文件夹'}
-          </Button>
+        <ModalFooter className="justify-between">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => openModal({ type: 'import-cloud-workspace' })}
+            className="mr-auto text-[12.5px] text-[var(--muted)] underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline"
+          >
+            从云端备份目录导入整库 ›
+          </button>
+          <div className="flex items-center gap-2.5">
+            <Button variant="secondary" onClick={onClose} disabled={disabled}>
+              关闭
+            </Button>
+            <Button variant="primary" onClick={() => void handlePick()} disabled={disabled}>
+              {pending || busy ? '正在切换…' : '选择其他本地书库'}
+            </Button>
+          </div>
         </ModalFooter>
       </ModalContent>
     </Modal>

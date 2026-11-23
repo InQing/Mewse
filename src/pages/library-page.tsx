@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { LibrarySyncPill } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
 import { useAppStore, useUiStore } from '@/stores';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -49,12 +50,12 @@ export function LibraryPage() {
       </header>
 
       <div className="mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
-        {/* 书库路径条：点击打开「切换书库」 */}
+        {/* 书库路径条与云备份状态 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => openModal({ type: 'switch-workspace' })}
-            title="管理书库位置或切换到其他书库"
+            title="管理书库位置、关联云盘或切换到其他书库"
             className="-ml-1 inline-flex min-w-0 items-center gap-2 rounded-md py-1 pl-1 pr-2.5 text-[13px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
           >
             <span className="flex items-center gap-1.5">
@@ -65,6 +66,8 @@ export function LibraryPage() {
               {shortenPath(workspacePath, 4)}
             </span>
           </button>
+
+          <LibrarySyncPill />
         </div>
 
         {/* 标题与主要操作 */}

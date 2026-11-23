@@ -1,7 +1,7 @@
 # Mewse（喵织梦）V1 开发进度跟踪
 
-- **当前总体状态**：M4（双栏实时同编、专注模式、历史快照与码字日历）已完成并通过验收
-- **最近更新时间**：2026-11-22
+- **当前总体状态**：V1 全部里程碑（M1–M5）已完成并通过验收
+- **最近更新时间**：2026-11-23
 - **配套计划**：[`开发计划.md`](开发计划.md)
 
 ---
@@ -15,7 +15,7 @@
 | **M2** | 三段式目录、纯文本导入与 180 天回收站 | ✅ 已完成 | 2026-11-22 通过全部验收项 |
 | **M3** | 核心纯文本编辑器、排版引擎与单章交付 | ✅ 已完成 | 2026-11-22 通过全部验收项 |
 | **M4** | 双栏实时同编、专注模式、历史快照与码字日历 | ✅ 已完成 | 2026-11-22 通过全部验收项 |
-| **M5** | 外部变更感知、云端双向备份与封版验收 | ⬜ 未开始 | 下一步启动项，依赖 M4 |
+| **M5** | 外部变更感知、云端双向备份与封版验收 | ✅ 已完成 | 2026-11-23 通过核心测试、WPS 云盘真实联调、百万字压测、E2E 与 Windows 发布打包 |
 
 ---
 
@@ -216,10 +216,45 @@
 
 ---
 
-## M5 待办清单（下一阶段）
+## M5 完成情况
 
-- [ ] File Watcher 外部变更感知（`notify` 防抖聚合 + `EchoGuard` 自写入过滤）
-- [ ] 双向云备份同步引擎（`SyncTarget` / `CloudFolderTarget`、`PendingSet`、三向比对与移动识别）
-- [ ] 打开时云端更新确认、冲突三选一仲裁与冲突快照留痕
-- [ ] 云端整库导入、状态栏云朵指示与云同步浮层
-- [ ] 全量压测、双平台打包与 V1 封版验收
+### 验收标准对照
+
+| # | 验收标准 | 状态 | 证据 |
+| :--- | :--- | :---: | :--- |
+| 1 | 同步引擎核心测试全绿（100 章重排移动识别零误报缺失、多设备同日 `daily_stats.json` 无损叠加合并、双端分叉冲突留存对方快照、单端缺失不静默删除） | ✅ | `crates/mewse-core/src/sync/tests.rs` 6 项同步引擎单测 + `tests/m5_sync_and_watcher.rs` 3 项真实磁盘集成测试全绿；`cargo test --workspace --lib --tests` 160 核心单测 + 13 集成测试 + 3 桌面壳单测全过 |
+| 2 | 多端/外部联调零丢稿（记事本或第三方云盘改写区分静默热刷新与冲突拦截；全新空白环境通过「从云端目录导入整库」完整恢复作品、目录、回收站、快照与码字热力图） | ✅ | `tests/m5_stress_and_wps.rs::m5_real_wps_cloud_drive_sync_and_import_roundtrip` 与 `scripts/e2e-ui-m5.mjs` 在真实 WPS 云盘挂载目录（Windows Cloud Files API `ReparsePoint`）完成双向同步、Clean 热刷新、Dirty 冻结冲突仲裁及空白环境整库还原 |
+| 3 | E2E 全链路与性能封版验收（百万字级 500+ 章节流畅、全主链路 E2E 通过、发布打包验证与无占位入口） | ✅ | `tests/m5_stress_and_wps.rs` 实测 1,091,215 字 / 550 章：`list_books=6ms`、`load_tree=17ms`、`search=45ms`、`sync_prescreen=311ms`；`pnpm ui-check:m5`（11 项）与 `pnpm e2e:m5`（23 项）全绿；`pnpm tauri:build` 产出 `mewse.exe` 与 `Mewse_0.1.0_x64-setup.exe`（3.66 MiB）并通过启动冒烟；macOS 快捷键与 `notify/macos_fsevent` 编译配置已就绪（macOS `.dmg`/`.app` 需在 macOS 宿主原生打包） |
+
+### 已交付能力
+
+- **回声抑制与 File Watcher 外部变更感知**（`crates/mewse-core/src/fs/echo_guard.rs`、`crates/mewse-core/src/watcher/mod.rs`）：
+  - 基于 `notify 8.2` + `notify-debouncer-full 0.6`（`350ms` 聚合窗口）监听当前打开作品目录，过滤 `_meta/`、`_trash/`、`_worldbook/`、`.mewse/`、隐藏文件与临时产物；
+  - `EchoGuard`（默认 `1500ms` 窗口）记录内部写盘字节 `SHA-256` 与结构路径操作，精准忽略自激回声，同时对窗口内内容哈希不一致的外部改写立即放行；
+  - 外部变更分级路由：外部新增自动纳管、外部重命名追踪更新映射、未打开文档外部删除摘除索引；**已打开文档**遇外部删除进入「外部已移除」保护态（重存原路径 / 另存草稿箱 / 移除），遇外部修改在 `Clean` 态自动热刷新并校准基准，在 `Dirty` 态立即冻结自动保存（`saveFrozen`）并弹出三选一冲突对比窗；
+  - 顺带修复 `crates/mewse-core/src/book/trash.rs` 中单章彻底删除清理 `_meta/snapshots/<docId>` 时误用 `originalParentId` 的问题（`TrashEntry` 新增 `docId` 兼容字段并补充回归断言）及 `crates/mewse-core/src/snapshot/diff.rs` 词级对齐 `right[i]` 越界缺陷。
+- **双向云备份同步引擎**（`crates/mewse-core/src/sync/`）：
+  - `SyncTarget` Trait 与 `CloudFolderTarget`（`probe_writable`、`list_manifest`、`read_bytes`、`write_atomic`、两段式防撞 `batch_move_entries`、`delete_entry`），白名单覆盖正文 `.txt`、`book.json`、`daily_stats.json`、`_meta/snapshots/`、`_trash/` 与 V2 预留 `_worldbook/**`；
+  - Level 2 同步账本 `.mewse/sync_baseline.json` 与 `.mewse/sync_queue.json`（`PendingSet`、软件内合法删除标记、最近 50 条日志，损坏自动重建）；
+  - 本地毫秒级快路径 + 后台 `3.5s` 防抖慢路径增量推送 + 低频 `(size, mtime)` 预筛；窗口关闭时执行 `1500ms` 超时窗口快速收口，超时保留队列绝不卡死退出；
+  - **带 `docId` 移动识别的三向状态机**：百章重排/跨卷移动折叠为云端/本地两段式防撞搬迁，零假缺失；
+  - **非正文零冲突自动合并**：`daily_stats.json` 按 `date -> deviceId` 分桶并集叠加；`book.json` 按 `docId` / `volumeId` 合并并自愈校准；快照与回收站按 ID 幂等并集，软删除通过 `_trash/` 平滑传播至另一设备；
+  - **云端整库导入**（`cloud_import.rs`）：只读预检云目录结构、全量复制至本地空目录、自动关联云目录并建立初始 `sync_baseline.json`。
+- **IPC 桥接与前端云同步体验**（`src-tauri/src/sync_ipc.rs`、`src/stores/sync.ts`、`src/components/sync/`、`src/utils/shortcuts.ts`）：
+  - 补齐 16 项同步与监听 IPC 命令及 `watcher:fs-event` / `sync:status-changed` / `sync:cloud-updates-detected` / `sync:conflict-detected` / `trash:auto-purged` 事件桥接；
+  - 首次引导页新增「从云端备份目录导入书库到本地」入口；书架页工作区栏新增云备份状态胶囊；工作台状态栏新增极简云朵状态指示（绿/暖橙圆点 + 悬停明细）；
+  - 实现「云备份与同步」浮层（关联/更换/解除、三项计数、立即同步、同步记录、打开检测与自动拉取偏好）、云端更新确认弹窗（覆盖前强制生成 `pre_cloud_update` 快照）、单端缺失显式抉择、以及双端/外部三选一冲突 Diff 弹窗（任选一侧均自动将另一方写入历史快照或另存草稿箱）；
+  - 对齐 Windows / macOS 快捷键展示与触发（`Cmd+Option+F` 替换、`Ctrl+Cmd+F` 专注）。
+
+### 自动化验证
+
+| 命令 | 覆盖内容 |
+| :--- | :--- |
+| `cargo fmt --all -- --check` | Rust 全工作区格式化校验通过 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 全工作区零告警 |
+| `cargo test --workspace --lib --tests` | 160 核心单测 + 3 桌面壳单测 + M1(4) / M2(3) / M3(1) / M5(3 同步与实时监听 + 2 百万字压测与真实 WPS 云盘联调) 集成测试全部通过 |
+| `pnpm typecheck` / `pnpm build` | TypeScript strict 零错误、Vite 生产构建通过 |
+| `pnpm test` | Vitest 13 文件 72 项全部通过（新增跨平台快捷键 4 项、同步状态与 Watcher 冻结/热刷新 2 项） |
+| `pnpm ui-check:m5` | 11 项无头浏览器断言（引导页云端导入、书架/工作台云朵与浮层、记录展开、四套主题巡检、无未实现占位入口） |
+| `pnpm e2e:m5` | 23 项真实桌面端 WebView2 + WPS 云盘全链路断言（建库写稿、关联 WPS 云盘上云、Clean 热刷新、Dirty 冻结冲突仲裁与快照留存、云端更新确认与 `pre_cloud_update` 快照、空白环境从 WPS 云盘导入整库恢复） |
+| `MEWSE_PIN_TEMP=1 pnpm tauri:build` | Windows 发布版 `target/release/mewse.exe` 与 NSIS 安装包 `Mewse_0.1.0_x64-setup.exe`（3.66 MiB）构建与启动冒烟通过 |

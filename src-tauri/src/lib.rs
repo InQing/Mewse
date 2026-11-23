@@ -1,20 +1,31 @@
-//! Tauri 桌面壳：薄封装层，仅装配 [`AppState`]、窗口关闭拦截守卫与转发 IPC 命令。
+//! Tauri 桌面壳：薄封装层，仅装配 [`AppState`]、窗口关闭拦截守卫、File Watcher 事件桥接与 IPC 命令。
 
 mod editor_ipc;
 mod ipc;
 mod snapshot_ipc;
+mod sync_ipc;
 mod workbench;
 
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
+use mewse_core::fs::echo_guard::normalize_watch_path;
+use mewse_core::sync::{build_cached_overview, SyncCoordinator, SyncOverview};
+use mewse_core::watcher::{ActiveBookWatcher, WatcherFsEventKind};
+use serde::Serialize;
 use tauri::{Emitter, Manager};
 
 /// 应用标识（与 `tauri.conf.json` 的 `identifier` 保持一致）。
 const APP_IDENTIFIER: &str = "com.mewse.app";
+
+/// 慢路径云端增量推送防抖窗口（功能设计 §4.4.3：3.5 秒）。
+const SLOW_SYNC_DEBOUNCE_MS: u64 = 3500;
 
 /// 解析 AppData 配置目录。
 ///
@@ -48,12 +59,17 @@ fn resolve_app_data_dir() -> PathBuf {
     PathBuf::from(".").join(APP_IDENTIFIER)
 }
 
-/// 应用级共享状态：AppData 目录、内存最新配置快照、文档串行保存协调器及窗口关闭守卫标志。
+/// 应用级共享状态：AppData 目录、内存最新配置快照、保存/同步协调器、File Watcher 与窗口关闭守卫标志。
 pub struct AppState {
     app_data_dir: PathBuf,
     config: Mutex<AppConfig>,
     save_coordinator: Arc<SaveCoordinator>,
-    allow_close: AtomicBool,
+    sync_coordinator: Arc<SyncCoordinator>,
+    active_workspace: Mutex<Option<PathBuf>>,
+    active_watcher: Mutex<Option<ActiveBookWatcher>>,
+    open_doc_ids: Mutex<HashSet<String>>,
+    pending_sync_gen: Arc<AtomicU64>,
+    allow_close: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -62,7 +78,12 @@ impl AppState {
             app_data_dir,
             config: Mutex::new(config),
             save_coordinator: Arc::new(SaveCoordinator::new()),
-            allow_close: AtomicBool::new(false),
+            sync_coordinator: Arc::new(SyncCoordinator::new()),
+            active_workspace: Mutex::new(None),
+            active_watcher: Mutex::new(None),
+            open_doc_ids: Mutex::new(HashSet::new()),
+            pending_sync_gen: Arc::new(AtomicU64::new(0)),
+            allow_close: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -92,6 +113,115 @@ impl AppState {
         self.save_coordinator.clone()
     }
 
+    pub fn sync_coordinator(&self) -> Arc<SyncCoordinator> {
+        self.sync_coordinator.clone()
+    }
+
+    pub fn set_active_workspace(&self, path: Option<PathBuf>) {
+        if let Ok(mut guard) = self.active_workspace.lock() {
+            *guard = path;
+        }
+    }
+
+    pub fn active_workspace(&self) -> Option<PathBuf> {
+        self.active_workspace.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn stop_watcher(&self) {
+        if let Ok(mut guard) = self.active_watcher.lock() {
+            *guard = None;
+        }
+    }
+
+    pub fn set_watcher_open_docs(&self, docs: HashSet<String>) {
+        if let Ok(mut open_guard) = self.open_doc_ids.lock() {
+            *open_guard = docs.clone();
+        }
+        if let Ok(watcher_guard) = self.active_watcher.lock() {
+            if let Some(watcher) = watcher_guard.as_ref() {
+                watcher.set_open_docs(docs);
+            }
+        }
+    }
+
+    pub fn update_watcher_known_hash(&self, doc_id: &str, hash: &str) {
+        if let Ok(watcher_guard) = self.active_watcher.lock() {
+            if let Some(watcher) = watcher_guard.as_ref() {
+                watcher.update_known_hash(doc_id, hash);
+            }
+        }
+    }
+
+    /// 为当前打开作品启动或复用 File Watcher，并桥接 `watcher:fs-event` 到前端。
+    pub fn ensure_book_watcher(
+        &self,
+        app: &tauri::AppHandle,
+        workspace_root: &Path,
+        book_id: &str,
+    ) {
+        let Ok(store) = mewse_core::book::tree::BookTreeStore::open(workspace_root, book_id) else {
+            return;
+        };
+        let target_norm = normalize_watch_path(&store.root);
+
+        if let Ok(guard) = self.active_watcher.lock() {
+            if let Some(existing) = guard.as_ref() {
+                if existing.book_id == book_id
+                    && normalize_watch_path(&existing.book_root) == target_norm
+                {
+                    return;
+                }
+            }
+        }
+
+        self.stop_watcher();
+
+        let app_handle = app.clone();
+        let save_coord = self.save_coordinator.clone();
+        let sync_coord = self.sync_coordinator.clone();
+        let ws_root_owned = workspace_root.to_path_buf();
+        let book_id_owned = book_id.to_string();
+        let gen_counter = self.pending_sync_gen.clone();
+        let allow_close_flag = self.allow_close.clone();
+        let device_id = self.config().device_id;
+
+        if let Ok(watcher) =
+            ActiveBookWatcher::start(workspace_root, book_id, save_coord.clone(), move |events| {
+                for ev in &events {
+                    let _ = app_handle.emit("watcher:fs-event", ev);
+                }
+                let should_push = events.iter().any(|ev| {
+                    ev.tree_changed
+                        || matches!(
+                            ev.kind,
+                            WatcherFsEventKind::Added
+                                | WatcherFsEventKind::Renamed
+                                | WatcherFsEventKind::Modified
+                        )
+                });
+                if should_push {
+                    sync_coord.record_book_activity(&ws_root_owned, &book_id_owned);
+                    spawn_debounced_slow_sync(
+                        app_handle.clone(),
+                        save_coord.clone(),
+                        sync_coord.clone(),
+                        ws_root_owned.clone(),
+                        device_id.clone(),
+                        gen_counter.clone(),
+                        allow_close_flag.clone(),
+                    );
+                }
+            })
+        {
+            if let Ok(open_docs) = self.open_doc_ids.lock() {
+                watcher.set_open_docs(open_docs.clone());
+            }
+            if let Ok(mut guard) = self.active_watcher.lock() {
+                *guard = Some(watcher);
+            }
+        }
+    }
+
     pub fn allow_window_close(&self) {
         self.allow_close.store(true, Ordering::SeqCst);
     }
@@ -99,6 +229,85 @@ impl AppState {
     pub fn is_close_allowed(&self) -> bool {
         self.allow_close.load(Ordering::SeqCst)
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CloudUpdatesDetectedPayload<'a> {
+    updates: &'a [mewse_core::sync::CloudUpdateItem],
+    missing_items: &'a [mewse_core::sync::MissingItem],
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConflictDetectedPayload<'a> {
+    conflicts: &'a [mewse_core::sync::SyncConflictItem],
+}
+
+/// 向主窗口广播最新的同步状态与发现的更新/冲突通知。
+pub fn emit_sync_overview(app: &tauri::AppHandle, overview: &SyncOverview, emit_alerts: bool) {
+    let _ = app.emit("sync:status-changed", overview);
+    if emit_alerts {
+        if !overview.pending_updates.is_empty() || !overview.missing_items.is_empty() {
+            let _ = app.emit(
+                "sync:cloud-updates-detected",
+                CloudUpdatesDetectedPayload {
+                    updates: &overview.pending_updates,
+                    missing_items: &overview.missing_items,
+                },
+            );
+        }
+        if !overview.conflicts.is_empty() {
+            let _ = app.emit(
+                "sync:conflict-detected",
+                ConflictDetectedPayload {
+                    conflicts: &overview.conflicts,
+                },
+            );
+        }
+    }
+}
+
+/// 调度慢路径防抖推送（3.5s 合并窗口，绝不阻塞本地保存）。
+pub fn schedule_slow_sync(app: &tauri::AppHandle, state: &AppState, workspace_root: PathBuf) {
+    if let Ok(cached) = build_cached_overview(&workspace_root, None) {
+        if cached.cloud_path.is_none() {
+            return;
+        }
+        let _ = app.emit("sync:status-changed", &cached);
+    }
+    spawn_debounced_slow_sync(
+        app.clone(),
+        state.save_coordinator(),
+        state.sync_coordinator(),
+        workspace_root,
+        state.config().device_id,
+        state.pending_sync_gen.clone(),
+        state.allow_close.clone(),
+    );
+}
+
+fn spawn_debounced_slow_sync(
+    app: tauri::AppHandle,
+    save_coord: Arc<SaveCoordinator>,
+    sync_coord: Arc<SyncCoordinator>,
+    workspace_root: PathBuf,
+    device_id: String,
+    gen_counter: Arc<AtomicU64>,
+    allow_close: Arc<AtomicBool>,
+) {
+    let my_gen = gen_counter.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(SLOW_SYNC_DEBOUNCE_MS));
+        if allow_close.load(Ordering::SeqCst) || gen_counter.load(Ordering::SeqCst) != my_gen {
+            return;
+        }
+        if let Ok(overview) =
+            sync_coord.push_pending(&save_coord, &workspace_root, &device_id, current_time_ms())
+        {
+            emit_sync_overview(&app, &overview, true);
+        }
+    });
 }
 
 /// 桌面入口：装配状态、注册命令并挂载窗口关闭强刷盘守卫。
@@ -183,6 +392,22 @@ pub fn run() {
             snapshot_ipc::maybe_auto_snapshot_cmd,
             snapshot_ipc::get_heatmap_cmd,
             snapshot_ipc::save_book_view_state_cmd,
+            sync_ipc::inspect_cloud_workspace_cmd,
+            sync_ipc::import_workspace_from_cloud_cmd,
+            sync_ipc::get_sync_overview_cmd,
+            sync_ipc::set_sync_target_cmd,
+            sync_ipc::unlink_sync_target_cmd,
+            sync_ipc::update_sync_settings_cmd,
+            sync_ipc::sync_now_cmd,
+            sync_ipc::apply_cloud_updates_cmd,
+            sync_ipc::resolve_sync_conflict_cmd,
+            sync_ipc::resolve_missing_item_cmd,
+            sync_ipc::stop_book_watcher_cmd,
+            sync_ipc::set_watcher_open_docs_cmd,
+            sync_ipc::ack_external_clean_reload_cmd,
+            sync_ipc::resolve_external_conflict_cmd,
+            sync_ipc::resolve_external_deleted_cmd,
+            sync_ipc::diff_texts_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

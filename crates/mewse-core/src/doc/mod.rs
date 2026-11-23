@@ -17,6 +17,7 @@ use crate::book::tree::{BookTreeStore, NodeParent};
 use crate::config::workspace::{workspace_state_path, BookViewState, DocCursor, WorkspaceState};
 use crate::error::{MewseError, Result};
 use crate::fs::atomic::atomic_write;
+use crate::fs::echo_guard::EchoGuard;
 use crate::fs::encoding::{decode_bytes, normalize_newlines};
 use crate::stats::{count_text_words, today_date_key, DailyStats};
 
@@ -104,15 +105,39 @@ pub struct WordStatsSummary {
 }
 
 /// 按 `docId` 与 `bookId` 维护串行写盘互斥锁，防止并发保存写乱或覆盖元数据。
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SaveCoordinator {
     doc_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     book_locks: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    echo_guard: Arc<EchoGuard>,
+}
+
+impl Default for SaveCoordinator {
+    fn default() -> Self {
+        Self {
+            doc_locks: Mutex::new(HashMap::new()),
+            book_locks: Mutex::new(HashMap::new()),
+            echo_guard: Arc::new(EchoGuard::new()),
+        }
+    }
 }
 
 impl SaveCoordinator {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_echo_guard(echo_guard: Arc<EchoGuard>) -> Self {
+        Self {
+            doc_locks: Mutex::new(HashMap::new()),
+            book_locks: Mutex::new(HashMap::new()),
+            echo_guard,
+        }
+    }
+
+    /// 共享的内部写入回声过滤器（供 File Watcher 与目录/回收站/同步模块复用）。
+    pub fn echo_guard(&self) -> Arc<EchoGuard> {
+        self.echo_guard.clone()
     }
 
     fn doc_lock(&self, doc_id: &str) -> Arc<Mutex<()>> {
@@ -180,6 +205,7 @@ impl SaveCoordinator {
         })?;
         let path = store.doc_path(&node, parent, volume_id.as_deref())?;
         if !path.is_file() {
+            self.echo_guard.record_write(&path, content_sha256(b""));
             atomic_write(&path, b"")?;
         }
         let raw_bytes = std::fs::read(&path)
@@ -263,6 +289,7 @@ impl SaveCoordinator {
             })?;
             store.doc_path(&node, parent, volume_id.as_deref())?
         };
+        self.echo_guard.record_write(&target_path, &saved_hash);
         atomic_write(&target_path, bytes)?;
 
         // 正文写盘成功后，按 bookId 串行锁定并结算 book.json 与 daily_stats.json。

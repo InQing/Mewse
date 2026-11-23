@@ -12,6 +12,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,7 @@ use crate::book::meta::{
 };
 use crate::error::{io_err, MewseError, Result};
 use crate::fs::atomic::{atomic_write, is_temp_artifact, rename_path_robust};
+use crate::fs::echo_guard::EchoGuard;
 use crate::fs::naming::{
     chapter_prefix, existing_names, sanitize_title, unique_name, volume_prefix,
 };
@@ -118,6 +120,7 @@ pub struct BookTreeStore {
     pub root: PathBuf,
     pub layout: BookLayout,
     pub meta: BookMeta,
+    echo_guard: Option<Arc<EchoGuard>>,
 }
 
 impl BookTreeStore {
@@ -129,7 +132,47 @@ impl BookTreeStore {
             root: book_root,
             layout,
             meta,
+            echo_guard: None,
         })
+    }
+
+    /// 打开作品并挂载回声过滤器（供监听运行期间的目录树写入抑制自激事件）。
+    pub fn open_with_echo(
+        workspace_root: &Path,
+        book_id: &str,
+        echo_guard: Arc<EchoGuard>,
+    ) -> Result<Self> {
+        let mut store = Self::open(workspace_root, book_id)?;
+        store.echo_guard = Some(echo_guard);
+        Ok(store)
+    }
+
+    /// 绑定回声过滤器。
+    pub fn with_echo_guard(mut self, echo_guard: Arc<EchoGuard>) -> Self {
+        self.echo_guard = Some(echo_guard);
+        self
+    }
+
+    pub(crate) fn echo_op(&self, path: &Path) {
+        if let Some(guard) = &self.echo_guard {
+            guard.record_path_op(path);
+        }
+    }
+
+    pub(crate) fn echo_ops<I, P>(&self, paths: I)
+    where
+        I: IntoIterator<Item = P>,
+        P: AsRef<Path>,
+    {
+        if let Some(guard) = &self.echo_guard {
+            guard.record_path_ops(paths);
+        }
+    }
+
+    pub(crate) fn echo_write(&self, path: &Path, bytes: &[u8]) {
+        if let Some(guard) = &self.echo_guard {
+            guard.record_write(path, crate::doc::content_sha256(bytes));
+        }
     }
 
     /// 重新读取 `book.json`。
@@ -140,7 +183,9 @@ impl BookTreeStore {
 
     pub fn save(&mut self, now: i64) -> Result<()> {
         self.meta.updated_at = now;
-        self.meta.save(&self.layout.book_file())
+        let path = self.layout.book_file();
+        self.echo_op(&path);
+        self.meta.save(&path)
     }
 
     /// 容器物理目录：草稿箱或指定卷。
@@ -222,6 +267,7 @@ impl BookTreeStore {
         let base = format!("{}{}", volume_prefix(order), title);
         let folder_name = unique_name(&base, None, &existing_names(&self.root));
         let dir = self.layout.volume_dir(&folder_name);
+        self.echo_op(&dir);
         fs::create_dir_all(&dir).map_err(|e| io_err("创建卷目录失败", &e))?;
 
         let volume = VolumeNode {
@@ -273,7 +319,9 @@ impl BookTreeStore {
             Some("txt"),
             &existing_names(&dir),
         );
-        atomic_write(&dir.join(&file_name), b"")?;
+        let doc_path = dir.join(&file_name);
+        self.echo_write(&doc_path, b"");
+        atomic_write(&doc_path, b"")?;
 
         let node = DocNode::new(new_id("doc"), title, order, now, file_name);
         let snapshot = self.meta.clone();
@@ -331,6 +379,12 @@ impl BookTreeStore {
         let to = self.layout.volume_dir(&folder_name);
         let renamed = from != to;
         if renamed {
+            let mut ops = vec![from.clone(), to.clone()];
+            for ch in &current.chapters {
+                ops.push(from.join(&ch.file_name));
+                ops.push(to.join(&ch.file_name));
+            }
+            self.echo_ops(ops);
             rename_path_robust(&from, &to)?;
         }
 
@@ -371,6 +425,7 @@ impl BookTreeStore {
             if !from.is_file() {
                 return Err(MewseError::workspace_not_found(from.display().to_string()));
             }
+            self.echo_ops([&from, &to]);
             rename_path_robust(&from, &to)?;
         }
 
@@ -431,6 +486,18 @@ impl BookTreeStore {
 
         // 2. 计算目标物理名（排除其他兄弟占用的名字，避免覆盖未登记文件）。
         let plan = plan_doc_renames(&siblings, &target_dir);
+        let mut echo_paths: Vec<PathBuf> = Vec::with_capacity(plan.len() * 2 + 2);
+        echo_paths.push(source_dir.join(&node.file_name));
+        for item in &plan {
+            let from_dir = if item.doc_id == node.doc_id {
+                &source_dir
+            } else {
+                &target_dir
+            };
+            echo_paths.push(from_dir.join(&item.from));
+            echo_paths.push(target_dir.join(&item.to));
+        }
+        self.echo_ops(echo_paths);
 
         // 3. 执行两段式落位；跨容器时只有被移动的那一个来自源目录。
         let applied = if same_container {
@@ -500,6 +567,21 @@ impl BookTreeStore {
         volumes.insert(target_index.min(volumes.len()), volume);
 
         let plan = plan_volume_renames(&volumes);
+        let mut echo_paths = Vec::new();
+        for item in &plan {
+            let from_dir = self.root.join(&item.from);
+            let to_dir = self.root.join(&item.to);
+            echo_paths.push(from_dir.clone());
+            echo_paths.push(to_dir.clone());
+            if let Some(vol) = volumes.iter().find(|v| v.volume_id == item.volume_id) {
+                for ch in &vol.chapters {
+                    echo_paths.push(from_dir.join(&ch.file_name));
+                    echo_paths.push(to_dir.join(&ch.file_name));
+                }
+            }
+        }
+        self.echo_ops(echo_paths);
+
         if let Err(err) = apply_volume_plan(&self.root, &plan) {
             self.meta = snapshot;
             return Err(err);
@@ -593,13 +675,23 @@ impl BookTreeStore {
         for volume in self.meta.volumes.iter_mut() {
             volume.chapters.sort_by_key(|c| c.order);
             let dir = self.layout.volume_dir(&volume.folder_name);
-            if !dir.is_dir() && fs::create_dir_all(&dir).is_ok() {
-                repaired.push(format!("已重建缺失的卷目录：{}", volume.title));
+            if !dir.is_dir() {
+                if let Some(guard) = &self.echo_guard {
+                    guard.record_path_op(&dir);
+                }
+                if fs::create_dir_all(&dir).is_ok() {
+                    repaired.push(format!("已重建缺失的卷目录：{}", volume.title));
+                }
             }
             for chapter in volume.chapters.iter_mut() {
                 let path = dir.join(&chapter.file_name);
-                if !path.is_file() && atomic_write(&path, b"").is_ok() {
-                    repaired.push(format!("已补建缺失的章节文件：{}", chapter.title));
+                if !path.is_file() {
+                    if let Some(guard) = &self.echo_guard {
+                        guard.record_write(&path, crate::doc::content_sha256(b""));
+                    }
+                    if atomic_write(&path, b"").is_ok() {
+                        repaired.push(format!("已补建缺失的章节文件：{}", chapter.title));
+                    }
                 }
             }
             if adopt_orphans {
@@ -608,13 +700,23 @@ impl BookTreeStore {
         }
 
         let drafts_dir = self.layout.drafts_dir();
-        if !drafts_dir.is_dir() && fs::create_dir_all(&drafts_dir).is_ok() {
-            repaired.push("已重建灵感与草稿箱目录".to_string());
+        if !drafts_dir.is_dir() {
+            if let Some(guard) = &self.echo_guard {
+                guard.record_path_op(&drafts_dir);
+            }
+            if fs::create_dir_all(&drafts_dir).is_ok() {
+                repaired.push("已重建灵感与草稿箱目录".to_string());
+            }
         }
         for draft in self.meta.drafts.iter_mut() {
             let path = drafts_dir.join(&draft.file_name);
-            if !path.is_file() && atomic_write(&path, b"").is_ok() {
-                repaired.push(format!("已补建缺失的草稿文件：{}", draft.title));
+            if !path.is_file() {
+                if let Some(guard) = &self.echo_guard {
+                    guard.record_write(&path, crate::doc::content_sha256(b""));
+                }
+                if atomic_write(&path, b"").is_ok() {
+                    repaired.push(format!("已补建缺失的草稿文件：{}", draft.title));
+                }
             }
         }
         if adopt_orphans {
@@ -622,8 +724,7 @@ impl BookTreeStore {
         }
 
         if !repaired.is_empty() {
-            self.meta.updated_at = now;
-            self.meta.save(&self.layout.book_file())?;
+            self.save(now)?;
         }
         let mut tree = BookTree::from_meta(&self.meta, now);
         tree.repaired = repaired;

@@ -9,6 +9,7 @@ import type {
   BookSummary,
   BookTree,
   BootstrapResult,
+  CloudWorkspaceInspect,
   DocNode,
   FontInfo,
   HeatmapDay,
@@ -16,6 +17,7 @@ import type {
   ImportPreview,
   SnapshotKind,
   SnapshotMeta,
+  SyncOverview,
   TrashListing,
   WorkspaceSnapshot,
 } from '@/types/ipc';
@@ -403,5 +405,77 @@ export function demoImportPreview(): ImportPreview {
         folder: '番外',
       },
     ],
+  };
+}
+
+/** 预览模式下的初始云同步概览（默认未关联，可在弹窗里关联演示目录）。 */
+export function demoSyncOverview(cloudPath: string | null = null): SyncOverview {
+  if (!cloudPath) {
+    return {
+      state: 'unlinked',
+      cloudPath: null,
+      checkOnOpen: true,
+      autoPullCleanUpdates: false,
+      lastSyncedAt: null,
+      pendingPushCount: 0,
+      pendingPullCount: 0,
+      conflictCount: 0,
+      missingCount: 0,
+      message: '尚未关联云备份目录',
+      pendingUpdates: [],
+      missingItems: [],
+      conflicts: [],
+      logs: [
+        { timestampMs: now - hour, level: 'info', message: '本地书库已准备就绪，可随时关联云盘备份目录' },
+      ],
+      autoAppliedUpdates: [],
+      workspaceChanged: false,
+    };
+  }
+  return {
+    state: 'connected',
+    cloudPath,
+    checkOnOpen: true,
+    autoPullCleanUpdates: false,
+    lastSyncedAt: now - minute * 4,
+    pendingPushCount: 0,
+    pendingPullCount: 0,
+    conflictCount: 0,
+    missingCount: 0,
+    message: '已连接到云端，本地修改将自动备份',
+    pendingUpdates: [],
+    missingItems: [],
+    conflicts: [],
+    logs: [
+      { timestampMs: now - minute * 4, level: 'success', message: '已备份 005 雾中的船鸣.txt' },
+      { timestampMs: now - hour * 2, level: 'info', message: '云端检查完成：本地与云目录一致' },
+    ],
+    autoAppliedUpdates: [],
+    workspaceChanged: false,
+  };
+}
+
+export function demoCloudInspect(cloudPath: string): CloudWorkspaceInspect {
+  const valid = cloudPath.trim().length > 0;
+  return {
+    cloudPath,
+    valid,
+    totalWordCount: valid ? 247583 : 0,
+    message: valid
+      ? '发现 3 部作品（雾港来信 · 山间邮局 · 夏日修补店），包含草稿箱、历史快照、回收站与码字热力图记录。导入不会改动云目录原文件。'
+      : '云端目录不存在或无法访问',
+    books: valid
+      ? DEMO_BOOKS.map((b) => ({
+          bookId: b.bookId,
+          title: b.title,
+          author: b.author,
+          docCount: b.docCount,
+          volumeCount: b.volumeCount,
+          wordCount: b.wordCount,
+          snapshotCount: 5,
+          trashCount: 2,
+          hasDailyStats: true,
+        }))
+      : [],
   };
 }

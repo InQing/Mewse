@@ -16,6 +16,8 @@ pub mod fs;
 pub mod search;
 pub mod snapshot;
 pub mod stats;
+pub mod sync;
+pub mod watcher;
 
 pub use app::{bootstrap, mount_and_remember, BootstrapResult, WorkspaceSnapshot};
 pub use error::{MewseError, Result};

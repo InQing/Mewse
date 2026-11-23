@@ -1,23 +1,22 @@
-import { FolderOpen } from 'lucide-react';
+import { CloudDownload, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 
 import { Brand } from '@/components/layout/brand';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Button } from '@/components/ui/button';
 import { pickDirectory, probeWorkspacePath } from '@/services/ipc';
-import { toast, useAppStore } from '@/stores';
+import { toast, useAppStore, useUiStore } from '@/stores';
 import { describeError } from '@/types/ipc';
 import { cn } from '@/lib/utils';
 
 /**
- * 首次启动引导页。
- *
- * M1 范围：选择本地书库文件夹并进入书架。
- * 只保留「选择文件夹」一条路径——系统选择器本身即可粘贴路径，无需并列第二种入口。
- * 「从云端备份目录导入整库」属于 M5，本页不放置占位按钮。
+ * 首次启动引导页（需求 FR-1.1、UI 设计 §4.1）：
+ * - 选择本地文件夹作为主书库（高速读写，随后可在状态栏/书架按需关联云备份目录）；
+ * - 从云端备份目录导入整座书库到本地（跨设备接力创作）。
  */
 export function OnboardingPage() {
   const chooseWorkspace = useAppStore((state) => state.chooseWorkspace);
+  const openModal = useUiStore((state) => state.openModal);
   const busy = useAppStore((state) => state.busy);
   const [pending, setPending] = useState(false);
 
@@ -66,24 +65,55 @@ export function OnboardingPage() {
           安放你的故事。
         </h1>
 
-        <button
-          type="button"
-          onClick={() => void handlePick()}
-          disabled={disabled}
-          className={cn(
-            'group flex w-full items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--card)] px-5 py-6 text-left transition-colors',
-            'hover:border-[var(--p-action)] hover:bg-[var(--active)]',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
-            disabled && 'pointer-events-none opacity-60',
-          )}
-        >
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-[var(--active)] text-[var(--p-action)]">
-            <FolderOpen className="size-5" aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 text-[15px] font-medium text-[var(--ink)]">
-            {pending ? '正在打开选择器…' : '选择本地文件夹作为主书库'}
-          </span>
-        </button>
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => void handlePick()}
+            disabled={disabled}
+            className={cn(
+              'group flex w-full items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--card)] px-5 py-5 text-left transition-colors',
+              'hover:border-[var(--p-action)] hover:bg-[var(--active)]',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
+              disabled && 'pointer-events-none opacity-60',
+            )}
+          >
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-[var(--active)] text-[var(--p-action)]">
+              <FolderOpen className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="block text-[15px] font-medium text-[var(--ink)]">
+                {pending ? '正在打开选择器…' : '选择本地文件夹作为主书库'}
+              </strong>
+              <span className="mt-0.5 block text-[12px] text-[var(--muted)]">
+                本地高速读写，创建后可随时关联云盘目录自动备份
+              </span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openModal({ type: 'import-cloud-workspace' })}
+            disabled={disabled}
+            className={cn(
+              'group flex w-full items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--card)] px-5 py-5 text-left transition-colors',
+              'hover:border-[var(--p-action)] hover:bg-[var(--active)]',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]',
+              disabled && 'pointer-events-none opacity-60',
+            )}
+          >
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-[var(--sidebar)] text-[var(--muted)] group-hover:bg-[var(--active)] group-hover:text-[var(--p-action)]">
+              <CloudDownload className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="block text-[15px] font-medium text-[var(--ink)]">
+                从云端备份目录导入书库到本地
+              </strong>
+              <span className="mt-0.5 block text-[12px] text-[var(--muted)]">
+                拉取全部作品、历史快照、回收站与码字热力图记录
+              </span>
+            </span>
+          </button>
+        </div>
       </main>
     </div>
   );

@@ -21,7 +21,9 @@
     "tauri:dev": "node scripts/tauri-launcher.mjs dev",
     "tauri:build": "node scripts/tauri-launcher.mjs build",
     "ui-check:m4": "node scripts/ui-check-m4.mjs",
-    "e2e:m4": "node scripts/e2e-ui-m4.mjs"
+    "e2e:m4": "node scripts/e2e-ui-m4.mjs",
+    "ui-check:m5": "node scripts/ui-check-m5.mjs",
+    "e2e:m5": "node scripts/e2e-ui-m5.mjs"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

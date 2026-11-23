@@ -10,12 +10,15 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import { countTextWords } from '@/editor/wordCount';
 import type {
   AppConfig,
+  ApplyCloudUpdatesResult,
   BookMeta,
   BookSummary,
   BookTree,
   BookUpdate,
   BookViewStatePatch,
   BootstrapResult,
+  CloudWorkspaceImportResult,
+  CloudWorkspaceInspect,
   CreateBookInput,
   DiffRow,
   DocCursor,
@@ -24,12 +27,19 @@ import type {
   ExecuteImportInput,
   ExportChapterInput,
   ExportChapterResult,
+  ExternalConflictResolution,
+  ExternalDeletedAction,
+  ExternalDeletedResult,
+  ExternalReloadAck,
+  ExternalResolutionResult,
   FlushResult,
   FontInfo,
   HeatmapResult,
   ImportPreview,
   ImportPreviewInput,
   ImportReport,
+  MissingItem,
+  MissingResolutionAction,
   MoveNodeInput,
   PathProbeResult,
   PublishPreset,
@@ -47,10 +57,15 @@ import type {
   SnapshotMeta,
   SnapshotPayload,
   SnapshotRestoreResult,
+  SyncConflictItem,
+  SyncConflictResolution,
+  SyncOverview,
+  SyncResolutionResult,
   ThemeId,
   TrashListing,
   TrashPreview,
   Typography,
+  WatcherFsEvent,
   WordStatsSummary,
   WorkspaceSnapshot,
   WorkspaceState,
@@ -621,6 +636,76 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       const year = Number(args?.year ?? new Date().getFullYear());
       return demo.demoHeatmap(year, bookId ? 'book' : 'workspace') as T;
     }
+    case 'inspect_cloud_workspace_cmd':
+      return demo.demoCloudInspect(String(args?.cloudPath ?? '')) as T;
+    case 'import_workspace_from_cloud_cmd': {
+      const cloudPath = String(args?.cloudPath ?? 'OneDrive/MewseSync');
+      const localPath = String(args?.localTargetPath ?? 'D:/Writing/MewseLibrary');
+      const base = demoBootstrap();
+      return {
+        config: base.config,
+        workspace: { ...demoWorkspace(), workspacePath: localPath },
+        workspaceState: {
+          schemaVersion: 1,
+          syncTarget: {
+            kind: 'cloud_folder',
+            path: cloudPath,
+            checkOnOpen: true,
+            autoPullCleanUpdates: false,
+          },
+          lastOpenedBookId: null,
+          bookViewStates: {},
+        },
+        importedBooks: 3,
+        importedFiles: 42,
+        syncOverview: demo.demoSyncOverview(cloudPath),
+      } satisfies CloudWorkspaceImportResult as T;
+    }
+    case 'get_sync_overview_cmd': {
+      const saved = sessionStorage.getItem('mewse:preview-cloud-path');
+      return demo.demoSyncOverview(saved || null) as T;
+    }
+    case 'set_sync_target_cmd': {
+      const cloudPath = String(args?.cloudPath ?? '');
+      sessionStorage.setItem('mewse:preview-cloud-path', cloudPath);
+      return demo.demoSyncOverview(cloudPath) as T;
+    }
+    case 'unlink_sync_target_cmd':
+      sessionStorage.removeItem('mewse:preview-cloud-path');
+      return demo.demoSyncOverview(null) as T;
+    case 'update_sync_settings_cmd':
+    case 'sync_now_cmd': {
+      const saved = sessionStorage.getItem('mewse:preview-cloud-path');
+      return demo.demoSyncOverview(saved || null) as T;
+    }
+    case 'apply_cloud_updates_cmd': {
+      const saved = sessionStorage.getItem('mewse:preview-cloud-path');
+      return { overview: demo.demoSyncOverview(saved || null), applied: [] } satisfies ApplyCloudUpdatesResult as T;
+    }
+    case 'resolve_sync_conflict_cmd': {
+      const saved = sessionStorage.getItem('mewse:preview-cloud-path');
+      return {
+        overview: demo.demoSyncOverview(saved || null),
+        bookId: 'book-demo01',
+        docId: 'doc-ch-5',
+        content: previewState.docs['doc-ch-5'] ?? '',
+        contentHash: 'preview',
+        wordCount: 357,
+        cjkCount: 300,
+        snapshot: null,
+        copyDocId: null,
+        tree: null,
+      } satisfies SyncResolutionResult as T;
+    }
+    case 'resolve_missing_item_cmd': {
+      const saved = sessionStorage.getItem('mewse:preview-cloud-path');
+      return demo.demoSyncOverview(saved || null) as T;
+    }
+    case 'stop_book_watcher_cmd':
+    case 'set_watcher_open_docs_cmd':
+      return undefined as T;
+    case 'diff_texts_cmd':
+      return buildPreviewDiff(String(args?.left ?? ''), String(args?.right ?? '')) as T;
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
@@ -968,3 +1053,175 @@ export const saveBookViewState = (
 
 export const getBookMeta = (workspacePath: string, bookId: string): Promise<BookMeta> =>
   call('get_book_meta', { workspacePath, bookId });
+
+/* ---------------------------- 云备份与同步（M5） ---------------------------- */
+
+/** 只读预检云端备份目录结构（用于整库导入弹窗）。 */
+export const inspectCloudWorkspace = (cloudPath: string): Promise<CloudWorkspaceInspect> =>
+  call('inspect_cloud_workspace_cmd', { cloudPath });
+
+/** 从云端备份目录导入整座书库到本地，并自动关联云目录与初始基线。 */
+export const importWorkspaceFromCloud = (
+  cloudPath: string,
+  localTargetPath: string,
+): Promise<CloudWorkspaceImportResult> =>
+  call('import_workspace_from_cloud_cmd', { cloudPath, localTargetPath });
+
+/** 获取当前云同步状态概览（可选触发云目录低频预检）。 */
+export const getSyncOverview = (
+  workspacePath: string,
+  checkCloud: boolean,
+): Promise<SyncOverview> => call('get_sync_overview_cmd', { workspacePath, checkCloud });
+
+/** 关联或更换云备份目录，并立即执行首轮基线检查。 */
+export const setSyncTarget = (
+  workspacePath: string,
+  cloudPath: string,
+): Promise<SyncOverview> => call('set_sync_target_cmd', { workspacePath, cloudPath });
+
+/** 解除云备份目录关联（绝不删除任何文稿）。 */
+export const unlinkSyncTarget = (workspacePath: string): Promise<SyncOverview> =>
+  call('unlink_sync_target_cmd', { workspacePath });
+
+/** 更新云同步偏好开关。 */
+export const updateSyncSettings = (
+  workspacePath: string,
+  patch: { checkOnOpen?: boolean; autoPullCleanUpdates?: boolean },
+): Promise<SyncOverview> =>
+  call('update_sync_settings_cmd', {
+    workspacePath,
+    checkOnOpen: patch.checkOnOpen,
+    autoPullCleanUpdates: patch.autoPullCleanUpdates,
+  });
+
+/** 手动「立即同步」或全库深度检查。 */
+export const syncNow = (
+  workspacePath: string,
+  forceHashCheck = true,
+): Promise<SyncOverview> => call('sync_now_cmd', { workspacePath, forceHashCheck });
+
+/** 确认从云端拉取更新列表（覆盖前为本地旧版留存快照）。 */
+export const applyCloudUpdates = (
+  workspacePath: string,
+  relPaths: string[],
+): Promise<ApplyCloudUpdatesResult> =>
+  call('apply_cloud_updates_cmd', { workspacePath, relPaths });
+
+/** 仲裁云端双端分叉冲突。 */
+export const resolveSyncConflict = (
+  workspacePath: string,
+  relPath: string,
+  resolution: SyncConflictResolution,
+  localContentOverride: string | null = null,
+): Promise<SyncResolutionResult> =>
+  call('resolve_sync_conflict_cmd', {
+    workspacePath,
+    relPath,
+    resolution,
+    localContentOverride,
+  });
+
+/** 解决单端缺失确认项。 */
+export const resolveMissingItem = (
+  workspacePath: string,
+  relPath: string,
+  action: MissingResolutionAction,
+): Promise<SyncOverview> =>
+  call('resolve_missing_item_cmd', { workspacePath, relPath, action });
+
+/* ------------------------- File Watcher 外部感知（M5） ------------------------- */
+
+export const stopBookWatcher = (): Promise<void> => call('stop_book_watcher_cmd');
+
+export const setWatcherOpenDocs = (docIds: string[]): Promise<void> =>
+  call('set_watcher_open_docs_cmd', { docIds });
+
+export const ackExternalCleanReload = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+): Promise<ExternalReloadAck> =>
+  call('ack_external_clean_reload_cmd', { workspacePath, bookId, docId });
+
+export const resolveExternalConflict = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  resolution: ExternalConflictResolution,
+  localContent: string,
+): Promise<ExternalResolutionResult> =>
+  call('resolve_external_conflict_cmd', {
+    workspacePath,
+    bookId,
+    docId,
+    resolution,
+    localContent,
+  });
+
+export const resolveExternalDeleted = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  action: ExternalDeletedAction,
+  localContent: string,
+): Promise<ExternalDeletedResult> =>
+  call('resolve_external_deleted_cmd', {
+    workspacePath,
+    bookId,
+    docId,
+    action,
+    localContent,
+  });
+
+export const diffTexts = (left: string, right: string): Promise<SnapshotDiff> =>
+  call('diff_texts_cmd', { left, right });
+
+/* ------------------------- M5 Tauri 事件监听桥接 ------------------------- */
+
+export async function listenWatcherEvents(
+  handler: (event: WatcherFsEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<WatcherFsEvent>('watcher:fs-event', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenSyncStatusChanged(
+  handler: (overview: SyncOverview) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<SyncOverview>('sync:status-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenCloudUpdatesDetected(
+  handler: (payload: { updates: SyncOverview['pendingUpdates']; missingItems: MissingItem[] }) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<{ updates: SyncOverview['pendingUpdates']; missingItems: MissingItem[] }>(
+    'sync:cloud-updates-detected',
+    (event) => {
+      handler(event.payload);
+    },
+  );
+}
+
+export async function listenSyncConflictDetected(
+  handler: (payload: { conflicts: SyncConflictItem[] }) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<{ conflicts: SyncConflictItem[] }>('sync:conflict-detected', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenTrashAutoPurged(
+  handler: (payload: { bookId: string; purgedCount: number }) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<{ bookId: string; purgedCount: number }>('trash:auto-purged', (event) => {
+    handler(event.payload);
+  });
+}

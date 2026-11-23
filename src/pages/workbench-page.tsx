@@ -20,6 +20,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { WorkbenchSyncIndicator } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
 import { EditorPane } from '@/components/workbench/editor-pane';
 import { HistoryDrawer } from '@/components/workbench/history-drawer';
@@ -39,6 +40,7 @@ import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-se
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookStatus, BookSummary } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
+import { formatShortcut, isFocusModeShortcut, isReplaceShortcut } from '@/utils/shortcuts';
 import { splitMinWidth } from '@/utils/writingSession';
 import { formatForPublish } from '@/utils/publishFormat';
 
@@ -120,8 +122,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       // 有模态确认弹窗遮挡时，拦截所有底层快捷键。
       if (ui.modal.type !== 'none') return;
 
-      // 专注模式开关：F11（macOS 另支持 Ctrl/Cmd + F 组合中的 F 由下方分支处理）。
-      if (event.key === 'F11') {
+      // 专注模式开关：F11 或 macOS Ctrl + Cmd + F。
+      if (isFocusModeShortcut(event)) {
         event.preventDefault();
         useWorkbenchStore.getState().toggleFocusMode();
         return;
@@ -138,21 +140,21 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       }
 
       const key = event.key.toLowerCase();
-      if (event.shiftKey && key === 'f') {
+      if (isReplaceShortcut(event)) {
+        event.preventDefault();
+        if (useWorkbenchStore.getState().activeDocId) {
+          ui.openFindPanel(true);
+        }
+      } else if (event.shiftKey && key === 'f') {
         event.preventDefault();
         ui.openGlobalSearch();
       } else if (key === 's') {
         event.preventDefault();
         void triggerManualSave();
-      } else if (key === 'f') {
+      } else if (key === 'f' && !event.altKey) {
         event.preventDefault();
         if (useWorkbenchStore.getState().activeDocId) {
           ui.openFindPanel(false);
-        }
-      } else if (key === 'h') {
-        event.preventDefault();
-        if (useWorkbenchStore.getState().activeDocId) {
-          ui.openFindPanel(true);
         }
       }
     };
@@ -292,7 +294,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           <button
             type="button"
             onClick={openGlobalSearch}
-            title="全书检索（Ctrl + Shift + F）"
+            title={`全书检索（${formatShortcut('globalSearch')}）`}
             aria-label="全书检索"
             className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
           >
@@ -302,7 +304,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           <button
             type="button"
             onClick={() => void tryToggleSplit()}
-            title="分屏对照（Ctrl + \\）"
+            title={`分屏对照（${formatShortcut('split')}）`}
             aria-label="分屏对照"
             aria-pressed={splitOpen}
             className={cn(
@@ -407,7 +409,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   <button
                     type="button"
                     onClick={() => openFindPanel(false)}
-                    title="本章查找与替换（Ctrl + F）"
+                    title={`本章查找与替换（${formatShortcut('find')}）`}
                     aria-label="本章查找"
                     className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                   >
@@ -431,7 +433,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   <button
                     type="button"
                     onClick={() => (focusMode ? useWorkbenchStore.getState().exitFocusMode() : enterFocusMode())}
-                    title="专注模式（F11，Esc 退出）"
+                    title={`专注模式（${formatShortcut('focus')}，Esc 退出）`}
                     aria-label="专注模式"
                     aria-pressed={focusMode}
                     className={cn(
@@ -485,6 +487,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
           <div className="flex items-center gap-3">
             <SaveStatusIndicator />
+            <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
+            <WorkbenchSyncIndicator />
             <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
             <span className="hidden items-center gap-1.5 sm:flex">
               <FileText className="size-3.5" aria-hidden />

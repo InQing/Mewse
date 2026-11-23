@@ -689,3 +689,200 @@ export interface HeatmapResult {
   bestDay: HeatmapDay | null;
   activeDays: number;
 }
+
+/* ------------------------------------------------------------------ *
+ * 双向云备份同步与外部变更感知（M5）
+ * ------------------------------------------------------------------ */
+
+export type SyncStatusKind =
+  | 'unlinked'
+  | 'connected'
+  | 'syncing'
+  | 'pending_push'
+  | 'pending_pull'
+  | 'pending_offline'
+  | 'conflict'
+  | 'error';
+
+export type SyncLogLevel = 'info' | 'success' | 'warning' | 'error';
+
+export interface SyncLogEntry {
+  timestampMs: number;
+  level: SyncLogLevel;
+  message: string;
+}
+
+export interface CloudUpdateItem {
+  relPath: string;
+  bookId: string;
+  bookTitle: string;
+  docId: string | null;
+  title: string;
+  locationLabel: string;
+  cloudMtimeMs: number;
+  wordCount: number | null;
+  contentHash: string;
+}
+
+export type MissingKind = 'cloud_missing' | 'local_missing';
+
+export interface MissingItem {
+  kind: MissingKind;
+  relPath: string;
+  bookId: string;
+  bookTitle: string;
+  docId: string | null;
+  title: string;
+  locationLabel: string;
+}
+
+export interface SyncConflictItem {
+  conflictId: string;
+  relPath: string;
+  bookId: string;
+  bookTitle: string;
+  docId: string;
+  title: string;
+  locationLabel: string;
+  localContent: string;
+  cloudContent: string;
+  localUpdatedAt: number;
+  cloudUpdatedAt: number;
+  diff: SnapshotDiff;
+}
+
+export interface AppliedCloudDoc {
+  bookId: string;
+  docId: string;
+  relPath: string;
+  content: string;
+  contentHash: string;
+  wordCount: number;
+  cjkCount: number;
+}
+
+export interface SyncOverview {
+  state: SyncStatusKind;
+  cloudPath: string | null;
+  checkOnOpen: boolean;
+  autoPullCleanUpdates: boolean;
+  lastSyncedAt: number | null;
+  pendingPushCount: number;
+  pendingPullCount: number;
+  conflictCount: number;
+  missingCount: number;
+  message: string | null;
+  pendingUpdates: CloudUpdateItem[];
+  missingItems: MissingItem[];
+  conflicts: SyncConflictItem[];
+  logs: SyncLogEntry[];
+  autoAppliedUpdates: AppliedCloudDoc[];
+  workspaceChanged: boolean;
+}
+
+export type SyncConflictResolution = 'keep_local' | 'use_cloud' | 'save_copy';
+
+export interface SyncResolutionResult {
+  overview: SyncOverview;
+  bookId: string;
+  docId: string;
+  content: string;
+  contentHash: string;
+  wordCount: number;
+  cjkCount: number;
+  snapshot: SnapshotMeta | null;
+  copyDocId: string | null;
+  tree: BookTree | null;
+}
+
+export type MissingResolutionAction =
+  | 'rebackup_to_cloud'
+  | 'move_to_local_trash'
+  | 'restore_from_cloud'
+  | 'delete_cloud_copy';
+
+export interface ApplyCloudUpdatesResult {
+  overview: SyncOverview;
+  applied: AppliedCloudDoc[];
+}
+
+export interface CloudBookPreview {
+  bookId: string;
+  title: string;
+  author: string;
+  docCount: number;
+  volumeCount: number;
+  wordCount: number;
+  snapshotCount: number;
+  trashCount: number;
+  hasDailyStats: boolean;
+}
+
+export interface CloudWorkspaceInspect {
+  cloudPath: string;
+  valid: boolean;
+  books: CloudBookPreview[];
+  totalWordCount: number;
+  message: string;
+}
+
+export interface CloudWorkspaceImportResult {
+  config: AppConfig;
+  workspace: WorkspaceSnapshot;
+  workspaceState: WorkspaceState;
+  importedBooks: number;
+  importedFiles: number;
+  syncOverview: SyncOverview;
+}
+
+export type WatcherFsEventKind = 'added' | 'renamed' | 'deleted' | 'modified';
+
+export interface WatcherFsEvent {
+  bookId: string;
+  kind: WatcherFsEventKind;
+  docId: string | null;
+  title: string | null;
+  relPath: string;
+  oldRelPath: string | null;
+  newContent: string | null;
+  newHash: string | null;
+  wordCount: number | null;
+  cjkCount: number | null;
+  isOpen: boolean;
+  treeChanged: boolean;
+}
+
+export type ExternalConflictResolution = 'keep_local' | 'use_external' | 'save_copy';
+
+export interface ExternalResolutionResult {
+  docId: string;
+  resolution: ExternalConflictResolution;
+  content: string;
+  contentHash: string;
+  wordCount: number;
+  cjkCount: number;
+  todayDocDelta: number;
+  bookTotalWords: number;
+  snapshot: SnapshotMeta | null;
+  copyDocId: string | null;
+  tree: BookTree | null;
+}
+
+export type ExternalDeletedAction = 'resave_original' | 'save_to_drafts' | 'discard';
+
+export interface ExternalDeletedResult {
+  docId: string;
+  action: ExternalDeletedAction;
+  newDocId: string | null;
+  contentHash: string | null;
+  tree: BookTree;
+}
+
+export interface ExternalReloadAck {
+  docId: string;
+  content: string;
+  contentHash: string;
+  wordCount: number;
+  cjkCount: number;
+  bookTotalWords: number;
+}

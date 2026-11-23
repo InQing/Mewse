@@ -15,7 +15,7 @@ use mewse_core::fonts::{list_system_fonts, FontInfo};
 use mewse_core::search::{search_book, SearchDirtyOverride, SearchMatch};
 
 use crate::ipc::IpcResult;
-use crate::AppState;
+use crate::{schedule_slow_sync, AppState};
 
 fn join_err(err: tauri::Error) -> MewseError {
     MewseError::internal_io(format!("后台任务执行失败：{err}"))
@@ -24,18 +24,27 @@ fn join_err(err: tauri::Error) -> MewseError {
 /// 原子保存单篇文档正文（后端通过 `SaveCoordinator` 按 `docId` 串行写盘）。
 #[tauri::command]
 pub async fn save_document_cmd(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     input: SaveDocumentInput,
 ) -> IpcResult<SaveDocumentResult> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let book_id = input.book_id.clone();
+    let doc_id = input.doc_id.clone();
     let device_id = state.config().device_id;
     let coordinator = state.save_coordinator();
-    tauri::async_runtime::spawn_blocking(move || {
+    let sync_coord = state.sync_coordinator();
+    let result = tauri::async_runtime::spawn_blocking(move || {
         coordinator.save_document(&root, &device_id, &input, current_time_ms())
     })
     .await
-    .map_err(join_err)?
+    .map_err(join_err)??;
+    state.update_watcher_known_hash(&doc_id, &result.saved_hash);
+    sync_coord.record_doc_saved(&root_sync, &book_id, &doc_id);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    Ok(result)
 }
 
 /// 窗口关闭拦截期间的强刷盘批处理命令。
@@ -46,23 +55,50 @@ pub async fn flush_all_dirty_documents(
     items: Vec<SaveDocumentInput>,
 ) -> IpcResult<FlushResult> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let book_ids: Vec<(String, String)> = items
+        .iter()
+        .map(|i| (i.book_id.clone(), i.doc_id.clone()))
+        .collect();
     let device_id = state.config().device_id;
     let coordinator = state.save_coordinator();
+    let sync_coord = state.sync_coordinator();
     let result = tauri::async_runtime::spawn_blocking(move || {
         coordinator.flush_all_dirty_documents(&root, &device_id, &items, current_time_ms())
     })
     .await
     .map_err(join_err)?;
+    for ok in &result.succeeded {
+        state.update_watcher_known_hash(&ok.doc_id, &ok.saved_hash);
+        if let Some((bid, did)) = book_ids.iter().find(|(_, did)| did == &ok.doc_id) {
+            sync_coord.record_doc_saved(&root_sync, bid, did);
+        }
+    }
     Ok(result)
 }
 
-/// 确认前端已完成全部未保存文档刷盘（或用户显式确认放弃），放行窗口关闭。
+/// 确认前端已完成全部未保存文档刷盘（或用户显式确认放弃），在 1500ms 超时窗口内尝试快速备份推送后放行退出。
 #[tauri::command]
 pub async fn confirm_app_close(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> IpcResult<()> {
+    state.stop_watcher();
     state.allow_window_close();
+
+    if let Some(ws_root) = state.active_workspace() {
+        let save_coord = state.save_coordinator();
+        let sync_coord = state.sync_coordinator();
+        let device_id = state.config().device_id;
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sync_coord.push_pending(&save_coord, &ws_root, &device_id, current_time_ms());
+            let _ = tx.send(());
+        });
+        // 架构 §5.4：云同步超时阈值设为 1500ms，超时保留队列绝不卡死软件退出。
+        let _ = rx.recv_timeout(std::time::Duration::from_millis(1500));
+    }
+
     window
         .close()
         .map_err(|e| MewseError::internal_io(format!("关闭主窗口失败：{e}")))

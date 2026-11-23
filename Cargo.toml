@@ -19,3 +19,5 @@ chardetng = "0.1"
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fontdb = { version = "0.24", default-features = false, features = ["std", "fs", "fontconfig"] }
+notify = "8"
+notify-debouncer-full = "0.6"

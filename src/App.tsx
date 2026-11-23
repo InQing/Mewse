@@ -5,17 +5,27 @@ import { Toaster } from '@/components/ui/toaster';
 import { LibraryPage } from '@/pages/library-page';
 import { BootErrorScreen, OnboardingPage } from '@/pages/onboarding-page';
 import { WorkbenchPage } from '@/pages/workbench-page';
-import { confirmAppClose, listenCloseRequested } from '@/services/ipc';
-import { useAppStore } from '@/stores';
+import {
+  confirmAppClose,
+  listenCloseRequested,
+  listenCloudUpdatesDetected,
+  listenSyncConflictDetected,
+  listenSyncStatusChanged,
+  listenTrashAutoPurged,
+  listenWatcherEvents,
+} from '@/services/ipc';
+import { toast, useAppStore, useUiStore } from '@/stores';
 import {
   showCloseFlushFailureModal,
   useDocumentSessionStore,
 } from '@/stores/document-session';
+import { useSyncStore } from '@/stores/sync';
 import { useWorkbenchStore } from '@/stores/workbench';
 import { describeError } from '@/types/ipc';
 
 /**
- * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）与主窗口关闭强刷盘守卫。
+ * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）、
+ * 主窗口关闭强刷盘守卫与 File Watcher / 云同步事件桥接。
  */
 export default function App() {
   const route = useAppStore((state) => state.route);
@@ -27,7 +37,7 @@ export default function App() {
     void boot();
   }, [boot]);
 
-  // 监听后端 `CloseRequested` 强刷盘事件：有未保存内容时先落盘再放行退出。
+  // 监听后端 `CloseRequested` 强刷盘事件：有未保存内容时先落盘再放行退出（含 1.5s 云同步超时收口）。
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
@@ -65,6 +75,79 @@ export default function App() {
     return () => {
       disposed = true;
       unlisten?.();
+    };
+  }, []);
+
+  // 监听后端 File Watcher、云同步状态与后台清理推送事件。
+  useEffect(() => {
+    let disposed = false;
+    const unlisteners: Array<() => void> = [];
+
+    const register = (promise: Promise<() => void>) => {
+      void promise.then((fn) => {
+        if (disposed) fn();
+        else unlisteners.push(fn);
+      });
+    };
+
+    register(
+      listenWatcherEvents((event) => {
+        void useSyncStore.getState().handleWatcherEvent(event);
+      }),
+    );
+
+    register(
+      listenSyncStatusChanged((overview) => {
+        void useSyncStore.getState().applyOverview(overview, { promptUpdates: false });
+      }),
+    );
+
+    register(
+      listenCloudUpdatesDetected((payload) => {
+        const ui = useUiStore.getState();
+        if (
+          (payload.updates.length > 0 || payload.missingItems.length > 0) &&
+          ui.modal.type === 'none'
+        ) {
+          ui.openModal({ type: 'cloud-updates' });
+        }
+      }),
+    );
+
+    register(
+      listenSyncConflictDetected((payload) => {
+        if (payload.conflicts.length > 0) {
+          const ui = useUiStore.getState();
+          if (ui.modal.type === 'none') {
+            ui.openModal({ type: 'sync-conflict' });
+          }
+        }
+      }),
+    );
+
+    register(
+      listenTrashAutoPurged((payload) => {
+        if (payload.purgedCount > 0) {
+          toast(`回收站已自动清理 ${payload.purgedCount} 条超期（180 天）条目`, 'info');
+        }
+      }),
+    );
+
+    // 窗口重新获得焦点时做低频云端检查（至少间隔 15 秒，避免频繁打扰）。
+    const onFocus = () => {
+      const appState = useAppStore.getState();
+      if (appState.route !== 'library' && appState.route !== 'workbench') return;
+      const sync = useSyncStore.getState();
+      if (!sync.overview.cloudPath || sync.busy || sync.hasBlockingConflicts()) return;
+      if (Date.now() - sync.lastCheckedAt < 15_000) return;
+      void sync.refreshOverview(true, { promptUpdates: true });
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      disposed = true;
+      window.removeEventListener('focus', onFocus);
+      for (const fn of unlisteners) fn();
     };
   }, []);
 

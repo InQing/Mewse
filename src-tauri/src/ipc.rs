@@ -19,7 +19,7 @@ use mewse_core::config::workspace::WorkspaceState;
 use mewse_core::error::MewseError;
 use serde::Serialize;
 
-use crate::AppState;
+use crate::{schedule_slow_sync, AppState};
 
 pub type IpcResult<T> = Result<T, MewseError>;
 
@@ -40,9 +40,16 @@ fn join_err(err: tauri::Error) -> MewseError {
 #[tauri::command]
 pub async fn bootstrap_app(state: tauri::State<'_, AppState>) -> IpcResult<BootstrapResult> {
     let app_data = state.app_data_dir();
-    tauri::async_runtime::spawn_blocking(move || bootstrap(&app_data))
+    let result = tauri::async_runtime::spawn_blocking(move || bootstrap(&app_data))
         .await
-        .map_err(join_err)?
+        .map_err(join_err)??;
+    state.set_config(result.config.clone());
+    if let Some(ws) = &result.workspace {
+        state.set_active_workspace(Some(PathBuf::from(&ws.workspace_path)));
+    } else {
+        state.set_active_workspace(None);
+    }
+    Ok(result)
 }
 
 /// 选择或创建书库：校验可读写、初始化 `.mewse/` 并挂载。
@@ -51,6 +58,7 @@ pub async fn select_or_create_workspace(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> IpcResult<WorkspaceSnapshot> {
+    state.stop_watcher();
     let app_data = state.app_data_dir();
     let root = PathBuf::from(path);
     let (config, snapshot, _ws) =
@@ -58,15 +66,31 @@ pub async fn select_or_create_workspace(
             .await
             .map_err(join_err)??;
     state.set_config(config);
+    state.set_active_workspace(Some(PathBuf::from(&snapshot.workspace_path)));
     Ok(snapshot)
 }
 
-/// 切换书库：语义上要求前端先完成保存与冲突检查，磁盘行为与“选择书库”一致。
+/// 切换书库：切换前尝试在 1500ms 窗口内快速推送当前书库待备份队列（不阻塞切换）。
 #[tauri::command]
 pub async fn switch_workspace(
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> IpcResult<WorkspaceSnapshot> {
+    state.stop_watcher();
+    if let Some(prev_ws) = state.active_workspace() {
+        if prev_ws.as_path() != std::path::Path::new(&path) {
+            let save_coord = state.save_coordinator();
+            let sync_coord = state.sync_coordinator();
+            let device_id = state.config().device_id;
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ =
+                    sync_coord.push_pending(&save_coord, &prev_ws, &device_id, current_time_ms());
+                let _ = tx.send(());
+            });
+            let _ = rx.recv_timeout(std::time::Duration::from_millis(1500));
+        }
+    }
     select_or_create_workspace(state, path).await
 }
 
@@ -86,32 +110,43 @@ pub async fn list_books_cmd(
 /// 新建作品：重名拦截、标准目录初始化、默认第一卷与首章骨架。
 #[tauri::command]
 pub async fn create_book_cmd(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     input: CreateBookInput,
 ) -> IpcResult<BookSummary> {
-    let _ = &state;
     let root = PathBuf::from(workspace_path);
-    tauri::async_runtime::spawn_blocking(move || create_book(&root, input, current_time_ms()))
-        .await
-        .map_err(join_err)?
+    let root_sync = root.clone();
+    let sync_coord = state.sync_coordinator();
+    let summary =
+        tauri::async_runtime::spawn_blocking(move || create_book(&root, input, current_time_ms()))
+            .await
+            .map_err(join_err)??;
+    sync_coord.record_book_activity(&root_sync, &summary.book_id);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    Ok(summary)
 }
 
 /// 编辑作品信息：标题变更联动作品文件夹重命名，失败自动回滚。
 #[tauri::command]
 pub async fn update_book_meta(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     patch: BookUpdate,
 ) -> IpcResult<BookSummary> {
-    let _ = &state;
     let root = PathBuf::from(workspace_path);
-    tauri::async_runtime::spawn_blocking(move || {
+    let root_sync = root.clone();
+    let sync_coord = state.sync_coordinator();
+    let summary = tauri::async_runtime::spawn_blocking(move || {
         update_book(&root, &book_id, patch, current_time_ms())
     })
     .await
-    .map_err(join_err)?
+    .map_err(join_err)??;
+    sync_coord.record_book_activity(&root_sync, &summary.book_id);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    Ok(summary)
 }
 
 /// 从书架移除或物理删除作品。
@@ -120,16 +155,29 @@ pub async fn update_book_meta(
 /// `true`：物理删除整个作品目录（不可恢复，前端必须二次确认）。
 #[tauri::command]
 pub async fn delete_or_remove_book(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     delete_local_files: bool,
 ) -> IpcResult<RemoveBookResult> {
-    let _ = &state;
     let root = PathBuf::from(workspace_path);
-    tauri::async_runtime::spawn_blocking(move || remove_book(&root, &book_id, delete_local_files))
-        .await
-        .map_err(join_err)?
+    let root_sync = root.clone();
+    let sync_coord = state.sync_coordinator();
+    let book_folder = mewse_core::book::find_book(&root, &book_id)
+        .ok()
+        .and_then(|(p, _)| p.file_name().map(|n| n.to_string_lossy().to_string()));
+    let bid = book_id.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        remove_book(&root, &book_id, delete_local_files)
+    })
+    .await
+    .map_err(join_err)??;
+    if let Some(folder) = book_folder {
+        sync_coord.record_intentional_book_delete(&root_sync, &bid, &folder);
+        schedule_slow_sync(&app, state.inner(), root_sync);
+    }
+    Ok(result)
 }
 
 /// 读取当前应用配置（主题、排版、最近书库）。

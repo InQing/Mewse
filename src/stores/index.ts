@@ -14,6 +14,7 @@ import {
   bootstrapApp,
   createBook as createBookIpc,
   deleteOrRemoveBook,
+  importWorkspaceFromCloud as importWorkspaceFromCloudIpc,
   listBooks,
   listSystemFonts,
   selectOrCreateWorkspace,
@@ -23,11 +24,13 @@ import {
   updateTheme,
   updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
+import { useSyncStore } from '@/stores/sync';
 import type {
   AppConfig,
   BookStatus,
   BookSummary,
   BookUpdate,
+  CloudWorkspaceImportResult,
   CoverPresetId,
   CreateBookInput,
   FontInfo,
@@ -231,7 +234,7 @@ export interface ToastItem {
 }
 
 export type DrawerKind = 'none' | 'typography' | 'trash' | 'history';
-export type PopoverKind = 'none' | 'theme' | 'publish' | 'word-stats';
+export type PopoverKind = 'none' | 'theme' | 'publish' | 'word-stats' | 'sync';
 
 export type ModalKind =
   | { type: 'none' }
@@ -284,7 +287,13 @@ export type ModalKind =
       currentContent: string;
       title: string;
     }
-  | { type: 'heatmap'; bookId: string | null; bookTitle: string };
+  | { type: 'heatmap'; bookId: string | null; bookTitle: string }
+  /* ---- M5 云同步与外部冲突 ---- */
+  | { type: 'import-cloud-workspace' }
+  | { type: 'cloud-updates' }
+  | { type: 'sync-conflict' }
+  | { type: 'unlink-cloud' }
+  | { type: 'external-deleted' };
 
 interface UiState {
   modal: ModalKind;
@@ -416,6 +425,7 @@ interface AppState {
   boot: () => Promise<void>;
   chooseWorkspace: (path: string) => Promise<void>;
   switchToWorkspace: (path: string) => Promise<void>;
+  importFromCloud: (cloudPath: string, localTargetPath: string) => Promise<CloudWorkspaceImportResult>;
   refreshWorkspace: () => Promise<void>;
   enterLibrary: () => void;
   enterWorkbench: () => void;
@@ -436,6 +446,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       void useSettingsStore.getState().loadSystemFonts();
       if (result.workspace) {
         set({ workspace: result.workspace, route: 'library' });
+        const checkOnOpen = result.workspaceState?.syncTarget?.checkOnOpen ?? true;
+        void useSyncStore
+          .getState()
+          .onWorkspaceMounted(result.workspace.workspacePath, checkOnOpen);
       } else {
         set({ workspace: null, route: 'onboarding' });
       }
@@ -450,6 +464,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const snapshot = await selectOrCreateWorkspace(path);
       set({ workspace: snapshot, route: 'library', bootError: null });
       toast(`已挂载书库：${snapshot.workspacePath}`, 'success');
+      const sync = useSyncStore.getState();
+      sync.resetForWorkspaceSwitch();
+      void sync.onWorkspaceMounted(snapshot.workspacePath, false);
     } finally {
       set({ busy: false });
     }
@@ -458,11 +475,33 @@ export const useAppStore = create<AppState>((set, get) => ({
   switchToWorkspace: async (path) => {
     const current = get().workspace?.workspacePath;
     if (current === path) return;
+    if (useSyncStore.getState().hasBlockingConflicts()) {
+      useUiStore.getState().openModal({
+        type: useSyncStore.getState().externalDeleted.length > 0 ? 'external-deleted' : 'sync-conflict',
+      });
+      throw { code: 'UNRESOLVED_CONFLICT_BLOCKING' };
+    }
     set({ busy: true });
     try {
       const snapshot = await switchWorkspace(path);
       set({ workspace: snapshot, route: 'library' });
+      useSyncStore.getState().resetForWorkspaceSwitch();
+      void useSyncStore.getState().onWorkspaceMounted(snapshot.workspacePath, true);
       toast(`已切换到书库：${snapshot.workspacePath}`, 'success');
+    } finally {
+      set({ busy: false });
+    }
+  },
+
+  importFromCloud: async (cloudPath, localTargetPath) => {
+    set({ busy: true });
+    try {
+      const res = await importWorkspaceFromCloudIpc(cloudPath, localTargetPath);
+      useSettingsStore.getState().setInitialConfig(res.config);
+      set({ workspace: res.workspace, route: 'library', bootError: null });
+      await useSyncStore.getState().applyOverview(res.syncOverview);
+      toast(`已从云端导入 ${res.importedBooks} 部作品至 ${res.workspace.workspacePath}，并自动关联云备份目录`, 'success');
+      return res;
     } finally {
       set({ busy: false });
     }

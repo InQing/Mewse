@@ -517,6 +517,31 @@ pub fn restore_snapshot(
     now_ms: i64,
     date_key: &str,
 ) -> Result<SnapshotRestoreResult> {
+    let coordinator = SaveCoordinator::new();
+    restore_snapshot_with_coordinator(
+        &coordinator,
+        workspace_root,
+        book_id,
+        doc_id,
+        snap_id,
+        device_id,
+        now_ms,
+        date_key,
+    )
+}
+
+/// 复用共享 [`SaveCoordinator`] 执行快照回退，使内部写入锁（`EchoGuard`）与写盘锁生效。
+#[allow(clippy::too_many_arguments)]
+pub fn restore_snapshot_with_coordinator(
+    coordinator: &SaveCoordinator,
+    workspace_root: &Path,
+    book_id: &str,
+    doc_id: &str,
+    snap_id: &str,
+    device_id: &str,
+    now_ms: i64,
+    date_key: &str,
+) -> Result<SnapshotRestoreResult> {
     let payload = read_snapshot(workspace_root, book_id, doc_id, snap_id)?;
     let current = read_doc_content(workspace_root, book_id, doc_id)?;
 
@@ -535,7 +560,6 @@ pub fn restore_snapshot(
         None,
     )?;
 
-    let coordinator = SaveCoordinator::new();
     let saved = coordinator.save_document_with_date(
         workspace_root,
         device_id,

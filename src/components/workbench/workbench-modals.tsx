@@ -12,11 +12,10 @@ import {
 import { FieldLabel, Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { executeImport, getBookTree, pickDirectory, pickTextFiles, previewImport } from '@/services/ipc';
-import { toast } from '@/stores';
+import { toast, useAppStore, useUiStore } from '@/stores';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { ImportMode, ImportPreview } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
-import { useAppStore } from '@/stores';
 
 /* ------------------------------ 新建卷 ------------------------------ */
 
@@ -521,18 +520,31 @@ export function ImportPreviewModal({
           {error && <p className="m-0 text-[12.5px] text-[var(--danger)]">{error}</p>}
         </div>
 
-        <ModalFooter>
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => void submit()}
-            disabled={submitting || loading || !preview || preview.items.length === 0}
-          >
-            <Upload className="size-4" aria-hidden />
-            {submitting ? '正在导入…' : `确认导入${preview ? ` ${preview.items.length} 项` : ''}`}
-          </Button>
+        <ModalFooter className="justify-between">
+          {isBookImport ? (
+            <button
+              type="button"
+              onClick={() => useUiStore.getState().openModal({ type: 'import-cloud-workspace' })}
+              className="mr-auto text-[12.5px] text-[var(--muted)] underline-offset-2 transition-colors hover:text-[var(--ink)] hover:underline"
+            >
+              改为导入整座云端书库 ›
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex items-center gap-2.5">
+            <Button variant="secondary" onClick={onClose} disabled={submitting}>
+              取消
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void submit()}
+              disabled={submitting || loading || !preview || preview.items.length === 0}
+            >
+              <Upload className="size-4" aria-hidden />
+              {submitting ? '正在导入…' : `确认导入${preview ? ` ${preview.items.length} 项` : ''}`}
+            </Button>
+          </div>
         </ModalFooter>
       </ModalContent>
     </Modal>

@@ -11,6 +11,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,7 @@ use crate::book::meta::{
 use crate::book::tree::{new_id, BookTree, BookTreeStore, NodeParent};
 use crate::error::{io_err, MewseError, Result};
 use crate::fs::atomic::{atomic_write, rename_path_robust};
+use crate::fs::echo_guard::EchoGuard;
 use crate::fs::naming::{chapter_prefix, sanitize_title, unique_name, volume_prefix};
 
 /// 回收站索引文件名（位于 `_trash/<trashId>/trash.json`）。
@@ -65,6 +67,9 @@ impl TrashKind {
 pub struct TrashEntry {
     pub trash_id: String,
     pub kind: TrashKind,
+    /// 草稿/章节被删除前的 `docId`（用于彻底删除时精准清理快照与跨端恢复关联；旧数据可能为空）。
+    #[serde(default)]
+    pub doc_id: Option<String>,
     pub title: String,
     /// 草稿/章节为 `None`；整卷为被删卷的 `volumeId`。
     pub original_parent_id: Option<String>,
@@ -261,17 +266,7 @@ fn purge_entry_files(layout: &BookLayout, entry: &TrashEntry) -> Result<()> {
     let doc_ids: Vec<&str> = if entry.kind == TrashKind::Volume {
         entry.chapters.iter().map(|c| c.doc_id.as_str()).collect()
     } else {
-        entry
-            .file_name
-            .as_deref()
-            .map(|_| {
-                entry
-                    .original_parent_id
-                    .iter()
-                    .map(String::as_str)
-                    .collect()
-            })
-            .unwrap_or_default()
+        entry.doc_id.as_deref().into_iter().collect()
     };
     for doc_id in doc_ids {
         let dir = snapshots.join(doc_id);
@@ -291,7 +286,31 @@ pub fn soft_delete_doc(
     doc_id: &str,
     now: i64,
 ) -> Result<(BookTree, TrashEntry)> {
-    let mut store = BookTreeStore::open(workspace_root, book_id)?;
+    soft_delete_doc_inner(workspace_root, book_id, doc_id, now, None)
+}
+
+/// 带回声抑制的软删除文档。
+pub fn soft_delete_doc_with_echo(
+    workspace_root: &Path,
+    book_id: &str,
+    doc_id: &str,
+    now: i64,
+    echo_guard: Arc<EchoGuard>,
+) -> Result<(BookTree, TrashEntry)> {
+    soft_delete_doc_inner(workspace_root, book_id, doc_id, now, Some(echo_guard))
+}
+
+fn soft_delete_doc_inner(
+    workspace_root: &Path,
+    book_id: &str,
+    doc_id: &str,
+    now: i64,
+    echo_guard: Option<Arc<EchoGuard>>,
+) -> Result<(BookTree, TrashEntry)> {
+    let mut store = match echo_guard {
+        Some(guard) => BookTreeStore::open_with_echo(workspace_root, book_id, guard)?,
+        None => BookTreeStore::open(workspace_root, book_id)?,
+    };
     let (parent, volume_id, node) = store
         .find_doc(doc_id)
         .ok_or_else(|| MewseError::workspace_not_found(format!("文档 {doc_id} 不在当前作品中")))?;
@@ -311,6 +330,7 @@ pub fn soft_delete_doc(
 
     // 先搬文件，再写索引；搬失败则清理空目录并保持原状。
     let archived_name = node.file_name.clone();
+    store.echo_op(&source);
     if source.is_file() {
         if let Err(err) = rename_path_robust(&source, &dir.join(&archived_name)) {
             let _ = fs::remove_dir_all(&dir);
@@ -324,6 +344,7 @@ pub fn soft_delete_doc(
             NodeParent::Drafts => TrashKind::Draft,
             NodeParent::Volume => TrashKind::Chapter,
         },
+        doc_id: Some(node.doc_id.clone()),
         title: node.title.clone(),
         original_parent_id: volume_id.clone(),
         original_parent_title: parent_title,
@@ -372,7 +393,31 @@ pub fn soft_delete_volume(
     volume_id: &str,
     now: i64,
 ) -> Result<(BookTree, TrashEntry)> {
-    let mut store = BookTreeStore::open(workspace_root, book_id)?;
+    soft_delete_volume_inner(workspace_root, book_id, volume_id, now, None)
+}
+
+/// 带回声抑制的软删除整卷。
+pub fn soft_delete_volume_with_echo(
+    workspace_root: &Path,
+    book_id: &str,
+    volume_id: &str,
+    now: i64,
+    echo_guard: Arc<EchoGuard>,
+) -> Result<(BookTree, TrashEntry)> {
+    soft_delete_volume_inner(workspace_root, book_id, volume_id, now, Some(echo_guard))
+}
+
+fn soft_delete_volume_inner(
+    workspace_root: &Path,
+    book_id: &str,
+    volume_id: &str,
+    now: i64,
+    echo_guard: Option<Arc<EchoGuard>>,
+) -> Result<(BookTree, TrashEntry)> {
+    let mut store = match echo_guard {
+        Some(guard) => BookTreeStore::open_with_echo(workspace_root, book_id, guard)?,
+        None => BookTreeStore::open(workspace_root, book_id)?,
+    };
     let volume = store
         .find_volume(volume_id)
         .ok_or_else(|| MewseError::workspace_not_found(format!("卷 {volume_id} 不在当前作品中")))?;
@@ -383,6 +428,12 @@ pub fn soft_delete_volume(
     }
     let layout = BookLayout::new(&store.root);
     let source = layout.volume_dir(&volume.folder_name);
+    let mut echo_paths = vec![source.clone()];
+    for ch in &volume.chapters {
+        echo_paths.push(source.join(&ch.file_name));
+    }
+    store.echo_ops(echo_paths);
+
     let trash_id = new_id("trash");
     let dir = entry_dir(&layout, &trash_id);
     fs::create_dir_all(&dir).map_err(|e| io_err("创建回收站条目目录失败", &e))?;
@@ -397,6 +448,7 @@ pub fn soft_delete_volume(
     let entry = TrashEntry {
         trash_id,
         kind: TrashKind::Volume,
+        doc_id: None,
         title: volume.title.clone(),
         original_parent_id: None,
         original_parent_title: "正文卷列表".to_string(),
@@ -580,7 +632,40 @@ pub fn restore_trash_item(
     target: Option<RestoreTarget>,
     now: i64,
 ) -> Result<RestoreResult> {
-    let mut store = BookTreeStore::open(workspace_root, book_id)?;
+    restore_trash_item_inner(workspace_root, book_id, trash_id, target, now, None)
+}
+
+/// 带回声抑制的恢复回收站条目。
+pub fn restore_trash_item_with_echo(
+    workspace_root: &Path,
+    book_id: &str,
+    trash_id: &str,
+    target: Option<RestoreTarget>,
+    now: i64,
+    echo_guard: Arc<EchoGuard>,
+) -> Result<RestoreResult> {
+    restore_trash_item_inner(
+        workspace_root,
+        book_id,
+        trash_id,
+        target,
+        now,
+        Some(echo_guard),
+    )
+}
+
+fn restore_trash_item_inner(
+    workspace_root: &Path,
+    book_id: &str,
+    trash_id: &str,
+    target: Option<RestoreTarget>,
+    now: i64,
+    echo_guard: Option<Arc<EchoGuard>>,
+) -> Result<RestoreResult> {
+    let mut store = match echo_guard {
+        Some(guard) => BookTreeStore::open_with_echo(workspace_root, book_id, guard)?,
+        None => BookTreeStore::open(workspace_root, book_id)?,
+    };
     let layout = BookLayout::new(&store.root);
     let entry = load_entry(&layout, trash_id)?;
     let dir = entry_dir(&layout, trash_id);
@@ -614,6 +699,11 @@ fn restore_volume(
     let archived = entry.folder_name.as_deref().unwrap_or_default();
     let from = dir.join(archived);
     let to = layout.volume_dir(&folder_name);
+    let mut echo_paths = vec![to.clone()];
+    for ch in &entry.chapters {
+        echo_paths.push(to.join(&ch.file_name));
+    }
+    store.echo_ops(echo_paths);
     if from.is_dir() {
         rename_path_robust(&from, &to)?;
     } else {
@@ -695,6 +785,7 @@ fn restore_doc(
         &crate::fs::naming::existing_names(&dest_dir),
     );
     let dest = dest_dir.join(&next_name);
+    store.echo_op(&dest);
     if archived.is_file() {
         rename_path_robust(&archived, &dest)?;
     } else {
@@ -702,8 +793,12 @@ fn restore_doc(
     }
 
     // 恢复只还原归属与总字数，原有字数直接固化到 countedBaseline。
+    let restored_doc_id = match entry.doc_id.as_deref() {
+        Some(id) if !id.is_empty() && store.find_doc(id).is_none() => id.to_string(),
+        _ => new_id("doc"),
+    };
     let node = DocNode {
-        doc_id: new_id("doc"),
+        doc_id: restored_doc_id,
         title,
         file_name: next_name,
         order,
@@ -1078,6 +1173,10 @@ mod tests {
         assert_eq!(result.removed, 1);
         assert!(result.failed.is_empty());
         assert!(!trash_dir.exists());
+        assert!(
+            !snapshot_dir.exists(),
+            "彻底删除单章必须同步清理其 _meta/snapshots/<docId> 快照目录"
+        );
         assert!(list_trash(dir.path(), &book_id, T0)
             .unwrap()
             .items

@@ -54,6 +54,8 @@ export interface DocumentSession {
   cursor: DocCursor | null;
   saveState: SaveState;
   saveError: string | null;
+  /** 外部/云端冲突或外部删除待裁决时冻结自动保存，防止静默覆盖外部或本地正文。 */
+  saveFrozen?: boolean;
 }
 
 const AUTO_SAVE_DELAY_MS = 900;
@@ -119,6 +121,20 @@ interface DocumentSessionState {
   discardUnsavedChanges: (docId: string) => void;
   /** 用外部正文（历史快照回退）覆盖会话并进入待保存态。 */
   applyExternalContent: (docId: string, content: string) => void;
+  /** 外部/云端 Clean 热更新回灌（直接校准持久态与基准，不触发 Dirty 与重复落盘）。 */
+  applyCleanExternalReload: (
+    docId: string,
+    payload: {
+      content: string;
+      contentHash: string;
+      wordCount: number;
+      cjkCount: number;
+      bookTotalWords?: number;
+      todayDocDelta?: number;
+    },
+  ) => void;
+  freezeForConflict: (docId: string) => void;
+  unfreezeDoc: (docId: string) => void;
   evictDocs: (docIds: string[]) => void;
   clearBookSessions: () => void;
 
@@ -236,7 +252,7 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
     }));
 
     clearTimer(autoSaveTimers, docId);
-    if (nextState === 'clean') {
+    if (nextState === 'clean' || current.saveFrozen) {
       return;
     }
     if (typeof window !== 'undefined') {
@@ -386,6 +402,9 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
         pendingSaves.delete(docId);
         const session = get().sessions[docId];
         if (!session) return true;
+        if (session.saveFrozen) {
+          return false;
+        }
         if (session.content === session.persistedContent && session.saveState !== 'error') {
           set((state) => {
             const cur = state.sessions[docId];
@@ -483,6 +502,9 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
   flushBeforeSwitch: async (docId) => {
     const session = get().sessions[docId];
     if (!session) return { ok: true, error: null };
+    if (session.saveFrozen) {
+      return { ok: false, error: '当前章节存在未解决的版本冲突或外部删除，请先处理后再切换' };
+    }
     if (session.saveState === 'error') {
       // 如果上次保存报错，切章前尝试再次拯救一次；仍失败则阻断切章
       const ok = await get().saveNow(docId);
@@ -509,8 +531,21 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
     if (!workspacePath || dirty.length === 0) {
       return { succeeded: [], failed: [], allSaved: true };
     }
+    const frozen = dirty.filter((s) => s.saveFrozen);
+    const writableDirty = dirty.filter((s) => !s.saveFrozen);
+    const frozenFailures = frozen.map((s) => ({
+      bookId: s.bookId,
+      docId: s.docId,
+      error: {
+        code: 'UNRESOLVED_CONFLICT_BLOCKING' as const,
+        detail: { message: '存在未处理的版本冲突，已冻结自动保存' },
+      },
+    }));
+    if (writableDirty.length === 0) {
+      return { succeeded: [], failed: frozenFailures, allSaved: false };
+    }
 
-    const items: SaveDocumentInput[] = dirty.map((s) => ({
+    const items: SaveDocumentInput[] = writableDirty.map((s) => ({
       bookId: s.bookId,
       docId: s.docId,
       content: s.content,
@@ -518,6 +553,8 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
     }));
 
     const result = await flushAllDirtyDocuments(workspacePath, items);
+    result.failed = [...frozenFailures, ...result.failed];
+    result.allSaved = result.failed.length === 0;
     set((state) => {
       const nextSessions = { ...state.sessions };
       for (const ok of result.succeeded) {
@@ -589,6 +626,7 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
           bookTotalWords: Math.max(0, current.persistedBookTotalWords + liveDelta),
           saveState: content === current.persistedContent ? 'clean' : 'dirty',
           saveError: null,
+          saveFrozen: false,
         },
       },
     }));
@@ -600,6 +638,73 @@ export const useDocumentSessionStore = create<DocumentSessionState>((set, get) =
       }, AUTO_SAVE_DELAY_MS);
       autoSaveTimers.set(docId, timer);
     }
+  },
+
+  applyCleanExternalReload: (docId, payload) => {
+    clearTimer(autoSaveTimers, docId);
+    pendingSaves.delete(docId);
+    set((state) => {
+      const current = state.sessions[docId];
+      if (!current) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [docId]: {
+            ...current,
+            content: payload.content,
+            persistedContent: payload.content,
+            savedHash: payload.contentHash,
+            lastSavedAt: Date.now(),
+            wordCount: payload.wordCount,
+            cjkCount: payload.cjkCount,
+            persistedWordCount: payload.wordCount,
+            ...(payload.todayDocDelta !== undefined
+              ? {
+                  todayDocDelta: payload.todayDocDelta,
+                  persistedTodayDelta: payload.todayDocDelta,
+                }
+              : {}),
+            ...(payload.bookTotalWords !== undefined
+              ? {
+                  bookTotalWords: payload.bookTotalWords,
+                  persistedBookTotalWords: payload.bookTotalWords,
+                }
+              : {}),
+            saveState: 'clean',
+            saveError: null,
+            saveFrozen: false,
+          },
+        },
+      };
+    });
+  },
+
+  freezeForConflict: (docId) => {
+    clearTimer(autoSaveTimers, docId);
+    pendingSaves.delete(docId);
+    set((state) => {
+      const current = state.sessions[docId];
+      if (!current) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [docId]: { ...current, saveFrozen: true },
+        },
+      };
+    });
+  },
+
+  unfreezeDoc: (docId) => {
+    set((state) => {
+      const current = state.sessions[docId];
+      if (!current || !current.saveFrozen) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [docId]: { ...current, saveFrozen: false },
+        },
+      };
+    });
   },
 
   evictDocs: (docIds) => {

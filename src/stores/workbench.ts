@@ -21,11 +21,14 @@ import {
   reorderOrMoveNodes,
   restoreTrashItem as restoreTrashItemIpc,
   saveBookViewState,
+  setWatcherOpenDocs,
   softDeleteNode,
   softDeleteVolume,
+  stopBookWatcher,
 } from '@/services/ipc';
 import { toast, useAppStore, useUiStore } from '@/stores';
 import { registerDocSavedListener, useDocumentSessionStore } from '@/stores/document-session';
+import { useSyncStore } from '@/stores/sync';
 import type {
   BookTree,
   DocumentBody,
@@ -161,6 +164,14 @@ function workspacePath(): string {
   return workspace.workspacePath;
 }
 
+/** 同步当前单/双栏打开着的文档 ID 集合给后端 File Watcher。 */
+function syncOpenDocsToWatcher(state: WorkbenchState): void {
+  const ids = new Set<string>();
+  if (state.activeDocId) ids.add(state.activeDocId);
+  if (state.splitOpen && state.referenceDocId) ids.add(state.referenceDocId);
+  void setWatcherOpenDocs([...ids]).catch(() => {});
+}
+
 /** 自动快照检查（切章/切作品/关闭前各调用一次；失败静默，绝不阻断写作）。 */
 async function maybeAutoSnapshotForDoc(docId: string): Promise<void> {
   const bookId = useWorkbenchStore.getState().bookId;
@@ -266,6 +277,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       // 自动打开第一篇可用文档，便于立刻落笔。
       const first = tree.drafts[0]?.docId ?? tree.volumes[0]?.chapters[0]?.docId ?? null;
       if (first) await get().setActiveDoc(first);
+      syncOpenDocsToWatcher(get());
+
+      // 若已关联云备份目录且开启打开检测，进入作品时自动做一次轻量一致检查。
+      const sync = useSyncStore.getState();
+      if (sync.overview.cloudPath && sync.overview.checkOnOpen) {
+        void sync.refreshOverview(true, { promptUpdates: true });
+      }
     } catch (error) {
       set({ loading: false });
       toast(`打开作品失败：${describeError(error)}`, 'danger');
@@ -273,6 +291,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   requestCloseBook: async (force = false) => {
+    if (!force && useSyncStore.getState().hasBlockingConflicts()) {
+      useUiStore.getState().openModal({
+        type: useSyncStore.getState().externalDeleted.length > 0 ? 'external-deleted' : 'sync-conflict',
+      });
+      return false;
+    }
+
     const currentId = get().activeDocId;
     const referenceId = get().splitOpen ? get().referenceDocId : null;
     const sessionStore = useDocumentSessionStore.getState();
@@ -311,6 +336,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   },
 
   closeBook: () => {
+    void stopBookWatcher().catch(() => {});
+    void setWatcherOpenDocs([]).catch(() => {});
     useDocumentSessionStore.getState().clearBookSessions();
     useUiStore.getState().setDrawer('none');
     useUiStore.getState().closeFindPanel();
@@ -379,6 +406,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
         sessionStore.setActiveDocId(null);
         set({ activeDocId: null, document: null });
       }
+      syncOpenDocsToWatcher(get());
       return true;
     }
     const bookId = get().bookId;
@@ -391,6 +419,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (pane === 'reference' ? get().referenceDocId === docId : get().activeDocId === docId) {
         if (pane === 'main') set({ document, documentLoading: false });
         else set({ activeDocId: get().activeDocId });
+        syncOpenDocsToWatcher(get());
         await maybeAutoSnapshotForDoc(docId);
         return true;
       }
@@ -411,11 +440,13 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
     set({ splitOpen: true });
     await get().setReferenceDoc(candidate);
+    syncOpenDocsToWatcher(get());
     get().persistBookViewState();
   },
 
   closeSplit: () => {
     set({ splitOpen: false });
+    syncOpenDocsToWatcher(get());
     get().persistBookViewState();
   },
 

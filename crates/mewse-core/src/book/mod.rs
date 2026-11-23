@@ -22,7 +22,8 @@ pub use meta::{
 };
 pub use trash::{
     empty_trash, list_trash, open_book_tree, preview_trash_item, purge_trash_items,
-    restore_guidance, restore_trash_item, soft_delete_doc, soft_delete_volume, PurgeResult,
+    restore_guidance, restore_trash_item, restore_trash_item_with_echo, soft_delete_doc,
+    soft_delete_doc_with_echo, soft_delete_volume, soft_delete_volume_with_echo, PurgeResult,
     RestoreGuidance, RestoreResult, RestoreTarget, TrashEntry, TrashItem, TrashKind, TrashListing,
     VolumeOption,
 };
