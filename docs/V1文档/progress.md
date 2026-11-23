@@ -244,7 +244,9 @@
   - 补齐 16 项同步与监听 IPC 命令及 `watcher:fs-event` / `sync:status-changed` / `sync:cloud-updates-detected` / `sync:conflict-detected` / `trash:auto-purged` 事件桥接；
   - 首次引导页新增「从云端备份目录导入书库到本地」入口；书架页工作区栏新增云备份状态胶囊；工作台状态栏新增极简云朵状态指示（绿/暖橙圆点 + 悬停明细）；
   - 实现「云备份与同步」浮层（关联/更换/解除、三项计数、立即同步、同步记录、打开检测与自动拉取偏好）、云端更新确认弹窗（覆盖前强制生成 `pre_cloud_update` 快照）、单端缺失显式抉择、以及双端/外部三选一冲突 Diff 弹窗（任选一侧均自动将另一方写入历史快照或另存草稿箱）；
-  - 对齐 Windows / macOS 快捷键展示与触发（`Cmd+Option+F` 替换、`Ctrl+Cmd+F` 专注）。
+  - 对齐 Windows / macOS 快捷键展示与触发（`Cmd+Option+F` 替换、`Ctrl+Cmd+F` 专注）；
+  - **状态栏语义修正**：移除状态栏的「草稿 N · 章节 M」全书规模统计（原实现易被误读为“当前章节”，且不在 UI 设计 §4.3 的规定范围内），改为显示当前文档位置（卷名 / 章序，草稿为「灵感与草稿箱 / 草稿 001」），与顶栏面包屑、编辑区位置标签共用 `activeLocation` 单一数据源；全书规模由字数明细卡片的「全书总字数」承担；
+  - **云朵图标随健康度切换**（`sync-popover.tsx` 的 `SyncCloudIcon`）：正常与同步中使用 `Cloud`，未关联/冲突/云目录不可写/待确认等异常态切换为 `CloudOff`（云形 + 斜杠），与圆点颜色叠加表达六种同步状态；实测排除 `cloud-exclamation-point`、`cloud-sync`、`cloud-backup` 等细线变体——在状态栏 13–14px 常驻尺寸下会糊成一团。
 
 ### 自动化验证
 

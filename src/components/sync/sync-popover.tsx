@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Cloud,
+  CloudOff,
   Folder,
   RefreshCw,
   X,
@@ -115,6 +116,18 @@ function formatSyncTime(ts: number | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * 云朵图标按同步健康度切换（UI 设计 §5.4.2「云图标 + 状态圆点」的语义强化）：
+ * - 正常/同步中：实心云 `Cloud`，表示云端可用；
+ * - 任一异常（未关联、冲突、云目录不可写、待确认）：`CloudOff`「断开的云」，
+ *   与暖橙色圆点共同提示「此刻不可依赖云端」，同时避开 13–14px 下会糊成一团的
+ *   `cloud-exclamation-point` / `cloud-sync` 等细线变体。
+ */
+function SyncCloudIcon({ isOk, className }: { isOk: boolean; className?: string }) {
+  const Icon = isOk ? Cloud : CloudOff;
+  return <Icon className={className} aria-hidden />;
+}
+
 /** 底部状态栏极简云朵状态按钮（仅云图标 + 圆点，悬停显示说明，点击唤起「云备份与同步」浮层）。 */
 export function WorkbenchSyncIndicator() {
   const overview = useSyncStore((state) => state.overview);
@@ -146,7 +159,7 @@ export function WorkbenchSyncIndicator() {
             open && 'bg-[var(--hover)] text-[var(--ink)]',
           )}
         >
-          <Cloud className="size-3.5" aria-hidden />
+          <SyncCloudIcon isOk={meta.isOk} className="size-3.5" />
           <span
             aria-hidden
             className={cn(
@@ -206,7 +219,7 @@ export function LibrarySyncPill() {
             open && 'border-[var(--p-action)] bg-[var(--hover)]',
           )}
         >
-          <Cloud className="size-3.5 text-[var(--muted)]" aria-hidden />
+          <SyncCloudIcon isOk={meta.isOk} className="size-3.5 text-[var(--muted)]" />
           <span
             aria-hidden
             className={cn(

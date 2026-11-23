@@ -51,7 +51,7 @@ import { formatForPublish } from '@/utils/publishFormat';
  * - 顶部全局快捷栏（整书/全局级）：返回书架、作品名、全书检索、主题切换、正文排版、发布预设、导入章节；
  * - 左侧三段式目录树：草稿箱 / 卷→章 / 180 天回收站；
  * - 中央写作区：单章位置与轻量工具栏（查找、导出本章、复制本章）+ 独立标题栏 + Headless Tiptap 正文画布；
- * - 底部状态栏：独立保存状态机（已保存 / 待保存 / 保存中… / 保存异常）+ 本章字数明细。
+ * - 底部状态栏：独立保存状态机（已保存 / 待保存 / 保存中… / 保存异常）+ 云端同步指示 + 当前文档位置 + 本章字数明细。
  */
 export function WorkbenchPage({ book }: { book: BookSummary }) {
   const sidebarCollapsed = useWorkbenchStore((state) => state.sidebarCollapsed);
@@ -485,16 +485,26 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
       {focusMode ? null : (
         <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <SaveStatusIndicator />
             <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
             <WorkbenchSyncIndicator />
             <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
-            <span className="hidden items-center gap-1.5 sm:flex">
-              <FileText className="size-3.5" aria-hidden />
-              {tree
-                ? `草稿 ${tree.drafts.length} · 章节 ${tree.volumes.reduce((sum, v) => sum + v.chapters.length, 0)}`
-                : '加载中…'}
+            {/* 当前文档位置：与顶栏面包屑、编辑区位置标签同源（activeLocation），避免二次推导。 */}
+            <span
+              className="hidden min-w-0 items-center gap-1.5 sm:flex"
+              title={activeLocation ? `${activeLocation.parentLabel} / ${activeLocation.orderLabel}` : undefined}
+            >
+              <FileText className="size-3.5 shrink-0" aria-hidden />
+              {activeLocation ? (
+                <span className="truncate">
+                  {activeLocation.parentLabel}
+                  <span className="px-1.5 opacity-60">/</span>
+                  {activeLocation.orderLabel}
+                </span>
+              ) : (
+                <span>未打开文档</span>
+              )}
             </span>
           </div>
 
