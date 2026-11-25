@@ -116,5 +116,7 @@ Mewse/
 - **含逗号的 `color-mix()` 任意值工具类不会生效**：`bg-[color-mix(in_srgb,var(--a)_90%,var(--b))]` 实测计算为透明。单值任意色（`bg-[var(--card)]`）正常。需要 hover 变色时用内联样式。
 - **pnpm 11+ 的构建白名单键名是 `allowBuilds`（对象），不是 `onlyBuiltDependencies`（列表）**：旧键被静默忽略，症状是全新克隆时 `pnpm install` 直接失败（`ERR_PNPM_IGNORED_BUILDS`）。配置写在 `pnpm-workspace.yaml`。
 - **不要用 `Write` 整体覆盖 `package.json`**：会丢掉 `dependencies` / `devDependencies`，必须用 `pnpm add` 增删或先读取再局部编辑。
+- **`src-tauri/Cargo.toml` 的 `crate-type` 只能是 `["rlib"]`**：桌面端只链接 rlib。模板默认的 `cdylib` / `staticlib` 仅供移动端使用，而本项目未启用移动端（`src-tauri/gen/` 下无 `android`、`apple`）。在 Windows GNU 目标上，`cdylib` 会让 rustc 生成十万级符号的导出表，超出 PE 导出序号 65535 上限，链接报 `export ordinal too large`，且换 lld 链接器也只是变成 `too many exported symbols`。包装链接器 / `--exclude-all-symbols` 均无法解决（`list.def` 优先级更高，且会连带破坏 proc-macro 的 DLL 导出）。若日后要恢复移动端构建，需改用 MSVC 工具链。
+- **工作区带 Windows Low 完整性标签会让桌面端启动即崩**：症状是窗口一闪而过，stderr 报 `Failed to setup app: Access is denied. (os error 5)`。因为 Windows 会把该路径下启动的进程降级为低完整性，导致无法在 `%LOCALAPPDATA%\com.mewse.app` 初始化 WebView2 数据目录。修复：`icacls "<项目根目录>" /setintegritylevel "(OI)(CI)Medium" /T /C`。
 - `encoding_rs::decode` 返回三元组 `(Cow<str>, &Encoding, bool)`，第二个是实际使用的编码而非 `bool`。
 ```

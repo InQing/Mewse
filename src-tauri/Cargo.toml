@@ -8,7 +8,13 @@ rust-version.workspace = true
 
 [lib]
 name = "mewse_app"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# 桌面端只需 rlib（main.rs 调用 mewse_app::run()）。
+#
+# Tauri 模板默认写入 ["staticlib", "cdylib", "rlib"]，那两种产物只为移动端
+# （gen/android、gen/apple）准备，本项目未启用移动端。在 Windows GNU 目标上，
+# cdylib 会让 rustc 生成十万级符号的导出表，超出 PE 导出序号 65535 上限，
+# 链接直接失败（export ordinal too large）。如需恢复移动端构建，再加回来即可。
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

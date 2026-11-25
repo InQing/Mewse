@@ -14,29 +14,86 @@ import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-/** 本机 Rust 工具链的已知安装根目录（可用环境变量覆盖）。 */
-const KNOWN_RUST_HOME = process.env.MEWSE_RUST_HOME ?? 'D:\\soft\\rust';
-const RUSTUP_HOME = path.join(KNOWN_RUST_HOME, 'rustup');
-const CARGO_HOME = path.join(KNOWN_RUST_HOME, 'cargo');
-const CARGO_BIN = path.join(CARGO_HOME, 'bin');
+/**
+ * Rust 工具链可能的位置，按优先级排列：
+ *   1. `MEWSE_RUST_HOME` 显式指定（最高优先级，便于非标准安装）；
+ *   2. 默认安装位置 `%USERPROFILE%\.cargo`（rustup 官方安装器的默认落点）；
+ *   3. 历史机器上的自定义位置 `D:\soft\rust`（保留兼容）。
+ *
+ * 每一项都描述「cargo 所在目录」与「rustup 所在目录」，因为非标准安装常把两者
+ * 拆在不同父目录下。
+ */
+function rustCandidates() {
+  const home = process.env.USERPROFILE ?? process.env.HOME ?? '';
+  const list = [];
+
+  if (process.env.MEWSE_RUST_HOME) {
+    list.push({
+      label: `MEWSE_RUST_HOME=${process.env.MEWSE_RUST_HOME}`,
+      cargoBin: path.join(process.env.MEWSE_RUST_HOME, 'cargo', 'bin'),
+      rustupHome: path.join(process.env.MEWSE_RUST_HOME, 'rustup'),
+      cargoHome: path.join(process.env.MEWSE_RUST_HOME, 'cargo'),
+    });
+  }
+
+  if (home) {
+    list.push({
+      label: '默认用户目录',
+      cargoBin: path.join(home, '.cargo', 'bin'),
+      rustupHome: path.join(home, '.rustup'),
+      cargoHome: path.join(home, '.cargo'),
+    });
+  }
+
+  list.push({
+    label: 'D:\\soft\\rust',
+    cargoBin: path.join('D:\\soft\\rust', 'cargo', 'bin'),
+    rustupHome: path.join('D:\\soft\\rust', 'rustup'),
+    cargoHome: path.join('D:\\soft\\rust', 'cargo'),
+  });
+
+  return list;
+}
+
+/** 在候选目录中挑第一个真正含有 cargo.exe 的。 */
+function pickCandidate() {
+  for (const candidate of rustCandidates()) {
+    if (fs.existsSync(path.join(candidate.cargoBin, 'cargo.exe'))) return candidate;
+  }
+  return null;
+}
 
 function ensureEnv() {
   const notes = [];
+  const candidate = pickCandidate();
 
-  if (!process.env.RUSTUP_HOME && fs.existsSync(RUSTUP_HOME)) {
-    process.env.RUSTUP_HOME = RUSTUP_HOME;
-    notes.push(`RUSTUP_HOME=${RUSTUP_HOME}`);
+  if (!candidate) return notes;
+
+  if (!process.env.RUSTUP_HOME && fs.existsSync(candidate.rustupHome)) {
+    process.env.RUSTUP_HOME = candidate.rustupHome;
+    notes.push(`RUSTUP_HOME=${candidate.rustupHome}`);
   }
-  if (!process.env.CARGO_HOME && fs.existsSync(CARGO_HOME)) {
-    process.env.CARGO_HOME = CARGO_HOME;
-    notes.push(`CARGO_HOME=${CARGO_HOME}`);
+  if (!process.env.CARGO_HOME && fs.existsSync(candidate.cargoHome)) {
+    process.env.CARGO_HOME = candidate.cargoHome;
+    notes.push(`CARGO_HOME=${candidate.cargoHome}`);
   }
 
   const pathParts = (process.env.PATH ?? '').split(path.delimiter);
-  if (!pathParts.some((p) => path.normalize(p) === path.normalize(CARGO_BIN))) {
-    if (fs.existsSync(path.join(CARGO_BIN, 'cargo.exe'))) {
-      process.env.PATH = [CARGO_BIN, process.env.PATH].filter(Boolean).join(path.delimiter);
-      notes.push(`PATH += ${CARGO_BIN}`);
+  if (!pathParts.some((p) => p && path.normalize(p) === path.normalize(candidate.cargoBin))) {
+    process.env.PATH = [candidate.cargoBin, process.env.PATH].filter(Boolean).join(path.delimiter);
+    notes.push(`PATH += ${candidate.cargoBin}`);
+  }
+
+  // Windows GNU 目标依赖 MinGW-w64 的链接器；MSYS2 的 ucrt64 是常见落点，
+  // 缺失时 rustc 会因为找不到链接器而失败，这里一并补齐。
+  if (process.platform === 'win32') {
+    for (const mingw of ['C:\\msys64\\ucrt64\\bin', 'C:\\msys64\\mingw64\\bin']) {
+      if (!fs.existsSync(path.join(mingw, 'x86_64-w64-mingw32-gcc.exe'))) continue;
+      const parts = (process.env.PATH ?? '').split(path.delimiter);
+      if (parts.some((p) => p && path.normalize(p) === path.normalize(mingw))) continue;
+      process.env.PATH = [mingw, process.env.PATH].filter(Boolean).join(path.delimiter);
+      notes.push(`PATH += ${mingw}`);
+      break;
     }
   }
 
@@ -121,9 +178,21 @@ function checkWindowsIntegrity() {
   );
 }
 
+/**
+ * 定位 cargo：先按已知安装位置查找，再沿当前 PATH 兜底。
+ * 仅依赖固定路径会在 Rust 装在别处时直接失效。
+ */
 function findCargo() {
-  const direct = path.join(CARGO_BIN, 'cargo.exe');
-  if (fs.existsSync(direct)) return direct;
+  const candidate = pickCandidate();
+  if (candidate) return path.join(candidate.cargoBin, 'cargo.exe');
+
+  for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of ['cargo.exe', 'cargo']) {
+      const full = path.join(dir, name);
+      if (fs.existsSync(full)) return full;
+    }
+  }
   return null;
 }
 
@@ -143,9 +212,15 @@ if (!cargo) {
       '请确认 Rust 已安装，然后重新运行：',
       '  pnpm tauri:dev',
       '',
-      `默认查找位置：${path.join(CARGO_BIN, 'cargo.exe')}`,
-      '若 Rust 装在其他位置，请设置环境变量 MEWSE_RUST_HOME 指向安装根目录，例如：',
-      '  $env:MEWSE_RUST_HOME="D:\\soft\\rust"',
+      '已查找的位置：',
+      ...rustCandidates().map((c) => `  - ${c.label}：${path.join(c.cargoBin, 'cargo.exe')}`),
+      '  - 以及当前 PATH 中的全部目录',
+      '',
+      '若 Rust 装在别处，请设置 MEWSE_RUST_HOME 指向安装根目录（其下应含 cargo\\bin\\cargo.exe），例如：',
+      '  $env:MEWSE_RUST_HOME="C:\\Users\\<你>\\.rustup-parent"',
+      '',
+      '安装 Rust 的最快方式（无需管理员权限）：',
+      '  winget install Rustlang.Rustup --scope user',
       '',
     ].join('\n'),
   );
