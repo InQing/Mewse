@@ -76,7 +76,7 @@ export function CloudUpdateModal({ onClose }: { onClose: () => void }) {
           {missing.map((item) => (
             <div
               key={item.relPath}
-              className="space-y-2 rounded-lg border border-[color-mix(in_srgb,var(--sync-warn)_40%,var(--line))] bg-[color-mix(in_srgb,var(--sync-warn)_8%,transparent)] px-3.5 py-3"
+              className="mewse-warn-box space-y-2 rounded-lg border px-3.5 py-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">

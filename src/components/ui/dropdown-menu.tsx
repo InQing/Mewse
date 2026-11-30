@@ -21,8 +21,7 @@ const DropdownMenuContent = React.forwardRef<
       ref={ref}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[176px] overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--card)] p-1.5 shadow-[var(--shadow)]',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95',
+        'mewse-popover-enter z-50 min-w-[176px] overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--card)] p-1.5 shadow-[var(--shadow)]',
         className,
       )}
       {...props}
@@ -39,10 +38,9 @@ const DropdownMenuItem = React.forwardRef<
     ref={ref}
     className={cn(
       'flex cursor-pointer select-none items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] outline-none transition-colors',
-      'data-[highlighted]:bg-[var(--hover)]',
       destructive
-        ? 'text-[var(--danger)] data-[highlighted]:bg-[color-mix(in_srgb,var(--danger)_10%,transparent)]'
-        : 'text-[var(--ink)]',
+        ? 'mewse-dropdown-danger'
+        : 'text-[var(--ink)] data-[highlighted]:bg-[var(--hover)]',
       'data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
       className,
     )}

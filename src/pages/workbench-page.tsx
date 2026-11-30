@@ -361,28 +361,51 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       ) : null}
 
       <div className="flex min-h-0 flex-1">
-        {focusMode ? null : sidebarCollapsed ? (
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed(false)}
-            title="展开作品目录"
-            aria-label="展开作品目录"
-            className="flex w-11 shrink-0 items-start justify-center border-r border-[var(--line)] pt-4 text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+        {focusMode ? null : (
+          <aside
+            aria-label="作品目录"
+            data-collapsed={sidebarCollapsed ? 'true' : 'false'}
+            className={cn(
+              'mewse-sidebar-shell relative shrink-0 overflow-hidden border-r border-[var(--line)]',
+              sidebarCollapsed ? 'w-11 bg-[var(--paper)]' : 'w-[248px] bg-[var(--sidebar)]',
+            )}
           >
-            <PanelLeftOpen className="size-4" aria-hidden />
-          </button>
-        ) : (
-          <aside className="w-[248px] shrink-0 border-r border-[var(--line)] bg-[var(--sidebar)]">
-            <WorkbenchTree
-              onRequestImport={() =>
-                openModal({
-                  type: 'import-preview',
-                  sourcePath: '',
-                  mode: 'chapters',
-                  bookId: book.bookId,
-                })
-              }
-            />
+            <div
+              aria-hidden={sidebarCollapsed}
+              inert={sidebarCollapsed || undefined}
+              className={cn(
+                'mewse-sidebar-content h-full w-[248px]',
+                sidebarCollapsed
+                  ? 'pointer-events-none -translate-x-5 opacity-0'
+                  : 'translate-x-0 opacity-100',
+              )}
+            >
+              <WorkbenchTree
+                onRequestImport={() =>
+                  openModal({
+                    type: 'import-preview',
+                    sourcePath: '',
+                    mode: 'chapters',
+                    bookId: book.bookId,
+                  })
+                }
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              title="展开作品目录"
+              aria-label="展开作品目录"
+              aria-hidden={!sidebarCollapsed}
+              tabIndex={sidebarCollapsed ? 0 : -1}
+              className={cn(
+                'absolute inset-0 flex items-start justify-center pt-4 text-[var(--muted)] transition-[opacity,background-color,color] duration-150 hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                sidebarCollapsed ? 'opacity-100' : 'pointer-events-none opacity-0',
+              )}
+            >
+              <PanelLeftOpen className="size-4" aria-hidden />
+            </button>
           </aside>
         )}
 

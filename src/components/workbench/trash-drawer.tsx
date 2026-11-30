@@ -76,21 +76,16 @@ export function TrashDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-[color-mix(in_srgb,var(--ink)_18%,transparent)]"
+        className="mewse-drawer-backdrop fixed inset-0 z-40"
         role="presentation"
         onClick={close}
       />
       <aside
         aria-label="回收站"
-        className="fixed inset-y-0 right-0 z-50 flex w-[min(520px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+        className="mewse-drawer-enter fixed inset-y-0 right-0 z-50 flex w-[min(520px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
       >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-5">
-          <div>
-            <h2 className="m-0 font-serif text-[17px] text-[var(--ink)]">回收站</h2>
-            <p className="m-0 mt-0.5 text-[12px] text-[var(--muted)]">
-              删除的草稿、章节与整卷在这里保留 180 天
-            </p>
-          </div>
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6">
+          <h2 className="m-0 font-serif text-[18px] font-medium text-[var(--ink)]">回收站</h2>
           <button
             type="button"
             onClick={close}
@@ -102,7 +97,7 @@ export function TrashDrawer() {
         </header>
 
         {items.length > 0 && (
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--line)] px-5 py-2.5 text-[12.5px] text-[var(--muted)]">
+          <div className="flex shrink-0 items-center justify-between border-b border-[var(--line)] px-6 py-2.5 text-[12.5px] text-[var(--muted)]">
             <label className="flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
@@ -139,17 +134,17 @@ export function TrashDrawer() {
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-          {loading && <p className="px-2 py-6 text-[13px] text-[var(--muted)]">读取中…</p>}
+          {loading && <p className="px-3 py-6 text-[13px] text-[var(--muted)]">读取中…</p>}
           {!loading && items.length === 0 && (
-            <p className="px-2 py-10 text-center text-[13px] text-[var(--muted)]">回收站是空的</p>
+            <p className="px-3 py-10 text-center text-[13px] text-[var(--muted)]">回收站是空的</p>
           )}
           <ul className="m-0 list-none p-0">
             {items.map((item) => (
               <li key={item.trashId} className="rounded-lg">
                 <div
                   className={cn(
-                    'flex items-start gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[var(--hover)]',
-                    item.remainingDays <= 7 && 'bg-[color-mix(in_srgb,var(--sync-warn)_10%,transparent)]',
+                    'flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-[var(--hover)]',
+                    item.remainingDays <= 7 && 'mewse-trash-expiring',
                   )}
                 >
                   <input
@@ -171,8 +166,10 @@ export function TrashDrawer() {
                       </span>
                     </span>
                     <span className="mt-0.5 block truncate text-[12px] text-[var(--muted)]">
-                      {item.location} · {formatEditedAt(item.deletedAt).replace('编辑', '删除')} · 剩余{' '}
-                      {item.remainingDays} 天
+                      {item.location} · {formatEditedAt(item.deletedAt).replace('编辑', '删除')} ·{' '}
+                      <span className={item.remainingDays <= 7 ? 'font-medium text-[var(--sync-warn)]' : undefined}>
+                        剩余 {item.remainingDays} 天
+                      </span>
                     </span>
                   </button>
                   <button
@@ -188,19 +185,24 @@ export function TrashDrawer() {
             ))}
           </ul>
         </div>
+
+        <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--line)] px-6 text-[11px] text-[var(--muted)]">
+          <span>删除的草稿、章节与整卷在这里保留 180 天</span>
+          <span className="tabular-nums">{items.length} 项</span>
+        </footer>
       </aside>
 
       {/* 只读预览浮层 */}
       {preview && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[color-mix(in_srgb,var(--ink)_28%,transparent)] p-6"
+          className="mewse-submodal-backdrop fixed inset-0 z-[60] flex items-center justify-center p-6"
           role="presentation"
           onClick={closePreview}
         >
           <div
             role="dialog"
             aria-label="回收站内容预览"
-            className="flex max-h-[80dvh] w-[min(720px,100%)] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+            className="mewse-modal-enter flex max-h-[80dvh] w-[min(720px,100%)] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[var(--line)] px-5 py-4">
@@ -252,14 +254,14 @@ export function TrashDrawer() {
       {/* 恢复去向引导：原卷已删除或仍在回收站时出现 */}
       {guidance && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[color-mix(in_srgb,var(--ink)_32%,transparent)] p-6"
+          className="mewse-submodal-backdrop fixed inset-0 z-[70] flex items-center justify-center p-6"
           role="presentation"
           onClick={clearGuidance}
         >
           <div
             role="dialog"
             aria-label="选择恢复位置"
-            className="w-[min(460px,100%)] rounded-xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[var(--shadow)]"
+            className="mewse-modal-enter w-[min(460px,100%)] rounded-xl border border-[var(--line)] bg-[var(--card)] p-6 shadow-[var(--shadow)]"
             onClick={(event) => event.stopPropagation()}
           >
             <h3 className="m-0 font-serif text-[18px] text-[var(--ink)]">恢复到哪里？</h3>

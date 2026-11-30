@@ -62,14 +62,13 @@ export function TypographyDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 z-40"
-        style={{ background: 'color-mix(in srgb, var(--ink) 18%, transparent)' }}
+        className="mewse-drawer-backdrop fixed inset-0 z-40"
         role="presentation"
         onClick={() => setDrawer('none')}
       />
       <aside
         aria-label="正文排版"
-        className="fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+        className="mewse-drawer-enter fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6">
           <h2 className="m-0 font-serif text-[18px] font-medium text-[var(--ink)]">正文排版</h2>
@@ -270,6 +269,7 @@ function RangeRow({
   value: number;
   onChange: (value: number) => void;
 }) {
+  const percent = max > min ? Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100)) : 0;
   return (
     <div className="mt-5">
       <div className="mb-2 flex items-center justify-between text-[12px]">
@@ -288,6 +288,7 @@ function RangeRow({
         step={step}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
+        style={{ '--range-progress': `${percent}%` } as React.CSSProperties}
         className="mewse-range"
       />
     </div>

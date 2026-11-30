@@ -113,7 +113,7 @@ export function ThemeSwitcher() {
           <div
             role="menu"
             aria-label="选择界面主题"
-            className="absolute right-0 top-[calc(100%+8px)] z-50 w-[288px] rounded-xl border border-[var(--line)] bg-[var(--card)] p-3.5 shadow-[var(--shadow)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95"
+            className="mewse-popover-enter absolute right-0 top-[calc(100%+8px)] z-50 w-[288px] rounded-xl border border-[var(--line)] bg-[var(--card)] p-3.5 shadow-[var(--shadow)]"
           >
             <div className="space-y-3">
               {THEME_GROUPS.map((group) => (

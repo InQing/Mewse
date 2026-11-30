@@ -18,10 +18,7 @@ const ModalOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
-    className={cn(
-      'fixed inset-0 z-50 bg-[color-mix(in_srgb,var(--ink)_22%,transparent)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0',
-      className,
-    )}
+    className={cn('mewse-overlay-backdrop fixed inset-0 z-50', className)}
     {...props}
   />
 ));
@@ -50,9 +47,8 @@ const ModalContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-1/2 top-1/2 z-50 w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2',
+        'mewse-modal-enter fixed left-1/2 top-1/2 z-50 w-[calc(100%-32px)] -translate-x-1/2 -translate-y-1/2',
         'max-h-[calc(100dvh-64px)] overflow-y-auto rounded-xl border border-[var(--line)] bg-[var(--card)] p-7 shadow-[var(--shadow)]',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:zoom-in-95 data-[state=closed]:zoom-out-95',
         modalWidths[size],
         className,
       )}

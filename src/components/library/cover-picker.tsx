@@ -100,7 +100,7 @@ export function CoverPicker({
             disabled={disabled}
             onClick={() => onChange(id)}
             className={cn(
-              'group relative overflow-hidden rounded-md border transition-colors',
+              'group relative overflow-hidden rounded-md border transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-px',
               selected
                 ? 'border-[var(--p-action)] ring-2 ring-[var(--p-action)]/25'
                 : 'border-[var(--line)] hover:border-[var(--line-strong)]',
@@ -108,9 +108,14 @@ export function CoverPicker({
             )}
           >
             <span
-              className="relative flex h-[74px] items-center justify-center overflow-hidden px-2.5 pb-2 pt-2.5"
+              className="mewse-book-cover-thumb relative flex h-[74px] items-center justify-center overflow-hidden px-2.5 pb-2 pt-2.5"
               style={{ background: art.bg, color: art.ink }}
             >
+              <span
+                aria-hidden
+                className="absolute bottom-2 left-2 top-2 w-px opacity-30"
+                style={{ background: 'currentColor' }}
+              />
               <svg
                 aria-hidden
                 viewBox="0 0 220 120"
@@ -121,7 +126,7 @@ export function CoverPicker({
               >
                 {art.svg}
               </svg>
-              <span className="relative line-clamp-2 text-center font-serif text-[13px] leading-snug tracking-[0.12em]">
+              <span className="relative z-[1] line-clamp-2 text-center font-serif text-[13px] leading-snug tracking-[0.12em]">
                 {title}
               </span>
             </span>

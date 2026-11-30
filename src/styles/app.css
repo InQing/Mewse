@@ -245,14 +245,20 @@ html[data-theme='theater'] .mewse-prosemirror-content hr.mewse-scene-divider::af
   outline-offset: 0.5px;
 }
 
-/* 自定义滑块样式：护眼简洁风格 */
+/* 自定义滑块样式：护眼简洁风格（带主色进度填充与柔和光环） */
 input[type='range'].mewse-range {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
   height: 4px;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: linear-gradient(
+    90deg,
+    var(--p-action) 0%,
+    var(--p-action) var(--range-progress, 0%),
+    var(--line-strong) var(--range-progress, 0%),
+    var(--line-strong) 100%
+  );
   accent-color: var(--p-action);
   cursor: pointer;
 }
@@ -265,7 +271,15 @@ input[type='range'].mewse-range::-webkit-slider-thumb {
   border-radius: 999px;
   background: var(--card);
   border: 2px solid var(--p-action);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: transform 140ms var(--ease), box-shadow 140ms var(--ease);
   cursor: pointer;
+}
+
+input[type='range'].mewse-range:hover::-webkit-slider-thumb,
+input[type='range'].mewse-range:focus-visible::-webkit-slider-thumb {
+  transform: scale(1.1);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--p-action) 16%, transparent);
 }
 
 /* ==========================================================================
@@ -347,6 +361,39 @@ html[data-theme='theater'] .mewse-tree-indicator.is-active {
   transform: rotate(45deg);
 }
 
+/* 实体书封面微光与左侧书脊压痕 */
+.mewse-book-cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.14) 0%,
+      rgba(0, 0, 0, 0.04) 3.2%,
+      rgba(255, 255, 255, 0.14) 3.8%,
+      rgba(255, 255, 255, 0.02) 6%,
+      transparent 12%
+    ),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.12) 0%, transparent 44%, rgba(0, 0, 0, 0.08) 100%);
+}
+
+.mewse-book-cover-thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.14) 0%,
+      rgba(255, 255, 255, 0.12) 6%,
+      transparent 14%
+    ),
+    linear-gradient(165deg, rgba(255, 255, 255, 0.1) 0%, transparent 50%, rgba(0, 0, 0, 0.07) 100%);
+}
+
 /* 书架封面在三套深色主题下柔和压暗低眩光适配 */
 html[data-theme='dark'] .mewse-book-cover,
 html[data-theme='rain'] .mewse-book-cover,
@@ -407,12 +454,6 @@ html[data-theme='theater'] .mewse-book-cover::after {
   animation: mewse-backdrop-in 280ms var(--ease) both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mewse-backdrop-enter {
-    animation: none;
-  }
-}
-
 /* 同步浮层警告状态胶囊与提示横幅（避开含逗号的 Tailwind color-mix 任意值） */
 .mewse-sync-warn-pill {
   background: color-mix(in srgb, var(--sync-warn) 14%, transparent);
@@ -429,4 +470,156 @@ html[data-theme='theater'] .mewse-book-cover::after {
   background: color-mix(in srgb, var(--topbar) 90%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+}
+
+/* ==========================================================================
+   全站弹窗、抽屉、浮层遮罩与原生动效（零第三方依赖）
+   ========================================================================== */
+
+@keyframes mewse-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mewse-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mewse-drawer-in {
+  from {
+    opacity: 0.7;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes mewse-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes mewse-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mewse-overlay-backdrop {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: mewse-fade-in 160ms var(--ease) both;
+}
+
+.mewse-drawer-backdrop {
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: mewse-fade-in 160ms var(--ease) both;
+}
+
+.mewse-submodal-backdrop {
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  animation: mewse-fade-in 160ms var(--ease) both;
+}
+
+.mewse-modal-enter {
+  animation: mewse-modal-in 180ms var(--ease) both;
+}
+
+.mewse-drawer-enter {
+  animation: mewse-drawer-in 200ms var(--ease) both;
+}
+
+.mewse-popover-enter {
+  animation: mewse-popover-in 140ms var(--ease) both;
+}
+
+.mewse-toast-enter {
+  animation: mewse-toast-in 160ms var(--ease) both;
+}
+
+/* 语义交互与提示类（替代全站失效的含逗号 Tailwind color-mix 任意值） */
+.mewse-dropdown-danger {
+  color: var(--danger);
+}
+
+.mewse-dropdown-danger[data-highlighted] {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.mewse-danger-box {
+  border-color: color-mix(in srgb, var(--danger) 36%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.mewse-warn-box {
+  border-color: color-mix(in srgb, var(--sync-warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--sync-warn) 9%, transparent);
+}
+
+.mewse-trash-expiring {
+  background: color-mix(in srgb, var(--sync-warn) 10%, transparent);
+}
+
+.mewse-input-field:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--p-action) 45%, var(--line-strong));
+}
+
+.mewse-input-field:focus {
+  border-color: var(--p-action);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-action) 14%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mewse-backdrop-enter,
+  .mewse-overlay-backdrop,
+  .mewse-drawer-backdrop,
+  .mewse-submodal-backdrop,
+  .mewse-modal-enter,
+  .mewse-drawer-enter,
+  .mewse-popover-enter,
+  .mewse-toast-enter {
+    animation: none;
+  }
+}
+
+/* 左侧目录平滑展开与收起过渡（与右侧抽屉同源缓动曲线） */
+.mewse-sidebar-shell {
+  transition:
+    width 220ms var(--ease),
+    background-color 220ms var(--ease);
+}
+
+.mewse-sidebar-content {
+  transition:
+    transform 220ms var(--ease),
+    opacity 180ms var(--ease);
 }

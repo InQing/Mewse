@@ -478,7 +478,7 @@ function DeleteBookModal({ book, onClose }: { book: BookSummary; onClose: () => 
         </ModalHeader>
 
         <div className="space-y-3">
-          <div className="rounded-md border border-[color-mix(in_srgb,var(--danger)_35%,var(--line))] bg-[color-mix(in_srgb,var(--danger)_7%,transparent)] px-3 py-2.5 text-[12px] leading-relaxed text-[var(--muted)]">
+          <div className="mewse-danger-box rounded-md border px-3 py-2.5 text-[12px] leading-relaxed text-[var(--muted)]">
             <p className="mb-1 text-[var(--ink)]">
               将删除 {book.docCount} 个文档、{book.volumeCount} 个卷，共{' '}
               {book.wordCount.toLocaleString('zh-CN')} 字
@@ -646,7 +646,7 @@ function InlineError({ message, className }: { message: string; className?: stri
     <div
       role="alert"
       className={cn(
-        'flex items-start gap-2 rounded-md border border-[color-mix(in_srgb,var(--danger)_38%,var(--line))] bg-[color-mix(in_srgb,var(--danger)_8%,transparent)] px-3 py-2.5 text-[12.5px] leading-relaxed text-[var(--danger)]',
+        'mewse-danger-box flex items-start gap-2 rounded-md border px-3 py-2.5 text-[12.5px] leading-relaxed text-[var(--danger)]',
         className,
       )}
     >

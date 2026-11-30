@@ -17,10 +17,8 @@ const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLI
       autoComplete={autoComplete}
       spellCheck={spellCheck}
       className={cn(
-        'h-[42px] w-full rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-[13px] text-[var(--ink)]',
-        'placeholder:text-[var(--muted)]',
-        'transition-colors hover:border-[color-mix(in_srgb,var(--p-action)_45%,var(--line-strong))]',
-        'focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]',
+        'mewse-input-field h-[42px] w-full rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-[13px] text-[var(--ink)]',
+        'placeholder:text-[var(--muted)] transition-[border-color,box-shadow] duration-150 focus:outline-none',
         className,
       )}
       {...props}
@@ -39,10 +37,8 @@ const Textarea = React.forwardRef<
     autoComplete={autoComplete}
     spellCheck={spellCheck}
     className={cn(
-      'w-full resize-y rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--ink)]',
-      'placeholder:text-[var(--muted)]',
-      'transition-colors hover:border-[color-mix(in_srgb,var(--p-action)_45%,var(--line-strong))]',
-      'focus:border-[var(--p-action)] focus:outline-none focus:ring-[3px] focus:ring-[color-mix(in_srgb,var(--p-action)_14%,transparent)]',
+      'mewse-input-field w-full resize-y rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--ink)]',
+      'placeholder:text-[var(--muted)] transition-[border-color,box-shadow] duration-150 focus:outline-none',
       className,
     )}
     {...props}

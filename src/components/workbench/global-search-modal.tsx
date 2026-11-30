@@ -97,7 +97,7 @@ export function GlobalSearchModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[color-mix(in_srgb,var(--ink)_22%,transparent)] px-4 pt-16"
+      className="mewse-overlay-backdrop fixed inset-0 z-50 flex items-start justify-center px-4 pt-16"
       role="presentation"
       onClick={handleClose}
     >
@@ -106,7 +106,7 @@ export function GlobalSearchModal() {
         aria-modal="true"
         aria-labelledby="global-search-title"
         onClick={(event) => event.stopPropagation()}
-        className="flex w-[min(600px,100%)] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+        className="mewse-modal-enter flex w-[min(600px,100%)] flex-col overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
       >
         <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
           <Search className="size-4 shrink-0 text-[var(--muted)]" aria-hidden />

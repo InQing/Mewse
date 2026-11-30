@@ -120,14 +120,13 @@ export function HistoryDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 z-40"
-        style={{ background: 'color-mix(in srgb, var(--ink) 16%, transparent)' }}
+        className="mewse-drawer-backdrop fixed inset-0 z-40"
         role="presentation"
         onClick={() => setDrawer('none')}
       />
       <aside
         aria-label="历史快照"
-        className="fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+        className="mewse-drawer-enter fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6">
           <h2 className="m-0 font-serif text-[18px] font-medium text-[var(--ink)]">历史快照</h2>
@@ -187,13 +186,29 @@ export function HistoryDrawer() {
               <p className="m-0 text-[13px] text-[var(--muted)]">本章还没有历史快照</p>
             </div>
           ) : (
-            <ul className="m-0 list-none p-0">
+            <ul className="relative m-0 list-none space-y-0.5 p-0">
+              {snapshots.length > 1 ? (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute bottom-5 left-[17px] top-5 w-px bg-[var(--line)]"
+                />
+              ) : null}
               {snapshots.map((snapshot) => (
-                <li key={snapshot.snapId}>
+                <li key={snapshot.snapId} className="relative flex items-stretch">
+                  <span className="flex w-8 shrink-0 justify-center pt-3.5" aria-hidden>
+                    <span
+                      className={cn(
+                        'relative z-[1] rounded-full ring-[3px] ring-[var(--card)]',
+                        snapshot.kind === 'manual'
+                          ? 'size-2 bg-[var(--p-action)]'
+                          : 'mt-px size-1.5 bg-[var(--line-strong)]',
+                      )}
+                    />
+                  </span>
                   <button
                     type="button"
                     onClick={() => void handleCompare(snapshot)}
-                    className="flex w-full flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[var(--hover)]"
+                    className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-[var(--hover)]"
                   >
                     <span className="flex items-center gap-2">
                       <span

@@ -38,7 +38,7 @@ export function Toaster() {
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex max-w-[min(520px,calc(100vw-32px))] items-center gap-2.5 rounded-lg border border-[var(--line)] bg-[var(--toast-bg)] px-3 py-2.5 text-[13px] text-[var(--toast-ink)] shadow-[var(--shadow-card)] motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-1"
+            className="mewse-toast-enter pointer-events-auto flex max-w-[min(520px,calc(100vw-32px))] items-center gap-2.5 rounded-lg border border-[var(--line)] bg-[var(--toast-bg)] px-3 py-2.5 text-[13px] text-[var(--toast-ink)] shadow-[var(--shadow-card)]"
           >
             <Icon className={cn('size-4 shrink-0', toneColor[toast.tone])} aria-hidden />
             <span className="leading-snug">{toast.message}</span>

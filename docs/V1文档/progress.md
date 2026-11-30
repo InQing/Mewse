@@ -286,6 +286,10 @@
   - 工作台顶栏右侧分组隔离、单章工具栏普通态柔化淡驻；专注模式隐藏常驻单章栏消除重叠，升级为顶部悬停居中的毛玻璃轻量胶囊（`FocusTopBar`），单章查找浮层同步上移贴顶；
   - 双栏对照顶部去重（隐藏重复卷章面包屑）、分隔条减重为 `1px` 发丝线（保留 `9px` 透明拖拽热区与显隐握柄）、活动栏头顶部柔和主色边线标明焦点且保持两栏正文同等清晰度；
   - 修复同步浮层 3 处因 Tailwind v4 含逗号 `color-mix()` 任意值失效导致的警告胶囊/冲突横幅底色缺失。
+- **书架卡片与弹窗抽屉精修（第四轮）**（`book-card.tsx`、`cover-picker.tsx`、`app.css`、`modal.tsx`、`popover.tsx`、`dropdown-menu.tsx`、`input.tsx`、`modal-host.tsx`、`cloud-update-modal.tsx`、`global-search-modal.tsx`、`toaster.tsx`、`typography-drawer.tsx`、`history-drawer.tsx`、`trash-drawer.tsx`）：
+  - 书架作品封面与 6 套封面选择器同步添加实体书脊折缝与柔和纸面微光；`BookCard` 改用 Stretched-Button 结构使「更多」按钮自然居于标题行右侧并补齐 `paused` 暂停态标签；
+  - 以零依赖原生 CSS keyframes 补齐弹窗、抽屉、浮层与 Toast 的轻快入场动效，并修复 Modal、全书检索与回收站抽屉的透明毛玻璃遮罩及全站 10+ 处含逗号 Tailwind `color-mix()` 失效类；
+  - 统一排版/历史/回收站三大右侧抽屉顶底栏骨架：排版滑块新增主色进度填充轨道与悬停光环，历史快照列表升级为极简竖向时间线，回收站 180 天提示收敛至底栏并恢复 7 天内即将清除项暖橙警示。
 
 ### 自动化验证
 
