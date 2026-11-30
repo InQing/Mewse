@@ -1,6 +1,7 @@
 /* ==========================================================================
-   Mewse 护眼纸张主题 Token
-   继承并精修 prototype/styles.css 的四套主题（paper / white / green / dark），
+   Mewse「漫游切片 · 三浅三深」护眼氛围主题 Token
+   六套主题：旧日书店(paper) / 晴日明窗(white) / 林荫小道(green) / 冷月海港(dark) /
+            琥珀书房(rain) / 午夜剧场(theater)。
    所有界面色值必须经由本文件的变量取用，禁止在组件内硬编码颜色。
    ========================================================================== */
 
@@ -34,34 +35,49 @@
   --editor-font: var(--font-serif);
   --display-weight: 500;
 
-  /* —— 暖纸主题（默认）—— */
-  --bg: #f7f7f3;
-  --ink: #30362f;
-  --muted: #626b5e;
-  --card: #fdfdf9;
-  --line: #e3e5dc;
-  --line-strong: #cfd4c8;
-  --sidebar: #f1f3ed;
-  --paper: #fbfaf5;
-  --topbar: #f7f7f3;
-  --editor-ink: #363a31;
-  --dialogue: #5c724e;
-  --hover: #e9ece3;
-  --active: #e2e8dc;
-  --danger: #a54b42;
-  --theme-dot: #efe8d4;
-  --tag-bg: #e5ecdf;
-  --tag-ink: #506748;
-  --tag-done-bg: #edece5;
-  --tag-done-ink: #6a665d;
-  --sync-ok: #709166;
-  --sync-warn: #c78b3e;
-  --p-action: #526c5a;
-  --p-action-ink: #ffffff;
+  /* —— 日间 1：旧日书店（默认 · 午后棉纸与焦糖赤陶）—— */
+  --bg: #f6f1e7;
+  --sidebar: #efe8db;
+  --paper: #fbf8f0;
+  --topbar: #f6f1e7;
+  --card: #fdfbf6;
+  --ink: #332b24;
+  --editor-ink: #3a3129;
+  --muted: #786b5c;
+  --line: #e5dccb;
+  --line-strong: #d1c4ae;
+  --hover: #eae1d1;
+  --active: #e4d7c2;
+  --p-action: #9c5638;
+  --p-action-ink: #fdf9f3;
   --action: var(--p-action);
   --action-ink: var(--p-action-ink);
-  --shadow: 0 16px 60px #25302318, 0 2px 12px #2530230b;
-  --shadow-card: 0 8px 24px #2530230a;
+  --dialogue: #8a5436;
+  --tag-bg: #efe0d1;
+  --tag-ink: #80442a;
+  --tag-done-bg: #ebe5da;
+  --tag-done-ink: #6f6559;
+  --danger: #b2433a;
+  --sync-ok: #5f8459;
+  --sync-warn: #c4822e;
+  --theme-dot: #e9d7bc;
+  --theme-dot-accent: #9c5638;
+  --toast-bg: #3b2f26;
+  --toast-ink: #f8f3ea;
+  --toast-info: #e2c6ae;
+  --toast-success: #b3cfa8;
+  --toast-warning: #edc47e;
+  --toast-danger: #eaa59e;
+  --diff-insert-bg: #9c563814;
+  --diff-delete-bg: #b2433a14;
+  --diff-insert-mark: #9c563838;
+  --diff-delete-mark: #b2433a36;
+  --ambient-page: radial-gradient(ellipse 68% 42% at 86% 0%, rgba(196, 138, 76, 0.06), transparent 72%);
+  --ambient-paper: radial-gradient(ellipse 72% 40% at 82% 0%, rgba(196, 138, 76, 0.055), transparent 70%);
+  --paper-grain-opacity: 0.028;
+  --indicator-glow: none;
+  --shadow: 0 16px 56px #3a2a1816, 0 2px 12px #3a2a180a;
+  --shadow-card: 0 8px 24px #3a2a180d;
 
   /* —— 正文排版（由设置面板实时覆盖）—— */
   --font-size: 19px;
@@ -72,62 +88,239 @@
   color-scheme: light;
 }
 
+/* —— 日间 2：晴日明窗（清晨透亮书桌与绀青墨水）—— */
 html[data-theme='white'] {
-  --bg: #f6f7f7;
+  color-scheme: light;
+  --bg: #f4f6f9;
+  --sidebar: #eef2f7;
   --paper: #ffffff;
-  --topbar: #ffffff;
-  --sidebar: #f5f6f6;
+  --topbar: #fbfcfe;
   --card: #ffffff;
-  --ink: #343939;
-  --editor-ink: #333837;
-  --line: #e4e7e6;
-  --hover: #ecefed;
-  --active: #e3e9e3;
-  --theme-dot: #ffffff;
-}
-
-html[data-theme='green'] {
-  --bg: #eff3eb;
-  --paper: #f5f8ef;
-  --topbar: #f3f6ef;
-  --sidebar: #e9efe3;
-  --card: #f8faf4;
-  --ink: #344235;
-  --editor-ink: #354134;
-  --line: #dce3d5;
-  --hover: #e1e9da;
-  --active: #d8e3d0;
-  --theme-dot: #d8e4ce;
-}
-
-html[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #232824;
-  --paper: #292e29;
-  --topbar: #242924;
-  --sidebar: #222722;
-  --ink: #e5e8df;
-  --muted: #a5aea1;
-  --editor-ink: #d6dacc;
-  --card: #2c322c;
-  --line: #3b4239;
-  --line-strong: #535e50;
-  --dialogue: #a7b898;
-  --hover: #343b33;
-  --active: #3b493a;
-  --p-action: #9eb298;
-  --p-action-ink: #1e291f;
+  --ink: #1f2937;
+  --editor-ink: #263140;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --hover: #e9eff6;
+  --active: #dde7f4;
+  --p-action: #2f5d8c;
+  --p-action-ink: #ffffff;
   --action: var(--p-action);
   --action-ink: var(--p-action-ink);
-  --theme-dot: #3a443b;
-  --tag-bg: #364436;
-  --tag-ink: #c5d6bf;
-  --tag-done-bg: #363a35;
-  --tag-done-ink: #acb3a8;
-  --sync-ok: #8cb282;
-  --sync-warn: #d89c52;
-  --shadow: 0 16px 60px #00000055, 0 2px 12px #00000033;
-  --shadow-card: 0 8px 24px #00000033;
+  --dialogue: #346696;
+  --tag-bg: #e1ecf7;
+  --tag-ink: #29537d;
+  --tag-done-bg: #edf1f5;
+  --tag-done-ink: #5d6b7a;
+  --danger: #b84343;
+  --sync-ok: #3f8564;
+  --sync-warn: #c6832f;
+  --theme-dot: #eef4fb;
+  --theme-dot-accent: #2f5d8c;
+  --toast-bg: #213042;
+  --toast-ink: #f3f7fb;
+  --toast-info: #a8cbe8;
+  --toast-success: #9fd1b8;
+  --toast-warning: #ebc47c;
+  --toast-danger: #eba4a4;
+  --diff-insert-bg: #2f5d8c14;
+  --diff-delete-bg: #b8434314;
+  --diff-insert-mark: #2f5d8c36;
+  --diff-delete-mark: #b8434334;
+  --ambient-page: radial-gradient(ellipse 75% 36% at 50% 0%, rgba(96, 148, 204, 0.045), transparent 70%);
+  --ambient-paper: radial-gradient(ellipse 70% 30% at 50% 0%, rgba(96, 148, 204, 0.035), transparent 68%);
+  --paper-grain-opacity: 0;
+  --indicator-glow: none;
+  --shadow: 0 16px 56px #182c4814, 0 2px 12px #182c480a;
+  --shadow-card: 0 8px 24px #182c480b;
+}
+
+/* —— 日间 3：林荫小道（公园树荫长椅与深青松绿）—— */
+html[data-theme='green'] {
+  color-scheme: light;
+  --bg: #ecf2ea;
+  --sidebar: #e4ece1;
+  --paper: #f4f8f1;
+  --topbar: #f0f5ee;
+  --card: #f8fbf6;
+  --ink: #243429;
+  --editor-ink: #293a2e;
+  --muted: #5c7061;
+  --line: #d6e2d3;
+  --line-strong: #bccdb8;
+  --hover: #dce7d8;
+  --active: #cfe0ca;
+  --p-action: #2f6b55;
+  --p-action-ink: #f5faf7;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --dialogue: #387259;
+  --tag-bg: #d8eadf;
+  --tag-ink: #265c47;
+  --tag-done-bg: #e4eae2;
+  --tag-done-ink: #5b6a5e;
+  --danger: #ad4842;
+  --sync-ok: #40825b;
+  --sync-warn: #be8434;
+  --theme-dot: #d5e5d1;
+  --theme-dot-accent: #2f6b55;
+  --toast-bg: #22362b;
+  --toast-ink: #eff6f1;
+  --toast-info: #a9d1be;
+  --toast-success: #a7d3b6;
+  --toast-warning: #e7c37f;
+  --toast-danger: #e6a39e;
+  --diff-insert-bg: #2f6b5514;
+  --diff-delete-bg: #ad484214;
+  --diff-insert-mark: #2f6b5536;
+  --diff-delete-mark: #ad484234;
+  --ambient-page: linear-gradient(145deg, rgba(132, 178, 136, 0.065) 0%, transparent 48%, rgba(72, 130, 98, 0.04) 100%);
+  --ambient-paper: linear-gradient(155deg, rgba(145, 188, 142, 0.055) 0%, transparent 52%, rgba(72, 130, 98, 0.03) 100%);
+  --paper-grain-opacity: 0;
+  --indicator-glow: none;
+  --shadow: 0 16px 56px #1d352414, 0 2px 12px #1d35240a;
+  --shadow-card: 0 8px 24px #1d35240b;
+}
+
+/* —— 夜间 1：冷月海港（澄澈深海夜色与冷月银蓝）—— */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #151b23;
+  --sidebar: #11171f;
+  --paper: #1a212b;
+  --topbar: #131921;
+  --card: #1e2632;
+  --ink: #e1eaf5;
+  --editor-ink: #d2dfee;
+  --muted: #8496ad;
+  --line: #273242;
+  --line-strong: #38475e;
+  --hover: #222c3a;
+  --active: #26354a;
+  --p-action: #78a9db;
+  --p-action-ink: #0f1722;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --dialogue: #92c0eb;
+  --tag-bg: #21334a;
+  --tag-ink: #a8cef0;
+  --tag-done-bg: #222a35;
+  --tag-done-ink: #8fa1b8;
+  --danger: #dc7672;
+  --sync-ok: #72b591;
+  --sync-warn: #dfaa5c;
+  --theme-dot: #233042;
+  --theme-dot-accent: #78a9db;
+  --toast-bg: #233042;
+  --toast-ink: #e8f0f9;
+  --toast-info: #98c2ec;
+  --toast-success: #84c8a2;
+  --toast-warning: #e8b970;
+  --toast-danger: #e68b86;
+  --diff-insert-bg: #78a9db18;
+  --diff-delete-bg: #dc767218;
+  --diff-insert-mark: #78a9db3b;
+  --diff-delete-mark: #dc76723b;
+  --ambient-page: radial-gradient(ellipse 68% 36% at 50% 0%, rgba(128, 178, 232, 0.07), transparent 72%);
+  --ambient-paper: radial-gradient(ellipse 64% 34% at 50% 0%, rgba(128, 178, 232, 0.072), transparent 72%);
+  --paper-grain-opacity: 0;
+  --indicator-glow: 0 0 6px rgba(120, 169, 219, 0.58);
+  --shadow: 0 18px 60px #06091070, 0 2px 14px #06091045;
+  --shadow-card: 0 10px 28px #06091048;
+}
+
+/* —— 夜间 2：琥珀书房（深胡桃暖炭与温润琥珀台灯）—— */
+html[data-theme='rain'] {
+  color-scheme: dark;
+  --bg: #1d1a16;
+  --sidebar: #181512;
+  --paper: #231f1b;
+  --topbar: #1b1814;
+  --card: #29241f;
+  --ink: #ebe4d8;
+  --editor-ink: #e0d8ca;
+  --muted: #9f9588;
+  --line: #37312a;
+  --line-strong: #4b433a;
+  --hover: #2f2a24;
+  --active: #3a3228;
+  --p-action: #d69e54;
+  --p-action-ink: #1c160f;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --dialogue: #e0bb84;
+  --tag-bg: #3b3124;
+  --tag-ink: #e4c189;
+  --tag-done-bg: #2f2a25;
+  --tag-done-ink: #a49a8d;
+  --danger: #dc766c;
+  --sync-ok: #7eb485;
+  --sync-warn: #e2a955;
+  --theme-dot: #312a22;
+  --theme-dot-accent: #d69e54;
+  --toast-bg: #302a23;
+  --toast-ink: #f1eadf;
+  --toast-info: #e1b87d;
+  --toast-success: #8fc596;
+  --toast-warning: #ebb96e;
+  --toast-danger: #e68a80;
+  --diff-insert-bg: #d69e5418;
+  --diff-delete-bg: #dc766c18;
+  --diff-insert-mark: #d69e543d;
+  --diff-delete-mark: #dc766c3b;
+  --ambient-page: radial-gradient(ellipse 62% 38% at 82% 0%, rgba(218, 164, 90, 0.072), transparent 72%);
+  --ambient-paper: radial-gradient(ellipse 60% 34% at 80% 0%, rgba(218, 164, 90, 0.07), transparent 72%);
+  --paper-grain-opacity: 0;
+  --indicator-glow: 0 0 7px rgba(214, 158, 84, 0.6);
+  --shadow: 0 18px 60px #0b080578, 0 2px 14px #0b08054c;
+  --shadow-card: 0 10px 28px #0b080550;
+}
+
+/* —— 夜间 3：午夜剧场（深烟紫丝绒幕布与柔雾丁香）—— */
+html[data-theme='theater'] {
+  color-scheme: dark;
+  --bg: #1b1822;
+  --sidebar: #17141e;
+  --paper: #211d29;
+  --topbar: #191620;
+  --card: #272231;
+  --ink: #e7e1ee;
+  --editor-ink: #dcd4e5;
+  --muted: #998ea8;
+  --line: #342d42;
+  --line-strong: #49405b;
+  --hover: #2d2738;
+  --active: #362e45;
+  --p-action: #b291cf;
+  --p-action-ink: #1a1322;
+  --action: var(--p-action);
+  --action-ink: var(--p-action-ink);
+  --dialogue: #c8a9df;
+  --tag-bg: #352b44;
+  --tag-ink: #cfb7e6;
+  --tag-done-bg: #2b2733;
+  --tag-done-ink: #9e95ac;
+  --danger: #df7880;
+  --sync-ok: #7bb59a;
+  --sync-warn: #dfa96a;
+  --theme-dot: #31293f;
+  --theme-dot-accent: #b291cf;
+  --toast-bg: #2d2638;
+  --toast-ink: #efe9f5;
+  --toast-info: #c7abe3;
+  --toast-success: #8dc7ac;
+  --toast-warning: #e8b980;
+  --toast-danger: #e88d94;
+  --diff-insert-bg: #b291cf18;
+  --diff-delete-bg: #df788018;
+  --diff-insert-mark: #b291cf3d;
+  --diff-delete-mark: #df78803b;
+  --ambient-page: radial-gradient(ellipse 84% 72% at 50% 42%, transparent 52%, rgba(8, 5, 14, 0.26) 100%);
+  --ambient-paper: radial-gradient(ellipse 85% 76% at 50% 42%, transparent 56%, rgba(8, 5, 14, 0.22) 100%);
+  --paper-grain-opacity: 0;
+  --indicator-glow: 0 0 7px rgba(178, 145, 207, 0.58);
+  --shadow: 0 18px 60px #09060f78, 0 2px 14px #09060f4a;
+  --shadow-card: 0 10px 28px #09060f50;
 }
 
 /* ==========================================================================
@@ -220,13 +413,54 @@ html[data-theme='dark'] {
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--p-action) 24%, transparent);
+    background: color-mix(in srgb, var(--p-action) 22%, transparent);
+    color: var(--ink);
   }
 
-  /* 细滚动条，避免在纸张界面上出现粗重滚动条 */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--line-strong) transparent;
+  html[data-theme='dark'] ::selection,
+  html[data-theme='rain'] ::selection,
+  html[data-theme='theater'] ::selection {
+    background: color-mix(in srgb, var(--p-action) 30%, transparent);
+    color: var(--ink);
+  }
+
+  /* 细滚动条：WebView2 / WebKit 使用无箭头圆角细条；非 WebKit 回落标准属性，避免 Chromium 121+ 标准属性覆盖 ::-webkit-scrollbar */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--muted) 32%, transparent) transparent;
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 22%, transparent);
+  }
+
+  *:hover > ::-webkit-scrollbar-thumb,
+  *:hover::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--muted) 42%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--muted) 60%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background: color-mix(in srgb, var(--p-action) 65%, transparent);
   }
 }
 
@@ -240,6 +474,22 @@ html[data-theme='dark'] {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* 仅在用户主动切换主题的 200ms 窗口内启用柔和淡过渡，平时保持零额外重绘开销。 */
+html.theme-transitioning body,
+html.theme-transitioning header,
+html.theme-transitioning aside,
+html.theme-transitioning main,
+html.theme-transitioning footer,
+html.theme-transitioning article,
+html.theme-transitioning [role='dialog'],
+html.theme-transitioning [role='menu'] {
+  transition:
+    background-color 200ms var(--ease),
+    color 200ms var(--ease),
+    border-color 200ms var(--ease),
+    box-shadow 200ms var(--ease);
 }
 
 @media (prefers-reduced-motion: reduce) {

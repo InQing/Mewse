@@ -164,8 +164,8 @@ export function SnapshotDiffModal({
                       key={`${row.leftLine}-${row.rightLine}-${index}`}
                       className={cn(
                         'grid grid-cols-2',
-                        row.kind === 'insert' && 'bg-[color-mix(in_srgb,var(--p-action)_8%,transparent)]',
-                        row.kind === 'delete' && 'bg-[color-mix(in_srgb,var(--danger)_8%,transparent)]',
+                        row.kind === 'insert' && 'mewse-diff-insert',
+                        row.kind === 'delete' && 'mewse-diff-delete',
                         row.kind === 'replace' && 'bg-[var(--hover)]',
                       )}
                     >
@@ -179,11 +179,7 @@ export function SnapshotDiffModal({
                             : row.leftSegments.map((segment, segIndex) => (
                                 <span
                                   key={segIndex}
-                                  className={
-                                    segment.changed
-                                      ? 'rounded-sm bg-[color-mix(in_srgb,var(--danger)_22%,transparent)]'
-                                      : undefined
-                                  }
+                                  className={segment.changed ? 'mewse-diff-mark-del rounded-sm' : undefined}
                                 >
                                   {segment.text}
                                 </span>
@@ -200,11 +196,7 @@ export function SnapshotDiffModal({
                             : row.rightSegments.map((segment, segIndex) => (
                                 <span
                                   key={segIndex}
-                                  className={
-                                    segment.changed
-                                      ? 'rounded-sm bg-[color-mix(in_srgb,var(--p-action)_24%,transparent)]'
-                                      : undefined
-                                  }
+                                  className={segment.changed ? 'mewse-diff-mark-add rounded-sm' : undefined}
                                 >
                                   {segment.text}
                                 </span>

@@ -264,13 +264,13 @@ try {
   await realClick(`document.querySelector('[role="dialog"] button[aria-label="关闭"]')`);
   await sleep(250);
 
-  /* ---------------------------- 暗夜主题验证 ---------------------------- */
+  /* ---------------------------- 夜间主题验证 ---------------------------- */
   await realClick(`document.querySelector('button[aria-label="切换阅读与界面主题"]')`);
   await sleep(300);
-  await evaluate(`[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes('暗夜')).click()`);
+  await evaluate(`[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.dataset.themeOption === 'dark').click()`);
   await sleep(400);
   await screenshot('m3-editor-dark');
-  check('暗夜主题同步作用于编辑画布', await evaluate(`document.documentElement.dataset.theme`), 'dark');
+  check('冷月海港主题同步作用于编辑画布', await evaluate(`document.documentElement.dataset.theme`), 'dark');
 
   const realErrors = consoleErrors.filter(
     (entry) => !/favicon|Download the React DevTools/i.test(String(entry)),

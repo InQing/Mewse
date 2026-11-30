@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
+import { ThemePageBackdrop } from '@/components/layout/theme-backdrop';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { LibrarySyncPill } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
@@ -43,13 +44,14 @@ export function LibraryPage() {
   const workspacePath = workspace?.workspacePath ?? '';
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
+    <div className="mewse-ambient-page flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
       <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-[var(--line)] px-6 md:px-12">
         <Brand />
         <ThemeSwitcher />
       </header>
 
-      <div className="mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
+      <div className="relative mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
+        <ThemePageBackdrop variant="library" />
         {/* 书库路径条与云备份状态 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
@@ -161,7 +163,7 @@ function EmptyLibrary({
   onImport: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-[var(--line-strong)] bg-[color-mix(in_srgb,var(--sidebar)_50%,transparent)] px-6 py-16 text-center">
+    <div className="mewse-empty-surface flex flex-col items-center gap-4 rounded-xl border border-dashed border-[var(--line-strong)] px-6 py-16 text-center">
       <div className="flex size-12 items-center justify-center rounded-full bg-[var(--active)] text-[var(--p-action)]">
         <Plus className="size-5" aria-hidden />
       </div>

@@ -145,13 +145,28 @@ export function SplitView() {
         onKeyDown={handleDividerKey}
         onDoubleClick={() => setSplitRatio(0.5)}
         className={cn(
-          'group relative flex w-[9px] shrink-0 cursor-col-resize items-center justify-center',
-          'border-x border-[var(--line)] bg-[var(--topbar)] transition-colors',
-          'hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]',
-          dragging && 'bg-[var(--active)]',
+          'group relative flex w-[9px] shrink-0 cursor-col-resize items-center justify-center bg-transparent',
+          'focus-visible:outline-none',
         )}
       >
-        <span className="h-8 w-px bg-[var(--line-strong)]" aria-hidden />
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none h-full w-px transition-colors duration-150',
+            dragging
+              ? 'bg-[var(--p-action)]'
+              : 'bg-[var(--line)] group-hover:bg-[var(--p-action)] group-focus-visible:bg-[var(--p-action)]',
+          )}
+        />
+        <span
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute h-7 w-[3px] rounded-full bg-[var(--p-action)] transition-opacity duration-150',
+            dragging
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-85 group-focus-visible:opacity-85',
+          )}
+        />
       </div>
 
       <section
@@ -209,8 +224,19 @@ function SplitPaneHeader({
   isCaretPane?: boolean;
 }) {
   return (
-    <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 sm:px-5">
-      <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-[var(--muted)]">
+    <div className="relative flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] px-4 sm:px-5">
+      {isCaretPane ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-[var(--p-action)] opacity-75"
+        />
+      ) : null}
+      <span
+        className={cn(
+          'flex min-w-0 items-center gap-1.5 text-[12px] transition-colors',
+          isCaretPane ? 'text-[var(--ink)]' : 'text-[var(--muted)]',
+        )}
+      >
         {isCaretPane ? (
           <span
             className="size-1.5 shrink-0 rounded-full bg-[var(--p-action)]"
@@ -220,9 +246,9 @@ function SplitPaneHeader({
           />
         ) : null}
         {side === 'left' ? (
-          <Columns2 className="size-3.5 shrink-0" aria-hidden />
+          <Columns2 className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
         ) : (
-          <PanelLeftOpen className="size-3.5 shrink-0" aria-hidden />
+          <PanelLeftOpen className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
         )}
         <span className="truncate">{label}</span>
         <span className="shrink-0 opacity-50" aria-hidden>

@@ -80,7 +80,7 @@ interface SettingsState {
   fontsLoaded: boolean;
   setInitialConfig: (config: AppConfig) => void;
   setTheme: (theme: ThemeId) => Promise<void>;
-  applyThemeToDom: (theme: ThemeId) => void;
+  applyThemeToDom: (theme: ThemeId, options?: { animate?: boolean }) => void;
   loadSystemFonts: () => Promise<FontInfo[]>;
   updateTypography: (patch: Partial<Typography>) => void;
   updatePublishPreset: (patch: Partial<PublishPreset>) => void;
@@ -127,6 +127,16 @@ export function applyTypographyToDom(typography: Typography, systemFonts: FontIn
 
 let typographySaveTimer: number | null = null;
 let presetSaveTimer: number | null = null;
+let themeTransitionTimer: number | null = null;
+
+const THEME_META_COLORS: Record<ThemeId, string> = {
+  paper: '#f6f1e7',
+  white: '#f4f6f9',
+  green: '#ecf2ea',
+  dark: '#151b23',
+  rain: '#1d1a16',
+  theater: '#1b1822',
+};
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   config: null,
@@ -136,17 +146,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   systemFonts: [],
   fontsLoaded: false,
 
-  applyThemeToDom: (theme) => {
+  applyThemeToDom: (theme, options) => {
     if (typeof document === 'undefined') return;
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+    if (options?.animate && typeof window !== 'undefined') {
+      root.classList.add('theme-transitioning');
+      if (themeTransitionTimer !== null) {
+        window.clearTimeout(themeTransitionTimer);
+      }
+      themeTransitionTimer = window.setTimeout(() => {
+        themeTransitionTimer = null;
+        root.classList.remove('theme-transitioning');
+      }, 240);
+    }
+    root.dataset.theme = theme;
     const meta = document.querySelector('meta[name="theme-color"]');
-    const colors: Record<ThemeId, string> = {
-      paper: '#f7f7f3',
-      white: '#f6f7f7',
-      green: '#eff3eb',
-      dark: '#232824',
-    };
-    if (meta) meta.setAttribute('content', colors[theme]);
+    if (meta) meta.setAttribute('content', THEME_META_COLORS[theme]);
   },
 
   setInitialConfig: (config) => {
@@ -160,14 +175,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setTheme: async (theme) => {
     const previous = get().theme;
-    // 先行应用到 DOM，保证切换即时无闪烁；写盘失败再回滚。
-    get().applyThemeToDom(theme);
+    // 先行应用到 DOM 并开启短时柔和过渡，写盘失败再回滚。
+    get().applyThemeToDom(theme, { animate: true });
     set({ theme });
     try {
       const config = await updateTheme(theme);
       set({ config });
     } catch (error) {
-      get().applyThemeToDom(previous);
+      get().applyThemeToDom(previous, { animate: true });
       set({ theme: previous });
       throw error;
     }

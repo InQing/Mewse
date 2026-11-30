@@ -491,13 +491,9 @@ function DocRow({
           )}
           title={doc.fileName}
         >
-          <span
-            aria-hidden
-            className={cn(
-              'size-1 shrink-0 rounded-full transition-colors',
-              active ? 'bg-[var(--p-action)]' : 'bg-transparent',
-            )}
-          />
+          <span className="flex w-2 shrink-0 items-center justify-center" aria-hidden>
+            <span className={cn('mewse-tree-indicator', active && 'is-active')} />
+          </span>
           {renaming ? (
             <InlineDocTitle
               value={doc.title}

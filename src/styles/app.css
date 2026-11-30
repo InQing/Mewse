@@ -113,20 +113,124 @@ html.no-dialogue .mewse-prosemirror-content .mewse-dialogue {
   color: inherit;
 }
 
-/* 独占行 `---` 场景分割线 */
+/* 独占行 `---` 场景分割线：六套主题专属细节签章 */
 .mewse-prosemirror-content hr.mewse-scene-divider {
+  position: relative;
+  overflow: visible;
   border: 0;
   margin: 34px auto;
-  width: 72px;
+  width: 84px;
   height: 1px;
   background: var(--line-strong);
-  transition: background-color 120ms var(--ease), width 120ms var(--ease);
+  transition: background-color 140ms var(--ease), width 140ms var(--ease), opacity 140ms var(--ease);
+}
+
+html[data-theme='paper'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 92px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 22%,
+    var(--line-strong) 78%,
+    transparent
+  );
+}
+
+html[data-theme='paper'] .mewse-prosemirror-content hr.mewse-scene-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  background: var(--p-action);
+  opacity: 0.6;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+html[data-theme='white'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 64px;
+  background: color-mix(in srgb, var(--p-action) 42%, var(--line-strong));
+}
+
+html[data-theme='green'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 86px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 24%,
+    var(--line-strong) 76%,
+    transparent
+  );
+}
+
+html[data-theme='green'] .mewse-prosemirror-content hr.mewse-scene-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--p-action);
+  opacity: 0.6;
+  transform: translate(-50%, -50%);
+}
+
+html[data-theme='dark'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 96px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--p-action) 55%, var(--line-strong)) 50%,
+    transparent
+  );
+}
+
+html[data-theme='rain'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 96px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 22%,
+    var(--p-action) 50%,
+    var(--line-strong) 78%,
+    transparent
+  );
+}
+
+html[data-theme='theater'] .mewse-prosemirror-content hr.mewse-scene-divider {
+  width: 92px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--line-strong) 22%,
+    var(--line-strong) 78%,
+    transparent
+  );
+}
+
+html[data-theme='theater'] .mewse-prosemirror-content hr.mewse-scene-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  background: var(--p-action);
+  opacity: 0.78;
+  box-shadow: 0 0 6px var(--p-action);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .mewse-prosemirror-content hr.mewse-scene-divider.ProseMirror-selectednode {
-  width: 96px;
+  width: 104px !important;
   height: 2px;
-  background: var(--p-action);
+  background: var(--p-action) !important;
+}
+
+.mewse-prosemirror-content hr.mewse-scene-divider.ProseMirror-selectednode::after {
+  opacity: 0 !important;
 }
 
 /* 单章查找与全书定位高亮装饰 */
@@ -162,4 +266,167 @@ input[type='range'].mewse-range::-webkit-slider-thumb {
   background: var(--card);
   border: 2px solid var(--p-action);
   cursor: pointer;
+}
+
+/* ==========================================================================
+   漫游切片主题氛围微质感与细节签章
+   ========================================================================== */
+
+/* 书架与引导页外层环境光 */
+.mewse-ambient-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.mewse-ambient-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-page);
+}
+
+/* 工作台写作区画布环境光与旧日书店极微纸纹 */
+.mewse-ambient-paper {
+  position: relative;
+  isolation: isolate;
+}
+
+.mewse-ambient-paper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--ambient-paper);
+}
+
+html[data-theme='paper'] .mewse-ambient-paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--paper-grain-opacity);
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
+}
+
+/* 左侧目录当前章指示器（六主题独立形态） */
+.mewse-tree-indicator {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background-color 140ms var(--ease), box-shadow 140ms var(--ease), transform 140ms var(--ease);
+}
+
+.mewse-tree-indicator.is-active {
+  background: var(--p-action);
+  box-shadow: var(--indicator-glow);
+}
+
+html[data-theme='white'] .mewse-tree-indicator.is-active {
+  width: 2px;
+  height: 12px;
+  border-radius: 999px;
+}
+
+html[data-theme='green'] .mewse-tree-indicator.is-active {
+  width: 4px;
+  height: 8px;
+  border-radius: 999px;
+}
+
+html[data-theme='theater'] .mewse-tree-indicator.is-active {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+/* 书架封面在三套深色主题下柔和压暗低眩光适配 */
+html[data-theme='dark'] .mewse-book-cover,
+html[data-theme='rain'] .mewse-book-cover,
+html[data-theme='theater'] .mewse-book-cover {
+  filter: brightness(0.84) saturate(0.92);
+  transition: filter 160ms var(--ease);
+}
+
+html[data-theme='dark'] .group:hover .mewse-book-cover,
+html[data-theme='rain'] .group:hover .mewse-book-cover,
+html[data-theme='theater'] .group:hover .mewse-book-cover {
+  filter: brightness(0.9) saturate(0.96);
+}
+
+html[data-theme='dark'] .mewse-book-cover::after,
+html[data-theme='rain'] .mewse-book-cover::after,
+html[data-theme='theater'] .mewse-book-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* 历史快照 / 冲突对比 Diff 行与词级高亮 */
+.mewse-diff-insert {
+  background: var(--diff-insert-bg);
+}
+
+.mewse-diff-delete {
+  background: var(--diff-delete-bg);
+}
+
+.mewse-diff-mark-add {
+  background: var(--diff-insert-mark);
+}
+
+.mewse-diff-mark-del {
+  background: var(--diff-delete-mark);
+}
+
+/* 书库空态面板半透明安全底色 */
+.mewse-empty-surface {
+  background: color-mix(in srgb, var(--sidebar) 58%, transparent);
+}
+
+/* 主题风物轻光影层淡入 */
+@keyframes mewse-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mewse-backdrop-enter {
+  animation: mewse-backdrop-in 280ms var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mewse-backdrop-enter {
+    animation: none;
+  }
+}
+
+/* 同步浮层警告状态胶囊与提示横幅（避开含逗号的 Tailwind color-mix 任意值） */
+.mewse-sync-warn-pill {
+  background: color-mix(in srgb, var(--sync-warn) 14%, transparent);
+  color: var(--sync-warn);
+}
+
+.mewse-sync-warn-banner {
+  border-color: color-mix(in srgb, var(--sync-warn) 40%, var(--line));
+  background: color-mix(in srgb, var(--sync-warn) 10%, transparent);
+}
+
+/* 专注模式顶部悬浮胶囊 */
+.mewse-focus-capsule {
+  background: color-mix(in srgb, var(--topbar) 90%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }

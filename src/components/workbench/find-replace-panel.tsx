@@ -11,6 +11,7 @@ import {
 import { cn } from '@/lib/utils';
 import { toast, useUiStore } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
+import { useWorkbenchStore } from '@/stores/workbench';
 
 /**
  * 单章查找与替换浮层（需求 FR-4.6、UI 设计 §5.1）。
@@ -26,6 +27,7 @@ export function FindReplacePanel() {
   const openFindPanel = useUiStore((state) => state.openFindPanel);
   const closeFindPanel = useUiStore((state) => state.closeFindPanel);
   const activeEditor = useDocumentSessionStore((state) => state.activeEditor);
+  const focusMode = useWorkbenchStore((state) => state.focusMode);
 
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
@@ -161,7 +163,10 @@ export function FindReplacePanel() {
   return (
     <section
       aria-label="本章查找与替换"
-      className="fixed right-7 top-[108px] z-30 w-[min(430px,calc(100vw-32px))] rounded-[10px] border border-[var(--line)] bg-[var(--card)] p-2.5 shadow-[var(--shadow)]"
+      className={cn(
+        'fixed right-7 z-30 w-[min(430px,calc(100vw-32px))] rounded-[10px] border border-[var(--line)] bg-[var(--card)] p-2.5 shadow-[var(--shadow)] transition-[top] duration-150',
+        focusMode ? 'top-14' : 'top-[108px]',
+      )}
     >
       <div className="flex items-center gap-1.5">
         <button

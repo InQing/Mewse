@@ -2,6 +2,7 @@ import { CloudDownload, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 
 import { Brand } from '@/components/layout/brand';
+import { ThemePageBackdrop } from '@/components/layout/theme-backdrop';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { Button } from '@/components/ui/button';
 import { pickDirectory, probeWorkspacePath } from '@/services/ipc';
@@ -52,7 +53,8 @@ export function OnboardingPage() {
   const disabled = busy || pending;
 
   return (
-    <div className="flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
+    <div className="mewse-ambient-page flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
+      <ThemePageBackdrop variant="onboarding" />
       <header className="flex h-[76px] shrink-0 items-center justify-between px-6 md:px-12">
         <Brand />
         <ThemeSwitcher />

@@ -170,10 +170,13 @@ try {
 
   /* ---------------------------- 首次启动引导页 ---------------------------- */
   await call('Page.navigate', { url });
-  await sleep(800);
+  await sleep(1000);
   await evaluate(`sessionStorage.setItem('mewse:preview-first-launch', '1')`);
   await call('Page.reload');
-  await sleep(1400);
+  for (let i = 0; i < 40; i++) {
+    if (await evaluate(`!!document.querySelector('h1')`)) break;
+    await sleep(200);
+  }
   await screenshot('m1-onboarding');
   check(
     '首次启动进入引导页',
@@ -188,12 +191,12 @@ try {
     true,
   );
   check(
-    '引导页仅保留单一选库入口',
+    '引导页提供本地建库与云端导入双入口',
     await evaluate(`(() => {
       const inMain = [...document.querySelectorAll('main button, main input')];
       return inMain.length;
     })()`),
-    1,
+    2,
   );
   check(
     '引导页无解释性小字',
@@ -252,6 +255,13 @@ try {
     })()`),
     0,
   );
+  check(
+    '新建弹窗展示六套封面预设',
+    await evaluate(
+      `document.querySelectorAll('[role="dialog"] [role="radiogroup"][aria-label="封面样式"] [role="radio"]').length`,
+    ),
+    6,
+  );
 
   // 关闭弹窗
   await evaluate(
@@ -297,20 +307,28 @@ try {
   const themeButtons = await evaluate(
     `[...document.querySelectorAll('[role="menuitemradio"]')].map(b => b.textContent.trim())`,
   );
-  check('四套主题可选', themeButtons, ['暖纸', '纯白', '淡绿', '暗夜']);
+  check('六套主题可选', themeButtons, ['旧日书店', '晴日明窗', '林荫小道', '冷月海港', '琥珀书房', '午夜剧场']);
 
-  await evaluate(
-    `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes('暗夜')).click()`,
-  );
-  await sleep(400);
-  check('切换到暗夜主题', await evaluate(`document.documentElement.dataset.theme`), 'dark');
-  await screenshot('m1-library-dark');
+  for (const [id, label] of [
+    ['white', '晴日明窗'],
+    ['green', '林荫小道'],
+    ['dark', '冷月海港'],
+    ['rain', '琥珀书房'],
+    ['theater', '午夜剧场'],
+  ]) {
+    await evaluate(
+      `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.dataset.themeOption === '${id}')?.click()`,
+    );
+    await sleep(400);
+    check(`切换到${label}主题`, await evaluate(`document.documentElement.dataset.theme`), id);
+    await screenshot(`m1-library-${id}`);
+    await click('button[aria-label="切换阅读与界面主题"]');
+    await sleep(250);
+  }
 
-  // 回到暖纸
-  await click('button[aria-label="切换阅读与界面主题"]');
-  await sleep(250);
+  // 回到默认旧日书店
   await evaluate(
-    `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes('暖纸')).click()`,
+    `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.dataset.themeOption === 'paper')?.click()`,
   );
   await sleep(350);
 

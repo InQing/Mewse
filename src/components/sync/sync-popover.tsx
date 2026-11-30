@@ -278,9 +278,7 @@ function SyncPopoverContent({
           <span
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px]',
-              meta.isOk
-                ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
-                : 'bg-[color-mix(in_srgb,var(--sync-warn)_14%,transparent)] text-[var(--sync-warn)]',
+              meta.isOk ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]' : 'mewse-sync-warn-pill',
             )}
           >
             <span
@@ -378,7 +376,7 @@ function SyncPopoverContent({
 
       {/* 异常/冲突/待拉取提醒条 */}
       {overview.conflictCount + externalConflicts.length > 0 ? (
-        <div className="mb-3 flex items-center justify-between gap-2 rounded-md border border-[color-mix(in_srgb,var(--sync-warn)_40%,var(--line))] bg-[color-mix(in_srgb,var(--sync-warn)_10%,transparent)] px-3 py-2 text-[12px] text-[var(--ink)]">
+        <div className="mewse-sync-warn-banner mb-3 flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-[12px] text-[var(--ink)]">
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="size-3.5 shrink-0 text-[var(--sync-warn)]" aria-hidden />
             检测到 {overview.conflictCount + externalConflicts.length} 处版本冲突
@@ -403,7 +401,7 @@ function SyncPopoverContent({
           </Button>
         </div>
       ) : overview.state === 'pending_offline' || overview.state === 'error' ? (
-        <div className="mb-3 rounded-md border border-[color-mix(in_srgb,var(--sync-warn)_40%,var(--line))] bg-[color-mix(in_srgb,var(--sync-warn)_10%,transparent)] px-3 py-2 text-[11.5px] text-[var(--ink)]">
+        <div className="mewse-sync-warn-banner mb-3 rounded-md border px-3 py-2 text-[11.5px] text-[var(--ink)]">
           云目录当前不可写，本地创作可照常保存。
         </div>
       ) : null}

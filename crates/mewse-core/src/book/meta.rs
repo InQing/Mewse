@@ -75,8 +75,15 @@ pub struct Cover {
 }
 
 impl Cover {
-    /// 内置封面预设（与原型 `cover-tide` / `cover-mountain` / `cover-summer` 对应）。
-    pub const PRESET_IDS: [&'static str; 3] = ["tide", "mountain", "summer"];
+    /// 六套内置封面预设（雾港 / 山间 / 夏日 / 旧巷 / 月窗 / 夜幕）。
+    pub const PRESET_IDS: [&'static str; 6] = [
+        "tide",
+        "mountain",
+        "summer",
+        "terracotta",
+        "moonlight",
+        "twilight",
+    ];
 
     pub fn preset(preset_id: &str) -> Self {
         let id = if Self::PRESET_IDS.contains(&preset_id) {
@@ -417,6 +424,9 @@ mod tests {
     #[test]
     fn cover_falls_back_to_first_preset() {
         assert_eq!(Cover::preset("summer").preset_id, "summer");
+        assert_eq!(Cover::preset("terracotta").preset_id, "terracotta");
+        assert_eq!(Cover::preset("moonlight").preset_id, "moonlight");
+        assert_eq!(Cover::preset("twilight").preset_id, "twilight");
         assert_eq!(Cover::preset("neon").preset_id, "tide");
         assert_eq!(Cover::default().preset_id, "tide");
     }

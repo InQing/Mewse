@@ -178,7 +178,11 @@ try {
   await sleep(600);
   await evaluate(`sessionStorage.clear()`);
   await call('Page.reload');
-  await sleep(1500);
+  for (let i = 0; i < 40; i++) {
+    if (await evaluate(`!!document.querySelector('article')`)) break;
+    await sleep(200);
+  }
+  await sleep(200);
 
   await realClick(`document.querySelector('article')`);
   await sleep(1100);
@@ -336,18 +340,25 @@ try {
   await realClick(`document.querySelector('[role="dialog"] button[aria-label="关闭"]')`);
   await sleep(300);
 
-  /* ---------------------------- 四套主题巡检 ---------------------------- */
-  // 主题巡检针对工作台的历史快照抽屉，先回到工作台。
+  /* ---------------------------- 六套主题巡检 ---------------------------- */
+  // 主题巡检针对工作台画布与历史快照抽屉，先回到工作台。
   await realClick(`document.querySelector('article')`);
   await sleep(1200);
-  for (const theme of ['white', 'green', 'dark']) {
+  await screenshot('m4-workbench-paper');
+  for (const [theme, label] of [
+    ['white', '晴日明窗'],
+    ['green', '林荫小道'],
+    ['dark', '冷月海港'],
+    ['rain', '琥珀书房'],
+    ['theater', '午夜剧场'],
+  ]) {
     await realClick(`document.querySelector('button[aria-label="切换阅读与界面主题"]')`);
     await sleep(260);
-    const label = theme === 'white' ? '纯白' : theme === 'green' ? '淡绿' : '暗夜';
     await evaluate(
-      `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes('${label}')).click()`,
+      `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.dataset.themeOption === '${theme}').click()`,
     );
-    await sleep(320);
+    await sleep(380);
+    await screenshot(`m4-workbench-${theme}`);
     await realClick(`document.querySelector('button[aria-label="历史快照"]')`);
     await sleep(520);
     await screenshot(`m4-history-${theme}`);

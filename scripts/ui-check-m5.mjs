@@ -166,7 +166,10 @@ try {
   await sleep(600);
   await evaluate(`sessionStorage.setItem('mewse:preview-first-launch', '1')`);
   await call('Page.reload');
-  await sleep(1400);
+  for (let i = 0; i < 40; i++) {
+    if (await evaluate(`!!document.querySelector('h1')`)) break;
+    await sleep(200);
+  }
   check(
     '引导页展示选择本地主书库与云端整库导入双入口',
     (await text()).includes('选择本地文件夹作为主书库') &&
@@ -184,7 +187,11 @@ try {
   /* ---------------------------- 2. 书架页云备份胶囊与浮层 ---------------------------- */
   await evaluate(`sessionStorage.clear()`);
   await call('Page.reload');
-  await sleep(1400);
+  for (let i = 0; i < 40; i++) {
+    if (await evaluate(`!!document.querySelector('article')`)) break;
+    await sleep(200);
+  }
+  await sleep(200);
 
   check(
     '书架页渲染云备份状态胶囊',
@@ -230,14 +237,14 @@ try {
   await realClick(`document.querySelector('button[aria-label="关闭云备份与同步"]')`);
   await sleep(300);
 
-  // 四套主题巡检（确保云朵与浮层无硬编码异常）
-  for (const label of ['纯白', '淡绿', '暗夜', '暖纸']) {
+  // 六套主题巡检（确保云朵与浮层无硬编码异常）
+  for (const label of ['晴日明窗', '林荫小道', '冷月海港', '琥珀书房', '午夜剧场', '旧日书店']) {
     await realClick(`document.querySelector('button[aria-label="切换阅读与界面主题"]')`);
     await sleep(300);
     await realClick(
       `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes(${JSON.stringify(label)}))`,
     );
-    await sleep(250);
+    await sleep(280);
   }
   await screenshot('m5-workbench-final');
 

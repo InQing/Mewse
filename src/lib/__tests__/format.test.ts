@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { formatEditedAt, formatWordCount, greeting, previewSafeName, shortenPath } from '@/lib/format';
-import { describeError, THEME_IDS, THEME_LABELS, BOOK_STATUS_LABELS } from '@/types/ipc';
+import {
+  BOOK_STATUS_LABELS,
+  COVER_PRESETS,
+  describeError,
+  THEME_GROUPS,
+  THEME_IDS,
+  THEME_LABELS,
+} from '@/types/ipc';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -101,11 +108,29 @@ describe('问候语', () => {
 });
 
 describe('主题常量', () => {
-  it('四套主题均有中文名', () => {
-    expect([...THEME_IDS]).toEqual(['paper', 'white', 'green', 'dark']);
+  it('六套主题与六套封面均有四字中文名且分组完整', () => {
+    expect([...THEME_IDS]).toEqual(['paper', 'white', 'green', 'dark', 'rain', 'theater']);
+    expect(THEME_LABELS).toEqual({
+      paper: '旧日书店',
+      white: '晴日明窗',
+      green: '林荫小道',
+      dark: '冷月海港',
+      rain: '琥珀书房',
+      theater: '午夜剧场',
+    });
     for (const id of THEME_IDS) {
-      expect(THEME_LABELS[id]).toBeTruthy();
+      expect([...THEME_LABELS[id]]).toHaveLength(4);
     }
+    const grouped = THEME_GROUPS.flatMap((group) => group.themes);
+    expect(grouped).toEqual([...THEME_IDS]);
+    expect(COVER_PRESETS.map((preset) => preset.id)).toEqual([
+      'tide',
+      'mountain',
+      'summer',
+      'terracotta',
+      'moonlight',
+      'twilight',
+    ]);
   });
 
   it('连载状态三态齐全', () => {

@@ -42,7 +42,7 @@ export function BookCard({ book, onOpen }: BookCardProps) {
         className="block w-full text-left"
       >
         <div
-          className="relative h-[225px] overflow-hidden px-6 py-6 max-[1150px]:h-[200px] max-[820px]:h-[180px] max-[820px]:px-5 max-[820px]:py-5 max-[640px]:h-[185px] max-[640px]:px-4 max-[640px]:py-4"
+          className="mewse-book-cover relative h-[225px] overflow-hidden px-6 py-6 max-[1150px]:h-[200px] max-[820px]:h-[180px] max-[820px]:px-5 max-[820px]:py-5 max-[640px]:h-[185px] max-[640px]:px-4 max-[640px]:py-4"
           style={{ background: cover.bg, color: cover.ink }}
         >
           <span

@@ -67,15 +67,24 @@ export function describeError(err: unknown): string {
  * Level 1：app_config.json
  * ------------------------------------------------------------------ */
 
-export const THEME_IDS = ['paper', 'white', 'green', 'dark'] as const;
+export const THEME_IDS = ['paper', 'white', 'green', 'dark', 'rain', 'theater'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const THEME_LABELS: Record<ThemeId, string> = {
-  paper: '暖纸',
-  white: '纯白',
-  green: '淡绿',
-  dark: '暗夜',
+  paper: '旧日书店',
+  white: '晴日明窗',
+  green: '林荫小道',
+  dark: '冷月海港',
+  rain: '琥珀书房',
+  theater: '午夜剧场',
 };
+
+export const THEME_GROUPS: { id: 'light' | 'dark'; label: string; themes: ThemeId[] }[] = [
+  { id: 'light', label: '日间', themes: ['paper', 'white', 'green'] },
+  { id: 'dark', label: '夜间', themes: ['dark', 'rain', 'theater'] },
+];
+
+export const DARK_THEME_IDS: readonly ThemeId[] = ['dark', 'rain', 'theater'];
 
 export interface RecentWorkspace {
   path: string;
@@ -175,12 +184,21 @@ export const BOOK_STATUS_LABELS: Record<BookStatus, string> = {
   paused: '暂停',
 };
 
-export type CoverPresetId = 'tide' | 'mountain' | 'summer';
+export type CoverPresetId =
+  | 'tide'
+  | 'mountain'
+  | 'summer'
+  | 'terracotta'
+  | 'moonlight'
+  | 'twilight';
 
 export const COVER_PRESETS: { id: CoverPresetId; label: string }[] = [
   { id: 'tide', label: '雾港' },
   { id: 'mountain', label: '山间' },
   { id: 'summer', label: '夏日' },
+  { id: 'terracotta', label: '旧巷' },
+  { id: 'moonlight', label: '月窗' },
+  { id: 'twilight', label: '夜幕' },
 ];
 
 export interface Cover {

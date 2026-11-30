@@ -1,7 +1,7 @@
 # Mewse（喵织梦）V1 开发进度跟踪
 
-- **当前总体状态**：V1 全部里程碑（M1–M5）已完成并通过验收
-- **最近更新时间**：2026-11-23
+- **当前总体状态**：V1 全部里程碑（M1–M5）已完成并通过验收；已完成 V1.1 第一轮前端美化（主题色系统重塑）
+- **最近更新时间**：2026-11-30
 - **配套计划**：[`开发计划.md`](开发计划.md)
 
 ---
@@ -260,3 +260,40 @@
 | `pnpm ui-check:m5` | 11 项无头浏览器断言（引导页云端导入、书架/工作台云朵与浮层、记录展开、四套主题巡检、无未实现占位入口） |
 | `pnpm e2e:m5` | 23 项真实桌面端 WebView2 + WPS 云盘全链路断言（建库写稿、关联 WPS 云盘上云、Clean 热刷新、Dirty 冻结冲突仲裁与快照留存、云端更新确认与 `pre_cloud_update` 快照、空白环境从 WPS 云盘导入整库恢复） |
 | `MEWSE_PIN_TEMP=1 pnpm tauri:build` | Windows 发布版 `target/release/mewse.exe` 与 NSIS 安装包 `Mewse_0.1.0_x64-setup.exe`（3.66 MiB）构建与启动冒烟通过 |
+
+---
+
+## V1.1 前端美化（第一轮：漫游切片主题色系统重塑）
+
+### 交付内容
+
+- **「漫游切片 · 三浅三深」六套独立氛围主题**（`src/styles/tokens.css`、`crates/mewse-core/src/config/app.rs`、`src/types/ipc.ts`）：
+  - 兼容既有 `paper` / `white` / `green` / `dark` ID 升级为 **旧日书店 / 晴日明窗 / 林荫小道 / 冷月海港**，新增 **琥珀书房（`rain`）** 与 **午夜剧场（`theater`）**，日间三套 + 夜间三套各自拥有独立的底色层级、主点缀色（`--p-action`）、对话高亮色（`--dialogue`）、标签色、Toast 配色、Diff 高亮配色与阴影色温。
+  - 码字热力图 5 档色阶与 Toast、历史对比 Diff 全端跟随当前主题，消除 `toaster.tsx` 遗留硬编码色值及 `color-mix()` Tailwind 任意值失效隐患。
+- **专属环境微质感与细节微签章**（`src/styles/app.css`）：
+  - 书架/引导页（`.mewse-ambient-page`）与工作台写作画布（`.mewse-ambient-paper`）叠加极轻纯 CSS 环境氛围光（`2%–7%` 透明度，旧日书店含极淡内联 SVG 棉纸噪点），不遮挡正文阅读与弹层层级；
+  - 独占行 `---` 场景分割线（`hr.mewse-scene-divider`）与左侧目录当前章指示器（`.mewse-tree-indicator`）随 6 套主题呈现不同轻量微签章。
+- **书架封面扩展与深色柔和适配**（`crates/mewse-core/src/book/meta.rs`、`src/components/library/cover-picker.tsx`、`book-card.tsx`）：
+  - 保留原有 3 套封面（雾港 / 山间 / 夏日），新增 **旧巷（`terracotta`）/ 月窗（`moonlight`）/ 夜幕（`twilight`）** 共 6 套封面预设；
+  - 3 套深色主题下通过 `.mewse-book-cover` 对封面柔和压暗并添极淡柔边，避免暗夜下刺眼突兀。
+- **升级主题切换器与 200ms 柔和过渡**（`src/components/layout/theme-switcher.tsx`、`src/stores/index.ts`）：
+  - 触发按钮采用双色质感徽点；浮层按「日间 / 夜间」分组排为 3×2 精致小样卡；
+  - 仅在用户主动切换主题的 240ms 窗口内挂载 `html.theme-transitioning` 实现 200ms 柔和淡过渡（受 `prefers-reduced-motion` 自动约束）。
+- **主题轻光影风物层（第二轮：克制氛围细节）**（`src/components/layout/theme-backdrop.tsx`、`library-page.tsx`、`onboarding-page.tsx`、`theme-switcher.tsx`）：
+  - 为 6 套主题绘制纯 SVG 轻光影与极细线条风物意象（旧日书店衬页书签、晴日明窗斜射窗棂光带、林荫小道树影叶弧、冷月海港新月与长波水纹、琥珀书房台灯暖光晕、午夜剧场丝绒帷幕与舞台光），**仅落点在书架顶部留白、引导页背景与 3×2 主题小样明信片**，工作台写作画布保持完全纯净。
+- **写作工作台克制精修与样式扫雷（第三轮）**（`tokens.css`、`app.css`、`workbench-page.tsx`、`split-view.tsx`、`find-replace-panel.tsx`、`sync-popover.tsx`）：
+  - WebView2 / Chromium 主题化 `6px` 极细无箭头圆角滚动条（`@supports not selector(::-webkit-scrollbar)` 安全隔离），并微调深浅主题选区柔和对比度；
+  - 工作台顶栏右侧分组隔离、单章工具栏普通态柔化淡驻；专注模式隐藏常驻单章栏消除重叠，升级为顶部悬停居中的毛玻璃轻量胶囊（`FocusTopBar`），单章查找浮层同步上移贴顶；
+  - 双栏对照顶部去重（隐藏重复卷章面包屑）、分隔条减重为 `1px` 发丝线（保留 `9px` 透明拖拽热区与显隐握柄）、活动栏头顶部柔和主色边线标明焦点且保持两栏正文同等清晰度；
+  - 修复同步浮层 3 处因 Tailwind v4 含逗号 `color-mix()` 任意值失效导致的警告胶囊/冲突横幅底色缺失。
+
+### 自动化验证
+
+| 命令 | 覆盖内容 |
+| :--- | :--- |
+| `cargo fmt --all -- --check` | Rust 全工作区格式化校验通过 |
+| `cargo clippy -p mewse-core --all-targets -- -D warnings` | `mewse-core` 零告警通过 |
+| `cargo test -p mewse-core` | 161 核心单测（含新增 `rain`/`theater` 与 6 封面预设测试）+ M1/M2/M3/M5 集成测试全部通过（`m5_stress_and_wps` 在 `--test-threads=1` 单独复测通过） |
+| `pnpm typecheck` / `pnpm build` | TypeScript strict 零错误、Vite 生产构建通过 |
+| `pnpm test` | Vitest 13 文件 72 项单测全部通过（`format.test.ts` 同步校验 6 主题、分组与 6 封面契约） |
+| `pnpm ui-check` / `pnpm ui-check:m4` / `pnpm ui-check:m5` | 无头 Chrome 逐屏验证引导页、6 封面选择器、6 套主题书架与工作台画布、双栏/专注/快照/热力图与云同步浮层全绿通过并完成人工截图审阅 |

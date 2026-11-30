@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * 三套内置封面的视觉定义：与书架卡片使用同一套色板与插画，
+ * 六套内置封面的视觉定义：与书架卡片使用同一套色板与极简单线插画，
  * 保证选择器里看到的缩略图与最终卡片完全一致。
  */
 export const COVER_ART: Record<
@@ -30,6 +30,30 @@ export const COVER_ART: Record<
     ink: '#4a5944',
     label: '夏日',
     svg: <path d="M46 91V48l34-23 35 23v43M60 91V60h18v31m20-38v14h-12V53M18 91h172" />,
+  },
+  terracotta: {
+    bg: '#8e5a46',
+    ink: '#f5ebe0',
+    label: '旧巷',
+    svg: (
+      <path d="M18 95h184M52 95V52a26 26 0 0 1 52 0v43M68 95V62a10 10 0 0 1 20 0v33M136 95V42h30v53M151 28v14m-6 18h12" />
+    ),
+  },
+  moonlight: {
+    bg: '#3b4f6b',
+    ink: '#e2ebf5',
+    label: '月窗',
+    svg: (
+      <path d="M62 24h96v72H62ZM110 24v72M62 60h96M136 42a10 10 0 1 1-9-11 8 8 0 0 0 9 11ZM36 96h148" />
+    ),
+  },
+  twilight: {
+    bg: '#544663',
+    ink: '#ebe4f2',
+    label: '夜幕',
+    svg: (
+      <path d="M22 22q36 32 16 74M198 22q-36 32-16 74M22 22c56 18 120 18 176 0M110 38v12m-6-6h12M152 46v8m-4-4h8M20 96h180" />
+    ),
   },
 };
 
@@ -84,7 +108,7 @@ export function CoverPicker({
             )}
           >
             <span
-              className="relative flex h-[88px] items-center justify-center overflow-hidden px-2.5 pb-2 pt-3"
+              className="relative flex h-[74px] items-center justify-center overflow-hidden px-2.5 pb-2 pt-2.5"
               style={{ background: art.bg, color: art.ink }}
             >
               <svg

@@ -254,9 +254,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)]" data-focus-mode={focusMode ? 'true' : 'false'}>
       {focusMode ? (
-        <>
-          <FocusExitHotzone onExit={() => useWorkbenchStore.getState().exitFocusMode()} />
-        </>
+        <FocusTopBar
+          hasActiveDoc={Boolean(activeLocation)}
+          historyOpen={drawer === 'history'}
+          onFind={() => openFindPanel(false)}
+          onToggleHistory={() => setDrawer(drawer === 'history' ? 'none' : 'history')}
+          onExport={handleOpenExport}
+          onCopy={() => void handleCopyChapter()}
+          onExit={() => useWorkbenchStore.getState().exitFocusMode()}
+        />
       ) : (
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--line)] bg-[var(--topbar)] px-4">
         <button
@@ -314,6 +320,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           >
             <Columns2 className="size-4" aria-hidden />
           </button>
+
+          <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
           <ThemeSwitcher />
 
@@ -378,7 +386,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           </aside>
         )}
 
-        <main className="relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
+        <main className="mewse-ambient-paper relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
           {!tree ? (
             <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
               正在打开作品…
@@ -397,15 +405,29 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             </div>
           ) : (
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* 单章级顶部章节栏 */}
-              <div className="flex h-12 shrink-0 items-center justify-between px-6 sm:px-8">
-                <span className="truncate text-[12px] text-[var(--muted)]">
-                  {activeLocation.parentLabel}
-                  <span className="px-1.5 opacity-60">/</span>
-                  {activeLocation.orderLabel}
-                </span>
+              {/* 单章级顶部章节栏（专注模式下完整隐藏，避免与顶部浮动胶囊重叠） */}
+              {!focusMode ? (
+              <div className="group/chapterbar flex h-11 shrink-0 items-center justify-between px-6 sm:px-8">
+                {splitOpen ? (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--muted)]/85">
+                    <Columns2 className="size-3.5 opacity-75" aria-hidden />
+                    双栏对照
+                  </span>
+                ) : (
+                  <span className="truncate text-[12px] text-[var(--muted)]">
+                    {activeLocation.parentLabel}
+                    <span className="px-1.5 opacity-60">/</span>
+                    {activeLocation.orderLabel}
+                  </span>
+                )}
 
-                <div className="flex items-center gap-1">
+                <div
+                  className={cn(
+                    'flex items-center gap-1 opacity-55 transition-opacity duration-150',
+                    'group-hover/chapterbar:opacity-100 focus-within:opacity-100',
+                    drawer === 'history' && 'opacity-100',
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => openFindPanel(false)}
@@ -444,7 +466,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     <Focus className="size-3.5" aria-hidden />
                   </button>
 
-                  <span className="mx-1 h-3.5 w-px bg-[var(--line-strong)]" aria-hidden />
+                  <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
                   <button
                     type="button"
@@ -467,6 +489,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   </button>
                 </div>
               </div>
+              ) : null}
 
               {splitOpen ? (
                 <SplitView />
@@ -487,9 +510,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         <footer className="flex h-9 shrink-0 items-center justify-between border-t border-[var(--line)] bg-[var(--topbar)] px-4 text-[12px] text-[var(--muted)]">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <SaveStatusIndicator />
-            <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
+            <span className="h-3 w-px bg-[var(--line)]" aria-hidden />
             <WorkbenchSyncIndicator />
-            <span className="h-3 w-px bg-[var(--line-strong)]" aria-hidden />
+            <span className="h-3 w-px bg-[var(--line)]" aria-hidden />
             {/* 当前文档位置：与顶栏面包屑、编辑区位置标签同源（activeLocation），避免二次推导。 */}
             <span
               className="hidden min-w-0 items-center gap-1.5 sm:flex"
@@ -621,17 +644,85 @@ export function WorkbenchImportHint({ onImport }: { onImport: () => void }) {
 }
 
 /**
- * 专注模式顶部热区：鼠标靠近顶部时淡入极简退出按钮，
- * 平时完全融进画布，不打扰沉浸写作（UI 设计 §4.5）。
+ * 专注模式顶部悬浮胶囊：鼠标移至顶部热区或键盘聚焦时平滑淡入，
+ * 收纳高频单章操作与极简退出入口，平时完全隐匿不打扰沉浸写作（UI 设计 §4.5）。
  */
-function FocusExitHotzone({ onExit }: { onExit: () => void }) {
+function FocusTopBar({
+  hasActiveDoc,
+  historyOpen,
+  onFind,
+  onToggleHistory,
+  onExport,
+  onCopy,
+  onExit,
+}: {
+  hasActiveDoc: boolean;
+  historyOpen: boolean;
+  onFind: () => void;
+  onToggleHistory: () => void;
+  onExport: () => void;
+  onCopy: () => void;
+  onExit: () => void;
+}) {
   return (
-    <div className="group fixed inset-x-0 top-0 z-30 flex h-14 justify-end px-4">
-      <div className="pointer-events-none flex items-center opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100">
+    <div className="group/focusbar fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-center px-4">
+      <div className="mewse-focus-capsule pointer-events-none flex -translate-y-1 items-center gap-1 rounded-full border border-[var(--line)] px-2 py-1 opacity-0 shadow-[var(--shadow-card)] transition-[opacity,transform] duration-200 group-hover/focusbar:pointer-events-auto group-hover/focusbar:translate-y-0 group-hover/focusbar:opacity-100 focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100">
+        {hasActiveDoc ? (
+          <>
+            <button
+              type="button"
+              onClick={onFind}
+              title={`本章查找与替换（${formatShortcut('find')}）`}
+              aria-label="本章查找"
+              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            >
+              <Search className="size-3.5" aria-hidden />
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleHistory}
+              title="历史快照"
+              aria-label="历史快照"
+              aria-expanded={historyOpen}
+              className={cn(
+                'flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                historyOpen && 'bg-[var(--hover)] text-[var(--ink)]',
+              )}
+            >
+              <History className="size-3.5" aria-hidden />
+            </button>
+
+            <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+
+            <button
+              type="button"
+              onClick={onExport}
+              title="导出本章"
+              aria-label="导出本章"
+              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            >
+              <Download className="size-3.5" aria-hidden />
+            </button>
+
+            <button
+              type="button"
+              onClick={onCopy}
+              title="复制本章（按当前发布预设）"
+              aria-label="复制本章"
+              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            >
+              <Copy className="size-3.5" aria-hidden />
+            </button>
+
+            <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+          </>
+        ) : null}
+
         <button
           type="button"
           onClick={onExit}
-          className="flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--topbar)] px-3 text-[12px] text-[var(--muted)] shadow-[var(--shadow-card)] transition-colors hover:text-[var(--ink)]"
+          className="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
         >
           退出专注
           <kbd className="rounded bg-[var(--hover)] px-1 text-[10px] text-[var(--muted)]">Esc</kbd>

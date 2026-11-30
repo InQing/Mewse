@@ -14,8 +14,8 @@ pub const CONFIG_SCHEMA_VERSION: u32 = 1;
 /// 配置文件相对 `AppData` 目录的文件名。
 pub const CONFIG_FILE_NAME: &str = "app_config.json";
 
-/// 四套内置护眼主题标识。
-pub const THEME_IDS: [&str; 4] = ["paper", "white", "green", "dark"];
+/// 六套内置护眼氛围主题标识（三浅三深：旧日书店/晴日明窗/林荫小道 + 冷月海港/琥珀书房/午夜剧场）。
+pub const THEME_IDS: [&str; 6] = ["paper", "white", "green", "dark", "rain", "theater"];
 
 fn default_schema_version() -> u32 {
     CONFIG_SCHEMA_VERSION
@@ -342,6 +342,27 @@ mod tests {
         let mut config = AppConfig::fresh("测试机");
         assert!(config.set_theme("neon").is_err());
         assert_eq!(config.theme, "paper");
+    }
+
+    #[test]
+    fn new_dark_themes_roundtrip_and_unknown_falls_back() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        let mut config = AppConfig::fresh("测试机");
+        for id in ["rain", "theater"] {
+            config.set_theme(id).unwrap();
+            config.save(&path).unwrap();
+            let loaded = AppConfig::load(&path).unwrap().unwrap();
+            assert_eq!(loaded.theme, id);
+        }
+
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机","theme":"unknown-v9"}"#.as_bytes(),
+        )
+        .unwrap();
+        let loaded = AppConfig::load(&path).unwrap().unwrap();
+        assert_eq!(loaded.theme, "paper");
     }
 
     #[test]

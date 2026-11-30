@@ -279,11 +279,11 @@ try {
   await realClick(`document.querySelector('button[aria-label="切换阅读与界面主题"]')`);
   await sleep(300);
   await evaluate(
-    `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.textContent.includes('暗夜')).click()`,
+    `[...document.querySelectorAll('[role="menuitemradio"]')].find(b => b.dataset.themeOption === 'dark').click()`,
   );
   await sleep(400);
   await screenshot('m2-workbench-dark');
-  check('工作台跟随暗夜主题', await evaluate(`document.documentElement.dataset.theme`), 'dark');
+  check('工作台跟随冷月海港主题', await evaluate(`document.documentElement.dataset.theme`), 'dark');
 
   await view(1024, 820);
   await screenshot('m2-workbench-1024');
