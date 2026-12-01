@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mewse 喵织梦 · V2 设定台原型</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- 图标 Sprite -->
+  <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20 1.7 1.7 0 0 0 1.7-1.7c0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1a1.7 1.7 0 0 1 1.7-1.7H16a6 6 0 0 0 6-6c0-4.4-4.5-8.4-10-8.4Z"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4h6v2m3 0-1 15H7L6 6"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+      <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3Z"/></symbol>
+      <symbol id="i-float" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="12" rx="2"/><path d="M5 10h14"/></symbol>
+      <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+      <symbol id="i-restore-win" viewBox="0 0 24 24"><rect x="4" y="8" width="12" height="12" rx="1.5"/><path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4H18.5A1.5 1.5 0 0 1 20 5.5v9A1.5 1.5 0 0 1 18.5 16H16"/></symbol>
+      <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7L13 17.5"/></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 16V4m0 0-3 3m3-3 3 3M17 8v12m0 0-3-3m3 3 3-3"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z"/><path d="M6 17h13"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16 14.5c2.5.4 4.5 2 4.5 4.5"/></symbol>
+      <symbol id="i-timeline" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/><circle cx="17" cy="12" r="2"/></symbol>
+      <symbol id="i-dock-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="m8 10-2 2 2 2m8-4 2 2-2 2"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none"/></symbol>
+    </defs>
+  </svg>
+
+  <main class="app" id="app" data-focus="false">
+    <!-- 轻量工作台顶栏 -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <div class="brand" aria-label="Mewse 喵织梦">
+          <span class="brand-symbol" aria-hidden="true"><span></span><span></span><span></span></span>
+          <span class="brand-name">Mewse</span>
+        </div>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <div class="book-breadcrumb">
+          <span class="book-title">雾港来信</span>
+          <span class="book-status">连载中</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- V2 阶段一核心唯一总入口：设定台 -->
+        <button
+          type="button"
+          class="tool-button studio-trigger"
+          id="studioToggleBtn"
+          aria-pressed="true"
+          title="设定台（Ctrl + Shift + D）"
+        >
+          <svg class="icon small" aria-hidden="true"><use href="#i-compass"/></svg>
+          <span>设定台</span>
+        </button>
+
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <!-- 6 套主题切换 -->
+        <div class="theme-switcher" id="themeSwitcher">
+          <button
+            type="button"
+            class="tool-button theme-trigger"
+            id="themeTrigger"
+            aria-expanded="false"
+            aria-haspopup="true"
+            title="切换界面主题"
+          >
+            <svg class="icon small" aria-hidden="true"><use href="#i-palette"/></svg>
+            <span class="theme-dot" aria-hidden="true"><span class="theme-dot-core"></span></span>
+          </button>
+          <div class="theme-popover" id="themePopover" role="menu" aria-label="选择界面主题" hidden></div>
+        </div>
+
+        <!-- 专注模式按钮（F11） -->
+        <button
+          type="button"
+          class="tool-button"
+          id="focusToggleBtn"
+          title="专注模式（F11）"
+          aria-label="进入专注模式"
+        >
+          <svg class="icon small" aria-hidden="true"><use href="#i-focus"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 工作台主体 -->
+    <div class="workbench" id="workbench">
+      <!-- 左侧极简静态目录（衬托真实创作环境） -->
+      <aside class="sidebar" id="sidebar" aria-label="作品目录">
+        <div class="sidebar-head">
+          <span>作品目录</span>
+          <button
+            type="button"
+            class="icon-btn small"
+            id="collapseSidebarBtn"
+            title="收起目录"
+            aria-label="收起目录"
+          >
+            <svg class="icon small"><use href="#i-panel"/></svg>
+          </button>
+        </div>
+        <div class="sidebar-body">
+          <div class="tree-group">
+            <div class="tree-group-title">
+              <svg class="icon small"><use href="#i-folder"/></svg>
+              <span>第一卷 · 归港</span>
+            </div>
+            <button type="button" class="tree-item" data-chapter="1"><svg class="icon small"><use href="#i-file"/></svg><span>001 雨夜来客</span></button>
+            <button type="button" class="tree-item" data-chapter="2"><svg class="icon small"><use href="#i-file"/></svg><span>002 旧灯塔</span></button>
+            <button type="button" class="tree-item" data-chapter="3"><svg class="icon small"><use href="#i-file"/></svg><span>003 没有地址的信</span></button>
+            <button type="button" class="tree-item" data-chapter="4"><svg class="icon small"><use href="#i-file"/></svg><span>004 潮汐表</span></button>
+            <button type="button" class="tree-item active" data-chapter="5" aria-current="page"><svg class="icon small"><use href="#i-file"/></svg><span>005 雾中的船鸣</span></button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 主画布舞台（容纳正文编辑区、停靠分屏设定台、或独占全画布设定台） -->
+      <section class="stage" id="stage" data-dock-side="right">
+        <button
+          type="button"
+          class="icon-btn restore-sidebar-btn"
+          id="restoreSidebarBtn"
+          title="展开目录"
+          aria-label="展开目录"
+          hidden
+        >
+          <svg class="icon small"><use href="#i-panel"/></svg>
+        </button>
+
+        <!-- 正文写作区 -->
+        <article class="editor-pane" id="editorPane" aria-label="正文编辑区">
+          <div class="editor-topline">
+            <span class="chapter-location">第一卷 · 归港 <span class="sep">/</span> 第五章</span>
+            <div class="editor-topline-actions">
+              <button
+                type="button"
+                class="quiet-toggle active"
+                id="entityHighlightToggle"
+                aria-pressed="true"
+                title="正文词条识别与悬停速览"
+              >
+                <svg class="icon small" aria-hidden="true"><use href="#i-eye"/></svg>
+                <span>词条识别</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="writing-scroll" id="writingScroll">
+            <div class="writing-sheet">
+              <input
+                type="text"
+                class="chapter-title"
+                id="chapterTitle"
+                value="雾中的船鸣"
+                aria-label="章节标题"
+                autocomplete="off"
+              >
+              <div class="chapter-subtitle">
+                <span>第五章</span>
+                <span class="dot">·</span>
+                <span id="chapterWordStat">正文 348 字</span>
+              </div>
+
+              <!-- 正文编辑器：支持直接编辑、选区一键收录、自动识别渲染 -->
+              <div
+                class="editor-content"
+                id="editorContent"
+                contenteditable="true"
+                role="textbox"
+                aria-multiline="true"
+                aria-label="章节正文"
+                spellcheck="false"
+              ></div>
+
+              <div class="end-mark" aria-hidden="true"><span></span><i></i><span></span></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- 分屏拖动调节条（仅 docked 态显示） -->
+        <div
+          class="split-resizer"
+          id="splitResizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="调节分屏宽度"
+          tabindex="0"
+          hidden
+        ></div>
+
+        <!-- 停靠/独占槽位（docked / fullscreen 时设定台挂载在此处） -->
+        <div class="studio-host-inline" id="studioInlineSlot" hidden></div>
+
+        <!-- VS Code 风格拖拽停靠落点预览蒙层 -->
+        <div class="dock-drop-preview" id="dockDropPreview" hidden>
+          <span class="dock-drop-badge" id="dockDropBadge"></span>
+        </div>
+      </section>
+    </div>
+
+    <!-- 专注模式右上角退出浮标 -->
+    <button type="button" class="focus-exit-pill" id="focusExitBtn" hidden>
+      <svg class="icon small" aria-hidden="true"><use href="#i-focus"/></svg>
+      <span>退出专注</span>
+      <kbd>Esc</kbd>
+    </button>
+  </main>
+
+  <!-- 悬浮窗模式槽位 -->
+  <div class="studio-floating-layer" id="studioFloatingLayer"></div>
+
+  <!-- =====================================================================
+       设定台核心面板（在悬浮窗 / 停靠分屏 / 独占画布之间无损移动，保留全部状态）
+       ===================================================================== -->
+  <section
+    class="studio-window"
+    id="studioWindow"
+    role="region"
+    aria-label="设定台"
+    data-mode="floating"
+    data-pinned="false"
+  >
+    <!-- 设定台标题与三态控制栏 -->
+    <header class="studio-header" id="studioHeader">
+      <div class="studio-header-left">
+        <div class="studio-drag-handle" id="studioDragHandle" title="拖动窗口">
+          <svg class="icon small studio-brand-icon" aria-hidden="true"><use href="#i-compass"/></svg>
+          <span class="studio-title-text">设定台</span>
+        </div>
+
+        <nav class="studio-tabs" role="tablist" aria-label="设定台功能模块">
+          <button type="button" class="studio-tab active" role="tab" aria-selected="true" data-tab="world">
+            <svg class="icon small" aria-hidden="true"><use href="#i-book"/></svg>
+            <span>世界书</span>
+          </button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="character">
+            <svg class="icon small" aria-hidden="true"><use href="#i-users"/></svg>
+            <span>人物卡</span>
+          </button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-tab="plot">
+            <svg class="icon small" aria-hidden="true"><use href="#i-timeline"/></svg>
+            <span>大纲与时间线</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="studio-header-right">
+        <span class="autosave-pill" id="autosavePill" data-state="saved">
+          <span class="autosave-dot" aria-hidden="true"></span>
+          <span class="autosave-text">已保存</span>
+        </span>
+
+        <span class="header-divider" aria-hidden="true"></span>
+
+        <!-- 窗口置顶（仅 floating 态展示） -->
+        <button
+          type="button"
+          class="icon-btn small"
+          id="pinToggleBtn"
+          aria-pressed="false"
+          title="窗口置顶"
+          aria-label="窗口置顶"
+        >
+          <svg class="icon small"><use href="#i-pin"/></svg>
+        </button>
+
+        <!-- 独占主画布 / 还原 -->
+        <button
+          type="button"
+          class="icon-btn small"
+          id="maximizeToggleBtn"
+          title="独占主画布"
+          aria-label="独占主画布"
+        >
+          <svg class="icon small"><use href="#i-maximize"/></svg>
+        </button>
+
+        <button
+          type="button"
+          class="icon-btn small"
+          id="closeStudioBtn"
+          title="收起设定台"
+          aria-label="收起设定台"
+        >
+          <svg class="icon small"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 设定台内容区（支持 Container Queries 自适应宽窄形态） -->
+    <div class="studio-body" id="studioBody">
+      <!-- ==================== 页签 1：世界书 ==================== -->
+      <section class="tab-panel active" id="panel-world" role="tabpanel">
+        <div class="split-master-detail" id="worldLayout" data-mobile-view="list">
+          <aside class="master-pane" aria-label="世界书分类与词条">
+            <div class="search-box">
+              <svg class="icon small" aria-hidden="true"><use href="#i-search"/></svg>
+              <input type="search" id="worldSearchInput" placeholder="搜索词条、别名、标签..." autocomplete="off">
+            </div>
+
+            <!-- 自由分类管理 -->
+            <div class="cat-section">
+              <div class="section-row">
+                <span class="section-label">分类</span>
+                <button type="button" class="text-icon-btn" id="addCategoryBtn" title="新建分类">
+                  <svg class="icon small"><use href="#i-plus"/></svg>
+                  <span>新建</span>
+                </button>
+              </div>
+              <div class="inline-create-row" id="newCategoryRow" hidden>
+                <input type="text" id="newCategoryInput" placeholder="分类名称" maxlength="20" autocomplete="off">
+                <button type="button" class="mini-btn primary" id="confirmNewCategoryBtn">添加</button>
+                <button type="button" class="mini-btn" id="cancelNewCategoryBtn">取消</button>
+              </div>
+              <div class="cat-list" id="worldCategoryList"></div>
+            </div>
+
+            <div class="section-row entries-head">
+              <span class="section-label" id="worldEntryCountLabel">词条</span>
+              <button type="button" class="mini-btn primary" id="addWorldEntryBtn">
+                <svg class="icon small"><use href="#i-plus"/></svg>
+                <span>新建词条</span>
+              </button>
+            </div>
+            <div class="entry-list" id="worldEntryList"></div>
+          </aside>
+
+          <div class="detail-pane" id="worldDetailPane"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 页签 2：人物卡 ==================== -->
+      <section class="tab-panel" id="panel-character" role="tabpanel" hidden>
+        <div class="subview-bar">
+          <div class="segmented" role="tablist" aria-label="人物卡子视图">
+            <button type="button" class="segmented-btn active" data-char-sub="profiles" role="tab" aria-selected="true">人物档案</button>
+            <button type="button" class="segmented-btn" data-char-sub="graph" role="tab" aria-selected="false">关系网</button>
+          </div>
+          <div class="subview-actions" id="charSubActions"></div>
+        </div>
+
+        <!-- 子视图 A：人物档案 -->
+        <div class="char-subview active" id="charProfilesView">
+          <div class="split-master-detail" id="charLayout" data-mobile-view="list">
+            <aside class="master-pane" aria-label="人物列表">
+              <div class="search-box">
+                <svg class="icon small" aria-hidden="true"><use href="#i-search"/></svg>
+                <input type="search" id="charSearchInput" placeholder="搜索姓名、别名、定位..." autocomplete="off">
+              </div>
+              <div class="role-filter-row" id="charRoleFilters"></div>
+              <div class="section-row entries-head">
+                <span class="section-label" id="charCountLabel">人物</span>
+                <button type="button" class="mini-btn primary" id="addCharacterBtn">
+                  <svg class="icon small"><use href="#i-plus"/></svg>
+                  <span>新建人物</span>
+                </button>
+              </div>
+              <div class="entry-list" id="charList"></div>
+            </aside>
+
+            <div class="detail-pane" id="charDetailPane"></div>
+          </div>
+        </div>
+
+        <!-- 子视图 B：轻量人物关系网画布 -->
+        <div class="char-subview" id="charGraphView" hidden>
+          <div class="graph-viewport" id="graphViewport">
+            <div class="graph-stage" id="graphStage">
+              <svg class="graph-svg" id="graphSvg" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <marker id="arrow-end" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                    <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="currentColor"/>
+                  </marker>
+                  <marker id="arrow-start" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+                    <path d="M 9 1.5 L 1 5 L 9 8.5 z" fill="currentColor"/>
+                  </marker>
+                </defs>
+                <g id="graphEdgesGroup"></g>
+                <path id="graphTempLine" class="graph-temp-line" d="" hidden/>
+              </svg>
+              <div class="graph-nodes-layer" id="graphNodesLayer"></div>
+              <div class="graph-edge-labels" id="graphEdgeLabels"></div>
+            </div>
+
+            <!-- 连线创建 / 编辑浮层 -->
+            <div class="edge-editor-popover" id="edgeEditorPopover" hidden></div>
+
+            <!-- 左上角连线状态徽标（仅在选定起点连线时显示） -->
+            <div class="graph-connect-banner" id="graphConnectBanner" hidden>
+              <span id="graphConnectText"></span>
+              <button type="button" class="mini-btn" id="cancelConnectBtn">取消</button>
+            </div>
+
+            <!-- 右下角画布缩放控制 -->
+            <div class="graph-zoom-controls" aria-label="画布缩放控制">
+              <button type="button" class="icon-btn small" id="graphZoomOut" title="缩小">
+                <svg class="icon small"><use href="#i-minus"/></svg>
+              </button>
+              <span class="zoom-percent" id="graphZoomLabel">100%</span>
+              <button type="button" class="icon-btn small" id="graphZoomIn" title="放大">
+                <svg class="icon small"><use href="#i-plus"/></svg>
+              </button>
+              <span class="divider" aria-hidden="true"></span>
+              <button type="button" class="icon-btn small" id="graphResetView" title="视图复位">
+                <svg class="icon small"><use href="#i-reset"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 页签 3：大纲与时间线 ==================== -->
+      <section class="tab-panel" id="panel-plot" role="tabpanel" hidden>
+        <div class="subview-bar">
+          <div class="segmented" role="tablist" aria-label="大纲与时间线子视图">
+            <button type="button" class="segmented-btn active" data-plot-sub="outline" role="tab" aria-selected="true">总纲与剧情节点</button>
+            <button type="button" class="segmented-btn" data-plot-sub="timeline" role="tab" aria-selected="false">多时间轴</button>
+          </div>
+          <div class="subview-actions" id="plotSubActions"></div>
+        </div>
+
+        <!-- 子视图 A：全书总纲 + 自由剧情节点 -->
+        <div class="plot-subview active" id="plotOutlineView">
+          <div class="outline-grid">
+            <section class="outline-column" aria-label="全书总纲">
+              <div class="col-header">
+                <h3>全书总纲</h3>
+                <button type="button" class="mini-btn" id="toggleMasterMdModeBtn">预览</button>
+              </div>
+              <div class="md-area-wrap" id="masterOutlineWrap"></div>
+            </section>
+
+            <section class="beats-column" aria-label="自由剧情节点">
+              <div class="col-header">
+                <div class="col-title-group">
+                  <h3>自由剧情节点</h3>
+                  <span class="count-pill" id="beatsCountPill">0/0</span>
+                </div>
+                <button type="button" class="mini-btn primary" id="addBeatBtn">
+                  <svg class="icon small"><use href="#i-plus"/></svg>
+                  <span>新建节点</span>
+                </button>
+              </div>
+              <div class="beats-list" id="beatsList"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 子视图 B：多时间轴 -->
+        <div class="plot-subview" id="plotTimelineView" hidden>
+          <div class="timeline-tracks-bar" id="timelineTracksBar"></div>
+          <div class="timeline-canvas" id="timelineCanvas"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 独立悬浮窗右下角缩放手柄 -->
+    <div class="studio-resize-handle" id="studioResizeHandle" aria-hidden="true" title="调整窗口大小"></div>
+  </section>
+
+  <!-- 正文词条悬停速览浮卡 -->
+  <div class="entity-hover-card" id="entityHoverCard" role="tooltip" hidden></div>
+
+  <!-- 正文选中一键收录菜单 -->
+  <div class="selection-quick-bar" id="selectionQuickBar" hidden>
+    <button type="button" class="quick-bar-btn" id="quickAddWorldBtn">
+      <svg class="icon small" aria-hidden="true"><use href="#i-book"/></svg>
+      <span>收录至世界书</span>
+    </button>
+    <span class="quick-bar-sep" aria-hidden="true"></span>
+    <button type="button" class="quick-bar-btn" id="quickAddCharBtn">
+      <svg class="icon small" aria-hidden="true"><use href="#i-users"/></svg>
+      <span>新建人物卡</span>
+    </button>
+  </div>
+
+  <!-- 二次确认直删弹窗 -->
+  <div class="modal-backdrop" id="confirmModalBackdrop" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-head">
+        <h3 id="confirmModalTitle">确认删除</h3>
+        <button type="button" class="icon-btn small" id="confirmModalCloseBtn" aria-label="关闭弹窗">
+          <svg class="icon small"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="confirmModalBody"></div>
+      <div class="modal-foot" id="confirmModalFoot"></div>
+    </div>
+  </div>
+
+  <!-- 轻量 Toast 提示容器 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
