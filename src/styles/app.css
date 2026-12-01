@@ -623,3 +623,141 @@ html[data-theme='theater'] .mewse-book-cover::after {
     transform 220ms var(--ease),
     opacity 180ms var(--ease);
 }
+
+/* ==========================================================================
+   V2 阶段一：设定台（Studio）与正文词条轻联动样式
+   ========================================================================== */
+
+.mewse-studio-shell {
+  container-type: inline-size;
+  container-name: studio;
+}
+
+@container studio (max-width: 640px) {
+  .mewse-studio-brand-text,
+  .mewse-studio-save-text {
+    display: none;
+  }
+  .mewse-studio-tab {
+    padding-inline: 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .mewse-studio-split[data-mobile-view='list'] .mewse-studio-master {
+    width: 100%;
+    border-right: 0;
+  }
+  .mewse-studio-split[data-mobile-view='list'] .mewse-studio-detail {
+    display: none;
+  }
+  .mewse-studio-split[data-mobile-view='detail'] .mewse-studio-master {
+    display: none;
+  }
+  .mewse-studio-split[data-mobile-view='detail'] .mewse-studio-back-bar {
+    display: flex;
+  }
+  .mewse-plot-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 正文词条视觉识别（纯前端装饰层，绝不污染底层 .txt） */
+.mewse-entity-hit {
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--p-action) 55%, transparent);
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+
+.mewse-entity-hit[data-entity-kind='character'] {
+  border-bottom-style: dotted;
+  border-bottom-color: color-mix(in srgb, var(--dialogue) 68%, transparent);
+}
+
+.mewse-entity-hit:hover {
+  background: color-mix(in srgb, var(--p-action) 12%, transparent);
+  border-bottom-color: var(--p-action);
+}
+
+/* 关系网点阵画布背景 */
+.mewse-graph-viewport {
+  background-color: var(--paper);
+  background-image: radial-gradient(color-mix(in srgb, var(--muted) 26%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+/* 设定台直删警示条 */
+.mewse-studio-warn {
+  border: 1px solid color-mix(in srgb, var(--danger) 32%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  color: var(--danger);
+}
+
+/* 轻量 Markdown 预览排版 */
+.mewse-md-preview h1,
+.mewse-md-preview h2,
+.mewse-md-preview h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  color: var(--ink);
+  margin: 0.9em 0 0.45em;
+}
+
+.mewse-md-preview h1:first-child,
+.mewse-md-preview h2:first-child,
+.mewse-md-preview h3:first-child {
+  margin-top: 0;
+}
+
+.mewse-md-preview h1 {
+  font-size: 17px;
+}
+
+.mewse-md-preview h2 {
+  font-size: 15px;
+}
+
+.mewse-md-preview h3 {
+  font-size: 14px;
+}
+
+.mewse-md-preview p {
+  margin: 0 0 0.65em;
+}
+
+.mewse-md-preview p:last-child {
+  margin-bottom: 0;
+}
+
+.mewse-md-preview blockquote {
+  margin: 0.6em 0;
+  padding: 0.4em 0.8em;
+  border-left: 2.5px solid var(--p-action);
+  background: color-mix(in srgb, var(--hover) 60%, transparent);
+  color: var(--muted);
+}
+
+.mewse-md-preview ul,
+.mewse-md-preview ol {
+  margin: 0.45em 0 0.7em;
+  padding-left: 1.4em;
+}
+
+.mewse-md-preview code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--hover);
+  font-size: 0.9em;
+}
+
+.mewse-md-preview hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.8em 0;
+}
+
+.mewse-md-empty {
+  color: var(--muted);
+}

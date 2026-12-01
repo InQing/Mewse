@@ -4,8 +4,10 @@ import {
   BookSearch,
   Check,
   Columns2,
+  Compass,
   Copy,
   Download,
+  Eye,
   FileText,
   Focus,
   History,
@@ -20,6 +22,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { StudioPanel } from '@/components/studio/studio-panel';
 import { WorkbenchSyncIndicator } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
 import { EditorPane } from '@/components/workbench/editor-pane';
@@ -35,12 +38,19 @@ import { WorkbenchTree } from '@/components/workbench/workbench-tree';
 import { countWords } from '@/editor/wordCount';
 import { formatWordCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { isTauriRuntime } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
+import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookStatus, BookSummary } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
-import { formatShortcut, isFocusModeShortcut, isReplaceShortcut } from '@/utils/shortcuts';
+import {
+  formatShortcut,
+  isFocusModeShortcut,
+  isReplaceShortcut,
+  isStudioShortcut,
+} from '@/utils/shortcuts';
 import { splitMinWidth } from '@/utils/writingSession';
 import { formatForPublish } from '@/utils/publishFormat';
 
@@ -70,7 +80,14 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const toggleSplit = useWorkbenchStore((state) => state.toggleSplit);
   const enterFocusMode = useWorkbenchStore((state) => state.enterFocusMode);
   const measureWidth = useSettingsStore((state) => state.typography.measureWidth);
+  const studioOpen = useStudioStore((state) => state.open);
+  const studioPrefs = useStudioStore((state) => state.prefs);
+  const toggleStudioOpen = useStudioStore((state) => state.toggleOpen);
+  const setStudioDockWidthPct = useStudioStore((state) => state.setDockWidthPct);
+  const toggleEntityHighlight = useStudioStore((state) => state.toggleEntityHighlight);
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
+  const [studioResizing, setStudioResizing] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   /** 是否满足双栏最小可用宽度（窄窗口先折叠目录，仍不足则明确拒绝）。 */
   const tryToggleSplit = async () => {
@@ -131,6 +148,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
       const modifier = event.ctrlKey || event.metaKey;
       if (!modifier) return;
+
+      // 设定台一键唤起/收起：Ctrl/Cmd + Shift + D（专注模式下禁用，保持纯正沉浸）。
+      if (isStudioShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode) {
+          void useStudioStore.getState().toggleOpen();
+        }
+        return;
+      }
 
       // 双栏对照：Ctrl/Cmd + `\`。
       if (event.key === '\\' || event.code === 'Backslash') {
@@ -323,6 +349,26 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
+          {/* V2 阶段一唯一顶栏总入口：设定台 */}
+          <button
+            type="button"
+            onClick={() => void toggleStudioOpen()}
+            title={`设定台（${formatShortcut('studio')}）`}
+            aria-label="设定台"
+            aria-pressed={studioOpen}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              studioOpen
+                ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
+                : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+            )}
+          >
+            <Compass className="size-3.5" aria-hidden />
+            <span>设定台</span>
+          </button>
+
+          <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+
           <ThemeSwitcher />
 
           <button
@@ -410,122 +456,219 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         )}
 
         <main className="mewse-ambient-paper relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
-          {!tree ? (
-            <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
-              正在打开作品…
-            </div>
-          ) : !activeLocation ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
-              <p className="m-0 text-[14px] text-[var(--ink)]">这部作品还没有可打开的章节</p>
-              <Button
-                variant="primary"
-                onClick={() => void addDoc('volume', tree.volumes[0]?.volumeId ?? null, '第一章')}
-                disabled={tree.volumes.length === 0}
-              >
-                <Plus className="size-4" aria-hidden />
-                写第一章
-              </Button>
-            </div>
+          {!focusMode && studioOpen && studioPrefs.mode === 'fullscreen' ? (
+            <StudioPanel />
           ) : (
-            <div className="flex min-h-0 flex-1 flex-col">
-              {/* 单章级顶部章节栏（专注模式下完整隐藏，避免与顶部浮动胶囊重叠） */}
-              {!focusMode ? (
-              <div className="group/chapterbar flex h-11 shrink-0 items-center justify-between px-6 sm:px-8">
-                {splitOpen ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--muted)]/85">
-                    <Columns2 className="size-3.5 opacity-75" aria-hidden />
-                    双栏对照
-                  </span>
-                ) : (
-                  <span className="truncate text-[12px] text-[var(--muted)]">
-                    {activeLocation.parentLabel}
-                    <span className="px-1.5 opacity-60">/</span>
-                    {activeLocation.orderLabel}
-                  </span>
-                )}
-
-                <div
-                  className={cn(
-                    'flex items-center gap-1 opacity-55 transition-opacity duration-150',
-                    'group-hover/chapterbar:opacity-100 focus-within:opacity-100',
-                    drawer === 'history' && 'opacity-100',
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => openFindPanel(false)}
-                    title={`本章查找与替换（${formatShortcut('find')}）`}
-                    aria-label="本章查找"
-                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-                  >
-                    <Search className="size-3.5" aria-hidden />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDrawer(drawer === 'history' ? 'none' : 'history')}
-                    title="历史快照"
-                    aria-label="历史快照"
-                    aria-expanded={drawer === 'history'}
-                    className={cn(
-                      'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                      drawer === 'history' && 'bg-[var(--hover)] text-[var(--ink)]',
-                    )}
-                  >
-                    <History className="size-3.5" aria-hidden />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => (focusMode ? useWorkbenchStore.getState().exitFocusMode() : enterFocusMode())}
-                    title={`专注模式（${formatShortcut('focus')}，Esc 退出）`}
-                    aria-label="专注模式"
-                    aria-pressed={focusMode}
-                    className={cn(
-                      'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                      focusMode && 'bg-[var(--hover)] text-[var(--ink)]',
-                    )}
-                  >
-                    <Focus className="size-3.5" aria-hidden />
-                  </button>
-
-                  <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
-
-                  <button
-                    type="button"
-                    onClick={handleOpenExport}
-                    title="导出本章"
-                    aria-label="导出本章"
-                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-                  >
-                    <Download className="size-3.5" aria-hidden />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyChapter()}
-                    title="复制本章（按当前发布预设）"
-                    aria-label="复制本章"
-                    className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-                  >
-                    <Copy className="size-3.5" aria-hidden />
-                  </button>
-                </div>
-              </div>
-              ) : null}
-
-              {splitOpen ? (
-                <SplitView />
-              ) : (
-                <EditorPane
-                  docId={activeLocation.doc.docId}
-                  orderLabel={activeLocation.orderLabel}
-                  pane="main"
-                  pairedSameDoc={false}
-                />
+            <div
+              ref={stageRef}
+              className={cn(
+                'flex min-h-0 flex-1',
+                !focusMode && studioOpen && studioPrefs.mode === 'docked' && studioPrefs.dockSide === 'left'
+                  ? 'flex-row-reverse'
+                  : 'flex-row',
               )}
+            >
+              <div className="flex min-w-[300px] min-h-0 flex-1 flex-col">
+                {!tree ? (
+                  <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
+                    正在打开作品…
+                  </div>
+                ) : !activeLocation ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
+                    <p className="m-0 text-[14px] text-[var(--ink)]">这部作品还没有可打开的章节</p>
+                    <Button
+                      variant="primary"
+                      onClick={() => void addDoc('volume', tree.volumes[0]?.volumeId ?? null, '第一章')}
+                      disabled={tree.volumes.length === 0}
+                    >
+                      <Plus className="size-4" aria-hidden />
+                      写第一章
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex min-h-0 flex-1 flex-col">
+                    {/* 单章级顶部章节栏（专注模式下完整隐藏，避免与顶部浮动胶囊重叠） */}
+                    {!focusMode ? (
+                      <div className="group/chapterbar flex h-11 shrink-0 items-center justify-between px-6 sm:px-8">
+                        {splitOpen && !(studioOpen && studioPrefs.mode === 'docked') ? (
+                          <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--muted)]/85">
+                            <Columns2 className="size-3.5 opacity-75" aria-hidden />
+                            双栏对照
+                          </span>
+                        ) : (
+                          <span className="truncate text-[12px] text-[var(--muted)]">
+                            {activeLocation.parentLabel}
+                            <span className="px-1.5 opacity-60">/</span>
+                            {activeLocation.orderLabel}
+                          </span>
+                        )}
+
+                        <div
+                          className={cn(
+                            'flex items-center gap-1 opacity-55 transition-opacity duration-150',
+                            'group-hover/chapterbar:opacity-100 focus-within:opacity-100',
+                            (drawer === 'history' || studioPrefs.entityHighlight) && 'opacity-100',
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={toggleEntityHighlight}
+                            aria-pressed={studioPrefs.entityHighlight}
+                            title="正文词条识别与悬停速览"
+                            aria-label="词条识别"
+                            className={cn(
+                              'flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] transition-colors',
+                              studioPrefs.entityHighlight
+                                ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
+                                : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                            )}
+                          >
+                            <Eye className="size-3.5" aria-hidden />
+                            <span>词条识别</span>
+                          </button>
+
+                          <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+
+                          <button
+                            type="button"
+                            onClick={() => openFindPanel(false)}
+                            title={`本章查找与替换（${formatShortcut('find')}）`}
+                            aria-label="本章查找"
+                            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                          >
+                            <Search className="size-3.5" aria-hidden />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setDrawer(drawer === 'history' ? 'none' : 'history')}
+                            title="历史快照"
+                            aria-label="历史快照"
+                            aria-expanded={drawer === 'history'}
+                            className={cn(
+                              'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                              drawer === 'history' && 'bg-[var(--hover)] text-[var(--ink)]',
+                            )}
+                          >
+                            <History className="size-3.5" aria-hidden />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => (focusMode ? useWorkbenchStore.getState().exitFocusMode() : enterFocusMode())}
+                            title={`专注模式（${formatShortcut('focus')}，Esc 退出）`}
+                            aria-label="专注模式"
+                            aria-pressed={focusMode}
+                            className={cn(
+                              'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                              focusMode && 'bg-[var(--hover)] text-[var(--ink)]',
+                            )}
+                          >
+                            <Focus className="size-3.5" aria-hidden />
+                          </button>
+
+                          <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+
+                          <button
+                            type="button"
+                            onClick={handleOpenExport}
+                            title="导出本章"
+                            aria-label="导出本章"
+                            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                          >
+                            <Download className="size-3.5" aria-hidden />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyChapter()}
+                            title="复制本章（按当前发布预设）"
+                            aria-label="复制本章"
+                            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                          >
+                            <Copy className="size-3.5" aria-hidden />
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {splitOpen && !(!focusMode && studioOpen && studioPrefs.mode === 'docked') ? (
+                      <SplitView />
+                    ) : (
+                      <EditorPane
+                        docId={activeLocation.doc.docId}
+                        orderLabel={activeLocation.orderLabel}
+                        pane="main"
+                        pairedSameDoc={false}
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 停靠分屏态设定台 + 1px 发丝可拖拽分隔条 */}
+              {!focusMode && studioOpen && studioPrefs.mode === 'docked' ? (
+                <>
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label="调节设定台分屏宽度"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      const container = stageRef.current;
+                      if (!container) return;
+                      setStudioResizing(true);
+                      const rect = container.getBoundingClientRect();
+                      const onMove = (ev: MouseEvent) => {
+                        const rawPct =
+                          studioPrefs.dockSide === 'right'
+                            ? ((rect.right - ev.clientX) / rect.width) * 100
+                            : ((ev.clientX - rect.left) / rect.width) * 100;
+                        setStudioDockWidthPct(rawPct, false);
+                      };
+                      const onUp = () => {
+                        setStudioResizing(false);
+                        window.removeEventListener('mousemove', onMove);
+                        window.removeEventListener('mouseup', onUp);
+                        setStudioDockWidthPct(useStudioStore.getState().prefs.dockWidthPct, true);
+                      };
+                      window.addEventListener('mousemove', onMove);
+                      window.addEventListener('mouseup', onUp);
+                    }}
+                    className="group relative flex w-[9px] shrink-0 cursor-col-resize items-center justify-center bg-transparent"
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'pointer-events-none h-full w-px transition-colors duration-150',
+                        studioResizing
+                          ? 'bg-[var(--p-action)]'
+                          : 'bg-[var(--line)] group-hover:bg-[var(--p-action)]',
+                      )}
+                    />
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'pointer-events-none absolute h-7 w-[3px] rounded-full bg-[var(--p-action)] transition-opacity duration-150',
+                        studioResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-85',
+                      )}
+                    />
+                  </div>
+                  <div
+                    className="flex min-w-[340px] min-h-0 flex-col"
+                    style={{ flexBasis: `${studioPrefs.dockWidthPct}%`, flexGrow: 0, flexShrink: 1 }}
+                  >
+                    <StudioPanel />
+                  </div>
+                </>
+              ) : null}
             </div>
           )}
+
+          {/* 浏览器预览模式下的页内可拖拽/缩放悬浮窗宿主（桌面端使用原生独立 WebviewWindow） */}
+          {!isTauriRuntime() && !focusMode && studioOpen && studioPrefs.mode === 'floating' ? (
+            <PreviewFloatingStudioHost />
+          ) : null}
         </main>
       </div>
 
@@ -751,6 +894,85 @@ function FocusTopBar({
           <kbd className="rounded bg-[var(--hover)] px-1 text-[10px] text-[var(--muted)]">Esc</kbd>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** 浏览器预览模式下的页内悬浮窗宿主（桌面端直接由 Tauri 原生 WebviewWindow 承担）。 */
+function PreviewFloatingStudioHost() {
+  const prefs = useStudioStore((s) => s.prefs);
+  const setPreviewFloatRect = useStudioStore((s) => s.setPreviewFloatRect);
+
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1360;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 860;
+  const w = Math.max(540, Math.min(prefs.floatW, vw - 24));
+  const h = Math.max(420, Math.min(prefs.floatH, vh - 24));
+  const x = Math.max(12, Math.min(prefs.floatX ?? Math.round((vw - w) / 2), vw - w - 12));
+  const y = Math.max(12, Math.min(prefs.floatY ?? 70, vh - h - 12));
+
+  const startDrag = (e: React.MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = x;
+    const origY = y;
+    const onMove = (ev: MouseEvent) => {
+      const nextX = Math.max(8, Math.min(origX + (ev.clientX - startX), window.innerWidth - w - 8));
+      const nextY = Math.max(8, Math.min(origY + (ev.clientY - startY), window.innerHeight - h - 8));
+      setPreviewFloatRect({ x: nextX, y: nextY, w, h }, false);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      const latest = useStudioStore.getState().prefs;
+      setPreviewFloatRect(
+        { x: latest.floatX ?? x, y: latest.floatY ?? y, w: latest.floatW, h: latest.floatH },
+        true,
+      );
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  const startResize = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origW = w;
+    const origH = h;
+    const onMove = (ev: MouseEvent) => {
+      const nextW = Math.max(540, Math.min(origW + (ev.clientX - startX), window.innerWidth - x - 8));
+      const nextH = Math.max(420, Math.min(origH + (ev.clientY - startY), window.innerHeight - y - 8));
+      setPreviewFloatRect({ x, y, w: nextW, h: nextH }, false);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      const latest = useStudioStore.getState().prefs;
+      setPreviewFloatRect(
+        { x: latest.floatX ?? x, y: latest.floatY ?? y, w: latest.floatW, h: latest.floatH },
+        true,
+      );
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  return (
+    <div
+      style={{ left: x, top: y, width: w, height: h }}
+      className={cn(
+        'fixed z-40 flex flex-col overflow-hidden rounded-[var(--r-lg)] border border-[var(--line-strong)] bg-[var(--paper)] shadow-[var(--shadow)]',
+        prefs.pinned && 'ring-1 ring-[var(--p-action)]',
+      )}
+    >
+      <StudioPanel onHeaderMouseDown={startDrag} />
+      <div
+        onMouseDown={startResize}
+        title="调整大小"
+        className="absolute bottom-0 right-0 size-3.5 cursor-nwse-resize"
+      />
     </div>
   );
 }

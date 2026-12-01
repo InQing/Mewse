@@ -117,6 +117,27 @@ export interface WindowState {
   splitRatio: number;
 }
 
+export type StudioMode = 'floating' | 'docked' | 'fullscreen';
+export type StudioTab = 'world' | 'character' | 'plot';
+export type CharSubView = 'profiles' | 'graph';
+export type PlotSubView = 'outline' | 'timeline';
+
+export interface StudioPrefs {
+  mode: StudioMode;
+  lastNonFullMode: 'floating' | 'docked';
+  dockSide: 'left' | 'right';
+  dockWidthPct: number;
+  pinned: boolean;
+  floatX: number | null;
+  floatY: number | null;
+  floatW: number;
+  floatH: number;
+  activeTab: StudioTab;
+  charSub: CharSubView;
+  plotSub: PlotSubView;
+  entityHighlight: boolean;
+}
+
 export interface AppConfig {
   schemaVersion: number;
   deviceId: string;
@@ -127,6 +148,7 @@ export interface AppConfig {
   typography: Typography;
   publishPreset: PublishPreset;
   window: WindowState;
+  studioPrefs?: StudioPrefs;
 }
 
 /* ------------------------------------------------------------------ *
@@ -903,4 +925,152 @@ export interface ExternalReloadAck {
   wordCount: number;
   cjkCount: number;
   bookTotalWords: number;
+}
+
+/* ------------------------------------------------------------------ *
+ * V2 阶段一：设定台（世界书 / 人物卡与关系网 / 大纲与多时间轴）
+ * ------------------------------------------------------------------ */
+
+export interface WorldCategory {
+  id: string;
+  name: string;
+}
+
+export interface WorldEntry {
+  id: string;
+  categoryId: string;
+  name: string;
+  aliases: string[];
+  tags: string[];
+  body: string;
+  updatedAt: number;
+}
+
+export type DeleteCategoryStrategy =
+  | { mode: 'migrate'; targetCategoryId: string }
+  | { mode: 'purge_entries' };
+
+export interface CharacterAttr {
+  key: string;
+  value: string;
+}
+
+export interface CharacterItem {
+  id: string;
+  name: string;
+  aliases: string[];
+  roles: string[];
+  summary: string;
+  attrs: CharacterAttr[];
+  notes: string;
+  updatedAt: number;
+}
+
+export interface GraphNodeState {
+  inGraph: boolean;
+  x: number;
+  y: number;
+}
+
+export interface CharacterEdge {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+  bidirectional: boolean;
+  note: string;
+}
+
+export interface GraphViewState {
+  scale: number;
+  tx: number;
+  ty: number;
+}
+
+export interface CharacterGraph {
+  schemaVersion: number;
+  view: GraphViewState;
+  nodes: Record<string, GraphNodeState>;
+  edges: CharacterEdge[];
+}
+
+export interface PlotBeat {
+  id: string;
+  title: string;
+  body: string;
+  done: boolean;
+}
+
+export interface TimelineEvent {
+  id: string;
+  time: string;
+  title: string;
+  desc: string;
+}
+
+export interface TimelineTrack {
+  id: string;
+  name: string;
+  events: TimelineEvent[];
+}
+
+export interface PlotTimelines {
+  schemaVersion: number;
+  activeTrackId: string;
+  tracks: TimelineTrack[];
+}
+
+export interface StudioWorld {
+  categories: WorldCategory[];
+  entries: WorldEntry[];
+}
+
+export interface StudioCharacters {
+  items: CharacterItem[];
+  graph: CharacterGraph;
+}
+
+export interface StudioPlot {
+  masterOutline: string;
+  beats: PlotBeat[];
+  timelines: PlotTimelines;
+}
+
+export interface StudioData {
+  schemaVersion: number;
+  world: StudioWorld;
+  characters: StudioCharacters;
+  plot: StudioPlot;
+}
+
+export interface StudioNavigatePayload {
+  tab: StudioTab;
+  charSub?: CharSubView | null;
+  plotSub?: PlotSubView | null;
+  entryId?: string | null;
+  charId?: string | null;
+}
+
+export interface StudioWindowContext {
+  workspacePath: string;
+  bookId: string;
+  bookTitle: string;
+}
+
+export interface StudioWindowBootstrap {
+  context: StudioWindowContext | null;
+  config: AppConfig;
+  data: StudioData | null;
+  pendingNavigate: StudioNavigatePayload | null;
+}
+
+export interface StudioDataUpdatedEvent {
+  bookId: string;
+  sourceWindow: string;
+  data: StudioData;
+}
+
+export interface StudioModeRequestedEvent {
+  mode: StudioMode;
+  dockSide: 'left' | 'right' | null;
 }

@@ -106,6 +106,126 @@ impl Default for WindowState {
     }
 }
 
+fn default_studio_mode() -> String {
+    "floating".to_string()
+}
+
+fn default_studio_non_full_mode() -> String {
+    "floating".to_string()
+}
+
+fn default_studio_dock_side() -> String {
+    "right".to_string()
+}
+
+fn default_studio_dock_width_pct() -> u32 {
+    46
+}
+
+fn default_studio_float_w() -> u32 {
+    880
+}
+
+fn default_studio_float_h() -> u32 {
+    620
+}
+
+fn default_studio_tab() -> String {
+    "world".to_string()
+}
+
+fn default_studio_char_sub() -> String {
+    "profiles".to_string()
+}
+
+fn default_studio_plot_sub() -> String {
+    "outline".to_string()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// V2 阶段一「设定台」视图习惯与正文词条识别开关（Level 1 本机持久化）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioPrefs {
+    #[serde(default = "default_studio_mode")]
+    pub mode: String,
+    #[serde(default = "default_studio_non_full_mode")]
+    pub last_non_full_mode: String,
+    #[serde(default = "default_studio_dock_side")]
+    pub dock_side: String,
+    #[serde(default = "default_studio_dock_width_pct")]
+    pub dock_width_pct: u32,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    #[serde(default = "default_studio_float_w")]
+    pub float_w: u32,
+    #[serde(default = "default_studio_float_h")]
+    pub float_h: u32,
+    #[serde(default = "default_studio_tab")]
+    pub active_tab: String,
+    #[serde(default = "default_studio_char_sub")]
+    pub char_sub: String,
+    #[serde(default = "default_studio_plot_sub")]
+    pub plot_sub: String,
+    #[serde(default = "default_true")]
+    pub entity_highlight: bool,
+}
+
+impl Default for StudioPrefs {
+    fn default() -> Self {
+        Self {
+            mode: default_studio_mode(),
+            last_non_full_mode: default_studio_non_full_mode(),
+            dock_side: default_studio_dock_side(),
+            dock_width_pct: default_studio_dock_width_pct(),
+            pinned: false,
+            float_x: None,
+            float_y: None,
+            float_w: default_studio_float_w(),
+            float_h: default_studio_float_h(),
+            active_tab: default_studio_tab(),
+            char_sub: default_studio_char_sub(),
+            plot_sub: default_studio_plot_sub(),
+            entity_highlight: true,
+        }
+    }
+}
+
+impl StudioPrefs {
+    /// 钳位设定台偏好至安全区间，非法枚举值回落到默认值。
+    pub fn normalized(mut self) -> Self {
+        if !matches!(self.mode.as_str(), "floating" | "docked" | "fullscreen") {
+            self.mode = default_studio_mode();
+        }
+        if !matches!(self.last_non_full_mode.as_str(), "floating" | "docked") {
+            self.last_non_full_mode = default_studio_non_full_mode();
+        }
+        if !matches!(self.dock_side.as_str(), "left" | "right") {
+            self.dock_side = default_studio_dock_side();
+        }
+        self.dock_width_pct = self.dock_width_pct.clamp(28, 72);
+        self.float_w = self.float_w.clamp(540, 3840);
+        self.float_h = self.float_h.clamp(420, 2160);
+        if !matches!(self.active_tab.as_str(), "world" | "character" | "plot") {
+            self.active_tab = default_studio_tab();
+        }
+        if !matches!(self.char_sub.as_str(), "profiles" | "graph") {
+            self.char_sub = default_studio_char_sub();
+        }
+        if !matches!(self.plot_sub.as_str(), "outline" | "timeline") {
+            self.plot_sub = default_studio_plot_sub();
+        }
+        self
+    }
+}
+
 /// Level 1 全局配置。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -125,6 +245,8 @@ pub struct AppConfig {
     pub publish_preset: PublishPreset,
     #[serde(default)]
     pub window: WindowState,
+    #[serde(default)]
+    pub studio_prefs: StudioPrefs,
 }
 
 /// 允许的场景分割线发布输出样式。
@@ -173,6 +295,7 @@ impl AppConfig {
             typography: Typography::default(),
             publish_preset: PublishPreset::default(),
             window: WindowState::default(),
+            studio_prefs: StudioPrefs::default(),
         }
     }
 
@@ -258,6 +381,11 @@ impl AppConfig {
     /// 更新全局发布格式预设。
     pub fn set_publish_preset(&mut self, preset: PublishPreset) {
         self.publish_preset = preset.normalized();
+    }
+
+    /// 更新设定台窗口与视图偏好。
+    pub fn set_studio_prefs(&mut self, prefs: StudioPrefs) {
+        self.studio_prefs = prefs.normalized();
     }
 }
 
@@ -423,5 +551,33 @@ mod tests {
         }
         .normalized();
         assert!((too_small.paragraph_gap - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn studio_prefs_default_and_clamp_legacy_config() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+        )
+        .unwrap();
+        let mut config = AppConfig::load(&path).unwrap().unwrap();
+        assert_eq!(config.studio_prefs.mode, "floating");
+        assert_eq!(config.studio_prefs.dock_side, "right");
+        assert_eq!(config.studio_prefs.dock_width_pct, 46);
+        assert!(config.studio_prefs.entity_highlight);
+
+        config.set_studio_prefs(StudioPrefs {
+            mode: "invalid".into(),
+            dock_width_pct: 99,
+            float_w: 100,
+            float_h: 99999,
+            ..StudioPrefs::default()
+        });
+        assert_eq!(config.studio_prefs.mode, "floating");
+        assert_eq!(config.studio_prefs.dock_width_pct, 72);
+        assert_eq!(config.studio_prefs.float_w, 540);
+        assert_eq!(config.studio_prefs.float_h, 2160);
     }
 }

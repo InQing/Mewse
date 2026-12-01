@@ -20,6 +20,8 @@ import type {
   SyncOverview,
   TrashListing,
   WorkspaceSnapshot,
+  StudioData,
+  StudioPrefs,
 } from '@/types/ipc';
 
 const now = Date.now();
@@ -55,6 +57,21 @@ export const DEMO_CONFIG: AppConfig = {
     dividerStyle: '———',
   },
   window: { width: 1360, height: 860, maximized: false, splitRatio: 0.46 },
+  studioPrefs: {
+    mode: 'floating',
+    lastNonFullMode: 'floating',
+    dockSide: 'right',
+    dockWidthPct: 46,
+    pinned: false,
+    floatX: null,
+    floatY: null,
+    floatW: 880,
+    floatH: 620,
+    activeTab: 'world',
+    charSub: 'profiles',
+    plotSub: 'outline',
+    entityHighlight: true,
+  },
 };
 
 export const DEMO_BOOKS: BookSummary[] = [
@@ -477,5 +494,197 @@ export function demoCloudInspect(cloudPath: string): CloudWorkspaceInspect {
           hasDailyStats: true,
         }))
       : [],
+  };
+}
+
+export const DEFAULT_DEMO_STUDIO_PREFS: StudioPrefs = {
+  mode: 'floating',
+  lastNonFullMode: 'floating',
+  dockSide: 'right',
+  dockWidthPct: 46,
+  pinned: false,
+  floatX: null,
+  floatY: null,
+  floatW: 880,
+  floatH: 620,
+  activeTab: 'world',
+  charSub: 'profiles',
+  plotSub: 'outline',
+  entityHighlight: true,
+};
+
+export function demoStudioData(bookId: string): StudioData {
+  if (bookId !== 'book-demo01') {
+    return {
+      schemaVersion: 1,
+      world: {
+        categories: [
+          { id: 'cat-place', name: '地点' },
+          { id: 'cat-rule', name: '设定与规则' },
+          { id: 'cat-item', name: '物品' },
+        ],
+        entries: [],
+      },
+      characters: {
+        items: [],
+        graph: {
+          schemaVersion: 1,
+          view: { scale: 1, tx: 30, ty: 20 },
+          nodes: {},
+          edges: [],
+        },
+      },
+      plot: {
+        masterOutline: '',
+        beats: [],
+        timelines: {
+          schemaVersion: 1,
+          activeTrackId: 'tl-main',
+          tracks: [{ id: 'tl-main', name: '主线时间轴', events: [] }],
+        },
+      },
+    };
+  }
+  return {
+    schemaVersion: 1,
+    world: {
+      categories: [
+        { id: 'cat-place', name: '地点' },
+        { id: 'cat-rule', name: '设定与规则' },
+        { id: 'cat-item', name: '物品' },
+      ],
+      entries: [
+        {
+          id: 'w-lighthouse',
+          categoryId: 'cat-place',
+          name: '旧灯塔',
+          aliases: ['灯塔', '北岬灯塔'],
+          tags: ['核心场景', '禁区'],
+          body: '矗立在雾港北岬尽头的石砌灯塔，二十年前大雾夜后正式废弃。\n\n> 当浓雾厚度超过防波堤灯标时，塔顶冷光会短暂自行亮起。',
+          updatedAt: now - minute * 20,
+        },
+        {
+          id: 'w-rule-horn',
+          categoryId: 'cat-rule',
+          name: '船鸣法则',
+          aliases: ['三声船鸣', '第四声船鸣', '船鸣'],
+          tags: ['核心悬疑'],
+          body: '雾港流传的旧规：大雾封港时若远处只响起**三声船鸣**，说明有船滞留外海；唯有极少数人曾听见过第四声。',
+          updatedAt: now - minute * 40,
+        },
+        {
+          id: 'w-scarf',
+          categoryId: 'cat-item',
+          name: '旧围巾',
+          aliases: ['围巾'],
+          tags: ['信物'],
+          body: '母亲林素二十年来始终带在身边的旧毛线围巾。',
+          updatedAt: now - hour,
+        },
+      ],
+    },
+    characters: {
+      items: [
+        {
+          id: 'c-shenzhou',
+          name: '沈舟',
+          aliases: ['阿舟'],
+          roles: ['主角'],
+          summary: '归乡调查失踪父亲下落的年轻气象员，对声音与气压变化极为敏感。',
+          attrs: [
+            { key: '年龄', value: '26' },
+            { key: '执念', value: '第四声船鸣的真相' },
+          ],
+          notes: '幼年曾随父亲在北岬灯塔过夜，自父亲失踪后离开雾港十年。',
+          updatedAt: now - minute * 15,
+        },
+        {
+          id: 'c-mother',
+          name: '林素',
+          aliases: ['母亲'],
+          roles: ['重要配角'],
+          summary: '独居雾港二十年的守密人，极力阻止儿子靠近旧灯塔。',
+          attrs: [{ key: '习惯', value: '紧张时摩挲旧围巾' }],
+          notes: '掌握着父亲离港前一晚的最后去向。',
+          updatedAt: now - minute * 30,
+        },
+        {
+          id: 'c-father',
+          name: '沈明远',
+          aliases: ['父亲'],
+          roles: ['核心线索'],
+          summary: '二十年前乘雾离港的前任灯塔守望者，至今生死未卜。',
+          attrs: [{ key: '身份', value: '北岬灯塔末任守塔人' }],
+          notes: '失踪前最后一周曾连续记录四次异常船鸣。',
+          updatedAt: now - hour,
+        },
+      ],
+      graph: {
+        schemaVersion: 1,
+        view: { scale: 1, tx: 30, ty: 20 },
+        nodes: {
+          'c-shenzhou': { inGraph: true, x: 160, y: 160 },
+          'c-mother': { inGraph: true, x: 440, y: 80 },
+          'c-father': { inGraph: true, x: 440, y: 260 },
+        },
+        edges: [
+          {
+            id: 'e-1',
+            from: 'c-shenzhou',
+            to: 'c-mother',
+            label: '母子 · 互相隐瞒',
+            bidirectional: true,
+            note: '各自藏着半段真相',
+          },
+          {
+            id: 'e-2',
+            from: 'c-shenzhou',
+            to: 'c-father',
+            label: '追寻下落',
+            bidirectional: false,
+            note: '主线动机',
+          },
+        ],
+      },
+    },
+    plot: {
+      masterOutline:
+        '# 雾港来信 · 全书总纲\n\n**核心命题**：有些离开不是为了逃走，而是为了把某段被抹掉的航程带回岸上。\n\n## 第一阶段：归港与异响\n沈舟收到无址信件返回雾港，在大雾夜听见三声船鸣。',
+      beats: [
+        {
+          id: 'b-1',
+          title: '第一阶段 · 返乡与雨夜来客',
+          body: '通过第三声船鸣与母亲的阻拦确立主线悬念。',
+          done: true,
+        },
+        {
+          id: 'b-2',
+          title: '第二阶段 · 潜入北岬旧灯塔',
+          body: '寻找父亲撕下的半页日志。',
+          done: false,
+        },
+      ],
+      timelines: {
+        schemaVersion: 1,
+        activeTrackId: 'tl-main',
+        tracks: [
+          {
+            id: 'tl-main',
+            name: '主线时间轴',
+            events: [
+              { id: 'ev-1', time: '9月1日 夜', title: '沈舟乘末班渡轮回到雾港', desc: '携带没有寄件地址的旧信。' },
+              { id: 'ev-2', time: '9月2日 黎明', title: '第三声船鸣响起', desc: '母亲首次显露慌张。' },
+            ],
+          },
+          {
+            id: 'tl-past',
+            name: '二十年前回忆轴',
+            events: [
+              { id: 'ev-p1', time: '二十年前 秋分夜', title: '百年罕见浓雾封港', desc: '北岬灯塔电源中断。' },
+            ],
+          },
+        ],
+      },
+    },
   };
 }

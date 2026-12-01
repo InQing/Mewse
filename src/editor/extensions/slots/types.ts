@@ -72,8 +72,12 @@ export function createEntityDecorationSlot(providers: EntityDecorationProvider[]
           key: entityDecorationPluginKey,
           state: {
             init: (_cfg, state) => build(state.doc),
-            apply: (tr, prev, _old, newState) =>
-              providers.length === 0 || !tr.docChanged ? prev : build(newState.doc),
+            apply: (tr, prev, _old, newState) => {
+              if (providers.length === 0) return DecorationSet.empty;
+              const forceRefresh = Boolean(tr.getMeta(entityDecorationPluginKey));
+              if (!tr.docChanged && !forceRefresh) return prev;
+              return build(newState.doc);
+            },
           },
           props: {
             decorations(state) {

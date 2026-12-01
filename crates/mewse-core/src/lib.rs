@@ -16,6 +16,7 @@ pub mod fs;
 pub mod search;
 pub mod snapshot;
 pub mod stats;
+pub mod studio;
 pub mod sync;
 pub mod watcher;
 

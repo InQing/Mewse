@@ -28,6 +28,7 @@ import {
 } from '@/services/ipc';
 import { toast, useAppStore, useUiStore } from '@/stores';
 import { registerDocSavedListener, useDocumentSessionStore } from '@/stores/document-session';
+import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import type {
   BookTree,
@@ -279,6 +280,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (first) await get().setActiveDoc(first);
       syncOpenDocsToWatcher(get());
 
+      // 加载作品级设定台数据（不阻塞正文打开）。
+      void useStudioStore.getState().loadForBook(workspacePath(), bookId, tree.title);
+
       // 若已关联云备份目录且开启打开检测，进入作品时自动做一次轻量一致检查。
       const sync = useSyncStore.getState();
       if (sync.overview.cloudPath && sync.overview.checkOnOpen) {
@@ -320,6 +324,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (referenceId && referenceId !== currentId) await maybeAutoSnapshotForDoc(referenceId);
     }
     const result = force ? { allSaved: true, failed: [] } : await sessionStore.flushAllDirty();
+    await useStudioStore.getState().flushAllPending();
     if (!result.allSaved) {
       const firstFail = result.failed[0];
       useUiStore.getState().openModal({
@@ -338,6 +343,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   closeBook: () => {
     void stopBookWatcher().catch(() => {});
     void setWatcherOpenDocs([]).catch(() => {});
+    useStudioStore.getState().clearBook();
     useDocumentSessionStore.getState().clearBookSessions();
     useUiStore.getState().setDrawer('none');
     useUiStore.getState().closeFindPanel();

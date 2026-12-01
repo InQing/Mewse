@@ -1,13 +1,15 @@
 import type { Editor } from '@tiptap/core';
 import { EditorContent } from '@tiptap/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   createMewseEditor,
+  refreshEntityDecorations,
   resetEditorDocument,
   serializeDocToPlainText,
   setEditorDialogueHighlight,
 } from '@/editor/createEditor';
+import { createWorldEntityProvider } from '@/editor/extensions/entityHighlight';
 import { jumpToParagraphMatch } from '@/editor/extensions/findHighlight';
 import {
   applyRemoteSessionSteps,
@@ -16,9 +18,12 @@ import {
   type SessionSyncPayload,
 } from '@/editor/extensions/sessionSync';
 import { BubbleMenuSlot } from '@/editor/extensions/slots/bubble-menu-slot';
+import type { BubbleMenuAction } from '@/editor/extensions/slots/types';
+import { EntityHoverCard, type EntityHoverState } from '@/components/workbench/entity-hover-card';
 import { IncrementalWordCounter } from '@/editor/wordCount';
-import { useSettingsStore } from '@/stores';
+import { toast, useSettingsStore } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
+import { useStudioStore, type EntityDictionaryItem } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 
 /**
@@ -76,8 +81,14 @@ export function EditorPane({
   const pendingJump = useDocumentSessionStore((state) => state.pendingJump);
   const dialogueHighlight = useSettingsStore((state) => state.typography.dialogueHighlight);
   const typewriterEnabled = useSettingsStore((state) => state.typography.typewriterScroll);
+  const focusMode = useWorkbenchStore((state) => state.focusMode);
+  const entityHighlightEnabled = useStudioStore((state) => state.prefs.entityHighlight);
+  const dictionaryVersion = useStudioStore((state) => state.dictionaryVersion);
 
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [entityHover, setEntityHover] = useState<EntityHoverState | null>(null);
+  const hoverShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const wordCounterRef = useRef<IncrementalWordCounter>(new IncrementalWordCounter());
@@ -117,9 +128,19 @@ export function EditorPane({
   // 在 useEffect 内创建与销毁编辑器实例，确保 React StrictMode 下不会注册已销毁实例。
   useEffect(() => {
     const initialSession = useDocumentSessionStore.getState().sessions[docIdRef.current];
+    const entityProvider = createWorldEntityProvider(() => {
+      const studio = useStudioStore.getState();
+      const isFocus = useWorkbenchStore.getState().focusMode;
+      return {
+        enabled: studio.prefs.entityHighlight && !isFocus,
+        version: studio.dictionaryVersion,
+        dict: studio.getEntityDictionary(),
+      };
+    });
     const instance = createMewseEditor({
       initialText: initialSession?.content ?? '',
       dialogueHighlight: useSettingsStore.getState().typography.dialogueHighlight,
+      entityProviders: [entityProvider],
       typewriterScroll: () => useSettingsStore.getState().typography.typewriterScroll,
       sessionSync: {
         shouldEmit: () => pairedRef.current && !suppressEmitRef.current,
@@ -226,6 +247,102 @@ export function EditorPane({
       setEditorDialogueHighlight(editor, dialogueHighlight);
     }
   }, [editor, dialogueHighlight]);
+
+  // 设定台词条/人物变更、识别开关或专注模式切换时，无痕刷新正文视觉装饰。
+  useEffect(() => {
+    refreshEntityDecorations(editor);
+    if (!entityHighlightEnabled || focusMode) {
+      setEntityHover(null);
+    }
+  }, [editor, entityHighlightEnabled, focusMode, dictionaryVersion]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverShowTimerRef.current) clearTimeout(hoverShowTimerRef.current);
+      if (hoverHideTimerRef.current) clearTimeout(hoverHideTimerRef.current);
+    };
+  }, []);
+
+  const bubbleActions = useMemo<BubbleMenuAction[]>(
+    () => [
+      {
+        id: 'add-world',
+        label: '收录至世界书',
+        onSelect: (selectedText: string) => {
+          void (async () => {
+            const studio = useStudioStore.getState();
+            await studio.openAt({ tab: 'world' });
+            const createdId = await studio.createWorldEntry(selectedText);
+            if (createdId) {
+              await studio.openAt({ tab: 'world', entryId: createdId });
+            }
+            toast(`已收录「${selectedText}」至世界书`, 'success');
+          })();
+        },
+      },
+      {
+        id: 'add-character',
+        label: '新建人物卡',
+        onSelect: (selectedText: string) => {
+          void (async () => {
+            const studio = useStudioStore.getState();
+            await studio.openAt({ tab: 'character', charSub: 'profiles' });
+            const createdId = await studio.createCharacter(selectedText);
+            if (createdId) {
+              await studio.openAt({ tab: 'character', charSub: 'profiles', charId: createdId });
+            }
+            toast(`已新建人物卡「${selectedText}」`, 'success');
+          })();
+        },
+      },
+    ],
+    [],
+  );
+
+  const handleOpenHoverDetail = (info: EntityDictionaryItem) => {
+    setEntityHover(null);
+    const studio = useStudioStore.getState();
+    if (info.kind === 'world') {
+      void studio.openAt({ tab: 'world', entryId: info.id });
+    } else {
+      void studio.openAt({ tab: 'character', charSub: 'profiles', charId: info.id });
+    }
+  };
+
+  const handleEditorMouseOver = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!entityHighlightEnabled || focusMode) return;
+    const hit = (event.target as HTMLElement | null)?.closest('.mewse-entity-hit') as HTMLElement | null;
+    if (!hit) return;
+    const kind = hit.dataset.entityKind;
+    const entityId = hit.dataset.entityId;
+    if (!kind || !entityId) return;
+
+    const info = useStudioStore
+      .getState()
+      .getEntityDictionary()
+      .find((item) => item.kind === kind && item.id === entityId);
+    if (!info) return;
+
+    if (hoverHideTimerRef.current) clearTimeout(hoverHideTimerRef.current);
+    if (hoverShowTimerRef.current) clearTimeout(hoverShowTimerRef.current);
+    const rect = hit.getBoundingClientRect();
+    hoverShowTimerRef.current = setTimeout(() => {
+      setEntityHover({
+        info,
+        rect: { left: rect.left, top: rect.top, bottom: rect.bottom },
+      });
+    }, 120);
+  };
+
+  const handleEditorMouseOut = (event: React.MouseEvent<HTMLDivElement>) => {
+    const hit = (event.target as HTMLElement | null)?.closest('.mewse-entity-hit');
+    if (!hit) return;
+    if (hoverShowTimerRef.current) clearTimeout(hoverShowTimerRef.current);
+    if (hoverHideTimerRef.current) clearTimeout(hoverHideTimerRef.current);
+    hoverHideTimerRef.current = setTimeout(() => {
+      setEntityHover(null);
+    }, 180);
+  };
 
   // 切章或完成加载时更新画布内容并恢复滚动位置 / 定位跳转。
   const sessionLoadedKey = session ? `${session.docId}:${session.savedHash}` : null;
@@ -367,10 +484,25 @@ export function EditorPane({
           ) : null}
         </div>
 
-        <EditorContent editor={editor} />
+        <div onMouseOver={handleEditorMouseOver} onMouseOut={handleEditorMouseOut}>
+          <EditorContent editor={editor} />
+        </div>
 
-        {/* V2/V3 预留选区气泡菜单槽位（V1 保持克制不挂载冗余条目） */}
-        <BubbleMenuSlot editor={editor} />
+        {/* V2 正文选中一键收录至世界书 / 新建人物卡 */}
+        <BubbleMenuSlot editor={editor} actions={bubbleActions} disabled={focusMode} />
+
+        {/* 正文词条悬停速览浮卡 */}
+        <EntityHoverCard
+          hover={entityHover}
+          onMouseEnter={() => {
+            if (hoverHideTimerRef.current) clearTimeout(hoverHideTimerRef.current);
+          }}
+          onMouseLeave={() => {
+            if (hoverHideTimerRef.current) clearTimeout(hoverHideTimerRef.current);
+            hoverHideTimerRef.current = setTimeout(() => setEntityHover(null), 150);
+          }}
+          onOpenDetail={handleOpenHoverDetail}
+        />
 
         <div className="mt-14 flex items-center justify-center gap-2 opacity-45" aria-hidden>
           <span className="size-1 rounded-full bg-[var(--muted)]" />

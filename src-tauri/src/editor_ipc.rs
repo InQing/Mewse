@@ -80,9 +80,11 @@ pub async fn flush_all_dirty_documents(
 /// 确认前端已完成全部未保存文档刷盘（或用户显式确认放弃），在 1500ms 超时窗口内尝试快速备份推送后放行退出。
 #[tauri::command]
 pub async fn confirm_app_close(
+    app: tauri::AppHandle,
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> IpcResult<()> {
+    crate::studio_ipc::force_close_studio_window(&app, state.inner());
     state.stop_watcher();
     state.allow_window_close();
 

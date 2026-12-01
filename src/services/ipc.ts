@@ -17,9 +17,12 @@ import type {
   BookUpdate,
   BookViewStatePatch,
   BootstrapResult,
+  CharacterGraph,
+  CharacterItem,
   CloudWorkspaceImportResult,
   CloudWorkspaceInspect,
   CreateBookInput,
+  DeleteCategoryStrategy,
   DiffRow,
   DocCursor,
   DocNode,
@@ -42,6 +45,8 @@ import type {
   MissingResolutionAction,
   MoveNodeInput,
   PathProbeResult,
+  PlotBeat,
+  PlotTimelines,
   PublishPreset,
   PurgeResult,
   RemoveBookResult,
@@ -57,6 +62,14 @@ import type {
   SnapshotMeta,
   SnapshotPayload,
   SnapshotRestoreResult,
+  StudioData,
+  StudioDataUpdatedEvent,
+  StudioMode,
+  StudioModeRequestedEvent,
+  StudioNavigatePayload,
+  StudioPrefs,
+  StudioWindowBootstrap,
+  StudioWindowContext,
   SyncConflictItem,
   SyncConflictResolution,
   SyncOverview,
@@ -67,6 +80,8 @@ import type {
   Typography,
   WatcherFsEvent,
   WordStatsSummary,
+  WorldCategory,
+  WorldEntry,
   WorkspaceSnapshot,
   WorkspaceState,
 } from '@/types/ipc';
@@ -706,8 +721,156 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       return undefined as T;
     case 'diff_texts_cmd':
       return buildPreviewDiff(String(args?.left ?? ''), String(args?.right ?? '')) as T;
+    case 'load_studio_data_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      return loadPreviewStudioData(bookId, demo.demoStudioData) as T;
+    }
+    case 'save_world_categories_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.world.categories = structuredClone(args?.categories as WorldCategory[]);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_world_category_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const categoryId = String(args?.categoryId ?? '');
+      const strategy = args?.strategy as DeleteCategoryStrategy;
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      if (strategy.mode === 'migrate') {
+        for (const entry of data.world.entries) {
+          if (entry.categoryId === categoryId) entry.categoryId = strategy.targetCategoryId;
+        }
+      } else {
+        data.world.entries = data.world.entries.filter((e) => e.categoryId !== categoryId);
+      }
+      data.world.categories = data.world.categories.filter((c) => c.id !== categoryId);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'upsert_world_entry_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const entry = structuredClone(args?.entry as WorldEntry);
+      entry.updatedAt = Date.now();
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      const idx = data.world.entries.findIndex((e) => e.id === entry.id);
+      if (idx >= 0) data.world.entries[idx] = entry;
+      else data.world.entries.unshift(entry);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_world_entry_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const entryId = String(args?.entryId ?? '');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.world.entries = data.world.entries.filter((e) => e.id !== entryId);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'upsert_character_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const item = structuredClone(args?.item as CharacterItem);
+      item.updatedAt = Date.now();
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      const idx = data.characters.items.findIndex((c) => c.id === item.id);
+      if (idx >= 0) data.characters.items[idx] = item;
+      else data.characters.items.unshift(item);
+      if (!data.characters.graph.nodes[item.id]) {
+        data.characters.graph.nodes[item.id] = { inGraph: false, x: 240, y: 200 };
+      }
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_character_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const charId = String(args?.charId ?? '');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.characters.items = data.characters.items.filter((c) => c.id !== charId);
+      delete data.characters.graph.nodes[charId];
+      data.characters.graph.edges = data.characters.graph.edges.filter(
+        (e) => e.from !== charId && e.to !== charId,
+      );
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_character_graph_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.characters.graph = structuredClone(args?.graph as CharacterGraph);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_master_outline_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.plot.masterOutline = String(args?.markdown ?? '');
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_plot_beats_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.plot.beats = structuredClone(args?.beats as PlotBeat[]);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_plot_timelines_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewStudioData(bookId, demo.demoStudioData);
+      data.plot.timelines = structuredClone(args?.timelines as PlotTimelines);
+      savePreviewStudioData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'update_studio_prefs_cmd': {
+      const prefs = structuredClone(args?.prefs as StudioPrefs);
+      try {
+        localStorage.setItem('mewse:preview-studio-prefs', JSON.stringify(prefs));
+      } catch {
+        // ignore
+      }
+      return { ...DEMO_CONFIG, studioPrefs: prefs } as T;
+    }
+    case 'open_studio_window_cmd':
+    case 'close_studio_window_cmd':
+    case 'confirm_studio_close_cmd':
+    case 'request_studio_mode_cmd':
+      return undefined as T;
+    case 'set_studio_window_pinned_cmd':
+      return { ...DEMO_CONFIG, studioPrefs: { ...demo.DEFAULT_DEMO_STUDIO_PREFS, pinned: Boolean(args?.pinned) } } as T;
+    case 'get_studio_window_context_cmd':
+      return {
+        context: {
+          workspacePath: DEMO_CONFIG.lastWorkspacePath ?? 'D:/Writing/MewseLibrary',
+          bookId: 'book-demo01',
+          bookTitle: '雾港来信',
+        },
+        config: DEMO_CONFIG,
+        data: loadPreviewStudioData('book-demo01', demo.demoStudioData),
+        pendingNavigate: null,
+      } as T;
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
+  }
+}
+
+function loadPreviewStudioData(
+  bookId: string,
+  fallbackFactory: (id: string) => StudioData,
+): StudioData {
+  try {
+    const raw = localStorage.getItem(`mewse:preview-studio:${bookId}`);
+    if (raw) return JSON.parse(raw) as StudioData;
+  } catch {
+    // ignore
+  }
+  return structuredClone(fallbackFactory(bookId));
+}
+
+function savePreviewStudioData(bookId: string, data: StudioData): void {
+  try {
+    localStorage.setItem(`mewse:preview-studio:${bookId}`, JSON.stringify(data));
+  } catch {
+    // ignore
   }
 }
 
@@ -1222,6 +1385,179 @@ export async function listenTrashAutoPurged(
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
   return listen<{ bookId: string; purgedCount: number }>('trash:auto-purged', (event) => {
+    handler(event.payload);
+  });
+}
+
+/* ------------------------- V2 阶段一：设定台（Studio） ------------------------- */
+
+export const loadStudioData = (workspacePath: string, bookId: string): Promise<StudioData> =>
+  call('load_studio_data_cmd', { workspacePath, bookId });
+
+export const saveWorldCategories = (
+  workspacePath: string,
+  bookId: string,
+  categories: WorldCategory[],
+): Promise<StudioData> => call('save_world_categories_cmd', { workspacePath, bookId, categories });
+
+export const deleteWorldCategory = (
+  workspacePath: string,
+  bookId: string,
+  categoryId: string,
+  strategy: DeleteCategoryStrategy,
+): Promise<StudioData> =>
+  call('delete_world_category_cmd', { workspacePath, bookId, categoryId, strategy });
+
+export const upsertWorldEntry = (
+  workspacePath: string,
+  bookId: string,
+  entry: WorldEntry,
+): Promise<StudioData> => call('upsert_world_entry_cmd', { workspacePath, bookId, entry });
+
+export const deleteWorldEntry = (
+  workspacePath: string,
+  bookId: string,
+  entryId: string,
+): Promise<StudioData> => call('delete_world_entry_cmd', { workspacePath, bookId, entryId });
+
+export const upsertCharacter = (
+  workspacePath: string,
+  bookId: string,
+  item: CharacterItem,
+): Promise<StudioData> => call('upsert_character_cmd', { workspacePath, bookId, item });
+
+export const deleteCharacter = (
+  workspacePath: string,
+  bookId: string,
+  charId: string,
+): Promise<StudioData> => call('delete_character_cmd', { workspacePath, bookId, charId });
+
+export const saveCharacterGraph = (
+  workspacePath: string,
+  bookId: string,
+  graph: CharacterGraph,
+): Promise<StudioData> => call('save_character_graph_cmd', { workspacePath, bookId, graph });
+
+export const saveMasterOutline = (
+  workspacePath: string,
+  bookId: string,
+  markdown: string,
+): Promise<StudioData> => call('save_master_outline_cmd', { workspacePath, bookId, markdown });
+
+export const savePlotBeats = (
+  workspacePath: string,
+  bookId: string,
+  beats: PlotBeat[],
+): Promise<StudioData> => call('save_plot_beats_cmd', { workspacePath, bookId, beats });
+
+export const savePlotTimelines = (
+  workspacePath: string,
+  bookId: string,
+  timelines: PlotTimelines,
+): Promise<StudioData> => call('save_plot_timelines_cmd', { workspacePath, bookId, timelines });
+
+export const updateStudioPrefs = (prefs: StudioPrefs): Promise<AppConfig> =>
+  call('update_studio_prefs_cmd', { prefs });
+
+export const getStudioWindowContext = (): Promise<StudioWindowBootstrap> =>
+  call('get_studio_window_context_cmd');
+
+export const openStudioWindow = (
+  workspacePath: string,
+  bookId: string,
+  bookTitle: string,
+  navigate?: StudioNavigatePayload | null,
+): Promise<void> =>
+  call('open_studio_window_cmd', {
+    workspacePath,
+    bookId,
+    bookTitle,
+    navigate: navigate ?? null,
+  });
+
+export const closeStudioWindow = (): Promise<void> => call('close_studio_window_cmd');
+
+export const confirmStudioClose = (): Promise<void> => call('confirm_studio_close_cmd');
+
+export const setStudioWindowPinned = (pinned: boolean): Promise<AppConfig> =>
+  call('set_studio_window_pinned_cmd', { pinned });
+
+export const requestStudioMode = (
+  mode: StudioMode,
+  dockSide?: 'left' | 'right',
+): Promise<void> => call('request_studio_mode_cmd', { mode, dockSide: dockSide ?? null });
+
+export async function listenStudioDataUpdated(
+  handler: (payload: StudioDataUpdatedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioDataUpdatedEvent>('studio:data-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenStudioPrefsUpdated(
+  handler: (prefs: StudioPrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioPrefs>('studio:prefs-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenStudioNavigate(
+  handler: (payload: StudioNavigatePayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioNavigatePayload>('studio:navigate', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenStudioContextChanged(
+  handler: (ctx: StudioWindowContext) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioWindowContext>('studio:context-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenStudioWindowClosed(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('studio:window-closed', () => {
+    handler();
+  });
+}
+
+export async function listenStudioCloseRequested(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('studio:close-requested', () => {
+    handler();
+  });
+}
+
+export async function listenStudioModeRequested(
+  handler: (payload: StudioModeRequestedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioModeRequestedEvent>('studio:mode-requested', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenStudioSyncReloaded(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('studio:sync-reloaded', () => {
+    handler();
+  });
+}
+
+export async function listenThemeChanged(
+  handler: (theme: ThemeId) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<ThemeId>('app:theme-changed', (event) => {
     handler(event.payload);
   });
 }

@@ -10,7 +10,8 @@ export type ShortcutAction =
   | 'replace'
   | 'globalSearch'
   | 'split'
-  | 'focus';
+  | 'focus'
+  | 'studio';
 
 /** 判断当前宿主是否为 macOS（含测试注入平台覆盖）。 */
 export function isMacPlatform(platformOverride?: string): boolean {
@@ -39,7 +40,25 @@ export function formatShortcut(action: ShortcutAction, isMac: boolean = isMacPla
       return isMac ? '⌘\\' : 'Ctrl + \\';
     case 'focus':
       return isMac ? '⌃⌘F / F11' : 'F11';
+    case 'studio':
+      return isMac ? '⌘⇧D' : 'Ctrl + Shift + D';
   }
+}
+
+/** 判断键盘事件是否命中设定台开关快捷键（`Ctrl/Cmd + Shift + D`）。 */
+export function isStudioShortcut(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'd'
+  );
 }
 
 /** 判断键盘事件是否命中专注模式切换快捷键（`F11` 或 macOS `Ctrl + Cmd + F`）。 */

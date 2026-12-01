@@ -9,6 +9,11 @@ import {
   confirmAppClose,
   listenCloseRequested,
   listenCloudUpdatesDetected,
+  listenStudioDataUpdated,
+  listenStudioModeRequested,
+  listenStudioPrefsUpdated,
+  listenStudioSyncReloaded,
+  listenStudioWindowClosed,
   listenSyncConflictDetected,
   listenSyncStatusChanged,
   listenTrashAutoPurged,
@@ -19,6 +24,7 @@ import {
   showCloseFlushFailureModal,
   useDocumentSessionStore,
 } from '@/stores/document-session';
+import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import { useWorkbenchStore } from '@/stores/workbench';
 import { describeError } from '@/types/ipc';
@@ -54,6 +60,7 @@ export default function App() {
       }
 
       const result = await sessionStore.flushAllDirty();
+      await useStudioStore.getState().flushAllPending();
       if (result.allSaved) {
         await confirmAppClose();
         return;
@@ -130,6 +137,40 @@ export default function App() {
         if (payload.purgedCount > 0) {
           toast(`回收站已自动清理 ${payload.purgedCount} 条超期（180 天）条目`, 'info');
         }
+      }),
+    );
+
+    register(
+      listenStudioDataUpdated((payload) => {
+        if (payload.sourceWindow !== 'main') {
+          useStudioStore.getState().applyExternalData(payload.bookId, payload.data);
+        }
+      }),
+    );
+
+    register(
+      listenStudioPrefsUpdated((prefs) => {
+        useStudioStore.getState().applyPrefsFromConfig(prefs);
+      }),
+    );
+
+    register(
+      listenStudioWindowClosed(() => {
+        useStudioStore.getState().notifyFloatingWindowClosed();
+      }),
+    );
+
+    register(
+      listenStudioModeRequested((payload) => {
+        useStudioStore
+          .getState()
+          .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
+      }),
+    );
+
+    register(
+      listenStudioSyncReloaded(() => {
+        void useStudioStore.getState().reloadFromDisk();
       }),
     );
 

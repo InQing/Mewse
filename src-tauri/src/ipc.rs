@@ -18,6 +18,7 @@ use mewse_core::config::app::AppConfig;
 use mewse_core::config::workspace::WorkspaceState;
 use mewse_core::error::MewseError;
 use serde::Serialize;
+use tauri::Emitter;
 
 use crate::{schedule_slow_sync, AppState};
 
@@ -189,6 +190,7 @@ pub async fn get_app_config(state: tauri::State<'_, AppState>) -> IpcResult<AppC
 /// 切换护眼主题并立即持久化到 `app_config.json`。
 #[tauri::command]
 pub async fn update_theme(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     theme: String,
 ) -> IpcResult<AppConfig> {
@@ -196,6 +198,7 @@ pub async fn update_theme(
     config.set_theme(&theme)?;
     config.save(&state.config_path())?;
     state.set_config(config.clone());
+    let _ = app.emit("app:theme-changed", &config.theme);
     Ok(config)
 }
 

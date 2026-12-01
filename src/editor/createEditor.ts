@@ -20,6 +20,7 @@ import {
   createEntityDecorationSlot,
   type EntityDecorationProvider,
 } from '@/editor/extensions/slots/types';
+import { refreshEntityDecorations } from '@/editor/extensions/entityHighlight';
 import {
   buildPastedSlice,
   extractClipboardPlainText,
@@ -159,4 +160,4 @@ export function resetEditorDocument(editor: Editor, plainText: string): void {
   );
 }
 
-export { serializeDocToPlainText };
+export { refreshEntityDecorations, serializeDocToPlainText };

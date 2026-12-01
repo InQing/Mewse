@@ -25,6 +25,7 @@ import {
   updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
 import { useSyncStore } from '@/stores/sync';
+import { useStudioStore } from '@/stores/studio';
 import type {
   AppConfig,
   BookStatus,
@@ -170,6 +171,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const publishPreset = { ...DEFAULT_PUBLISH_PRESET, ...config.publishPreset };
     get().applyThemeToDom(theme);
     applyTypographyToDom(typography, get().systemFonts);
+    useStudioStore.getState().applyPrefsFromConfig(config.studioPrefs);
     set({ config, theme, typography, publishPreset });
   },
 

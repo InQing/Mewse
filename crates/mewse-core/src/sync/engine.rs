@@ -445,6 +445,8 @@ pub fn run_sync_with_target(
             cloud_map.insert(e.rel_path.clone(), e.clone());
         }
 
+        let phase_b_before = (pushed_count, pulled_count, workspace_changed);
+
         // --- Phase B1: 回收站 `_trash/` 按 trashId 幂等并集 ---
         let (local_trash_docs, cloud_trash_docs) = sync_trash_dir(
             workspace_root,
@@ -497,12 +499,13 @@ pub fn run_sync_with_target(
             &mut pulled_count,
         )?;
 
-        // --- Phase B4: `_worldbook/**` 预留白名单同步 ---
+        // --- Phase B4: `_worldbook/**` 设定台数据双向同步（含直删传播与双端分叉冲突保护） ---
         sync_worldbook_dir(
             workspace_root,
             target,
             echo_guard,
             &book_id,
+            &local_idx.meta.title,
             &book_prefix,
             &local_map,
             &cloud_map,
@@ -512,24 +515,28 @@ pub fn run_sync_with_target(
             now_ms,
             &mut pushed_count,
             &mut pulled_count,
+            &mut conflicts,
+            &mut workspace_changed,
         )?;
 
-        // 重新抓取最新局部清单（B 阶段可能新增/清理了条目），准备处理正文移动与三向对比。
-        local_manifest = scan_workspace_manifest(workspace_root)?;
-        cloud_manifest = target.list_manifest()?;
-        local_map.clear();
-        for e in local_manifest
-            .iter()
-            .filter(|e| e.rel_path.starts_with(&book_prefix))
-        {
-            local_map.insert(e.rel_path.clone(), e.clone());
-        }
-        cloud_map.clear();
-        for e in cloud_manifest
-            .iter()
-            .filter(|e| e.rel_path.starts_with(&book_prefix))
-        {
-            cloud_map.insert(e.rel_path.clone(), e.clone());
+        // 仅当 Phase B 确实改动过本地或云端条目时，才重扫清单供后续移动与三向对比。
+        if (pushed_count, pulled_count, workspace_changed) != phase_b_before {
+            local_manifest = scan_workspace_manifest(workspace_root)?;
+            cloud_manifest = target.list_manifest()?;
+            local_map.clear();
+            for e in local_manifest
+                .iter()
+                .filter(|e| e.rel_path.starts_with(&book_prefix))
+            {
+                local_map.insert(e.rel_path.clone(), e.clone());
+            }
+            cloud_map.clear();
+            for e in cloud_manifest
+                .iter()
+                .filter(|e| e.rel_path.starts_with(&book_prefix))
+            {
+                cloud_map.insert(e.rel_path.clone(), e.clone());
+            }
         }
 
         // --- Phase C: 带 docId + SHA-256 移动识别前置折叠 ---
@@ -1514,6 +1521,7 @@ fn sync_worldbook_dir(
     target: &dyn SyncTarget,
     echo_guard: &Arc<EchoGuard>,
     book_id: &str,
+    book_title: &str,
     book_prefix: &str,
     local_map: &HashMap<String, RemoteEntryMeta>,
     cloud_map: &HashMap<String, RemoteEntryMeta>,
@@ -1523,22 +1531,57 @@ fn sync_worldbook_dir(
     now_ms: i64,
     pushed: &mut usize,
     pulled: &mut usize,
+    conflicts: &mut Vec<SyncConflictItem>,
+    workspace_changed: &mut bool,
 ) -> Result<()> {
-    let wb_prefix = format!("{book_prefix}__noop__");
-    let _ = wb_prefix;
+    use crate::sync::target::classify_sync_path;
+
     let mut paths: Vec<String> = local_map
         .values()
         .chain(cloud_map.values())
         .filter(|e| e.kind == SyncEntryKind::Worldbook)
         .map(|e| e.rel_path.clone())
         .collect();
+    for rel in baseline.entries.keys() {
+        if rel.starts_with(book_prefix)
+            && rel.contains("/_worldbook/")
+            && classify_sync_path(rel) == Some(SyncEntryKind::Worldbook)
+        {
+            paths.push(rel.clone());
+        }
+    }
     paths.sort();
     paths.dedup();
+
     for rel in paths {
         let l_meta = local_map.get(&rel);
         let c_meta = cloud_map.get(&rel);
+        let b_entry = baseline.entries.get(&rel).cloned();
+        let b_hash = b_entry.as_ref().map(|b| b.content_hash.as_str());
+
         match (l_meta, c_meta) {
             (Some(lm), None) => {
+                let lh = local_hash_prescreen(
+                    workspace_root,
+                    &rel,
+                    lm,
+                    baseline,
+                    &queue.pending_paths,
+                    options.force_hash_check,
+                )?;
+                if let Some(bh) = b_hash {
+                    if lh == bh && !options.push_only {
+                        // 对端已直删且本地自基线未改：同步删除本地设定文件。
+                        let abs = resolve_safe_rel_path(workspace_root, &rel)?;
+                        echo_guard.record_path_op(&abs);
+                        let _ = fs::remove_file(&abs);
+                        baseline.entries.remove(&rel);
+                        queue.pending_paths.remove(&rel);
+                        *pulled += 1;
+                        *workspace_changed = true;
+                        continue;
+                    }
+                }
                 let bytes = read_local_bytes(workspace_root, &rel)?;
                 let hash = content_sha256(&bytes);
                 target.write_atomic(&rel, &bytes)?;
@@ -1556,14 +1599,28 @@ fn sync_worldbook_dir(
                 queue.pending_paths.remove(&rel);
                 *pushed += 1;
             }
-            (None, Some(cm)) if !options.push_only => {
+            (None, Some(cm)) => {
+                let ch =
+                    cloud_hash_prescreen(target, &rel, cm, baseline, options.force_hash_check)?;
+                let intentional = queue.intentional_deletes.contains(&rel);
+                if intentional && b_hash.map_or(true, |bh| ch == bh) {
+                    // 本地已直删且云端未改：传播删除至云端。
+                    target.delete_entry(&rel)?;
+                    baseline.entries.remove(&rel);
+                    queue.intentional_deletes.remove(&rel);
+                    *pushed += 1;
+                    continue;
+                }
+                if options.push_only {
+                    continue;
+                }
                 let bytes = target.read_bytes(&rel)?;
                 let hash = content_sha256(&bytes);
                 let abs = resolve_safe_rel_path(workspace_root, &rel)?;
                 echo_guard.record_write(&abs, &hash);
                 atomic_write(&abs, &bytes)?;
                 baseline.entries.insert(
-                    rel,
+                    rel.clone(),
                     BaselineEntry {
                         doc_id: None,
                         book_id: Some(book_id.to_string()),
@@ -1573,7 +1630,9 @@ fn sync_worldbook_dir(
                         cloud_mtime_ms: cm.mtime_ms,
                     },
                 );
+                queue.intentional_deletes.remove(&rel);
                 *pulled += 1;
+                *workspace_changed = true;
             }
             (Some(lm), Some(cm)) => {
                 let lh = local_hash_prescreen(
@@ -1586,25 +1645,131 @@ fn sync_worldbook_dir(
                 )?;
                 let ch =
                     cloud_hash_prescreen(target, &rel, cm, baseline, options.force_hash_check)?;
-                if lh != ch {
-                    if lm.mtime_ms >= cm.mtime_ms {
-                        let bytes = read_local_bytes(workspace_root, &rel)?;
-                        target.write_atomic(&rel, &bytes)?;
-                        *pushed += 1;
-                    } else if !options.push_only {
-                        let bytes = target.read_bytes(&rel)?;
-                        let abs = resolve_safe_rel_path(workspace_root, &rel)?;
-                        echo_guard.record_write(&abs, &ch);
-                        atomic_write(&abs, &bytes)?;
-                        *pulled += 1;
+                if lh == ch {
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: Some(book_id.to_string()),
+                            content_hash: lh,
+                            size: lm.size,
+                            local_mtime_ms: lm.mtime_ms,
+                            cloud_mtime_ms: cm.mtime_ms,
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                } else if b_hash.is_some_and(|bh| lh != bh && ch == bh) {
+                    // 仅本地改，云端未动 → 推送上云。
+                    let bytes = read_local_bytes(workspace_root, &rel)?;
+                    target.write_atomic(&rel, &bytes)?;
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: Some(book_id.to_string()),
+                            content_hash: lh,
+                            size: lm.size,
+                            local_mtime_ms: lm.mtime_ms,
+                            cloud_mtime_ms: target_mtime_for(target, &rel).unwrap_or(now_ms),
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                    *pushed += 1;
+                } else if b_hash.is_some_and(|bh| lh == bh && ch != bh) {
+                    // 仅云端改，本地未动 → 原子拉取本地（非正文设定文件直接刷新）。
+                    if options.push_only {
+                        continue;
                     }
+                    let bytes = target.read_bytes(&rel)?;
+                    let abs = resolve_safe_rel_path(workspace_root, &rel)?;
+                    echo_guard.record_write(&abs, &ch);
+                    atomic_write(&abs, &bytes)?;
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: Some(book_id.to_string()),
+                            content_hash: ch,
+                            size: cm.size,
+                            local_mtime_ms: local_mtime_for(&abs).unwrap_or(now_ms),
+                            cloud_mtime_ms: cm.mtime_ms,
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                    *pulled += 1;
+                    *workspace_changed = true;
+                } else {
+                    // 双端均已修改（或无基线且双端不一致）：拒绝静默覆盖，生成冲突项交由用户裁决。
+                    let local_bytes = read_local_bytes(workspace_root, &rel)?;
+                    let cloud_bytes = target.read_bytes(&rel)?;
+                    let local_text = normalize_newlines(&decode_bytes(&local_bytes).0);
+                    let cloud_text = normalize_newlines(&decode_bytes(&cloud_bytes).0);
+                    if local_text == cloud_text {
+                        baseline.entries.insert(
+                            rel.clone(),
+                            BaselineEntry {
+                                doc_id: None,
+                                book_id: Some(book_id.to_string()),
+                                content_hash: lh,
+                                size: lm.size,
+                                local_mtime_ms: lm.mtime_ms,
+                                cloud_mtime_ms: cm.mtime_ms,
+                            },
+                        );
+                        queue.pending_paths.remove(&rel);
+                        continue;
+                    }
+                    let diff = diff_texts(&local_text, &cloud_text);
+                    conflicts.push(SyncConflictItem {
+                        conflict_id: rel.clone(),
+                        rel_path: rel.clone(),
+                        book_id: book_id.to_string(),
+                        book_title: book_title.to_string(),
+                        doc_id: format!("worldbook:{rel}"),
+                        title: friendly_worldbook_label(&rel),
+                        location_label: "设定台".to_string(),
+                        local_content: local_text,
+                        cloud_content: cloud_text,
+                        local_updated_at: lm.mtime_ms,
+                        cloud_updated_at: cm.mtime_ms,
+                        diff,
+                    });
                 }
-                queue.pending_paths.remove(&rel);
             }
-            _ => {}
+            (None, None) => {
+                baseline.entries.remove(&rel);
+                queue.intentional_deletes.remove(&rel);
+            }
         }
     }
     Ok(())
+}
+
+fn friendly_worldbook_label(rel: &str) -> String {
+    let tail = rel
+        .split_once(&format!("/{}/", crate::book::meta::WORLDBOOK_DIR_NAME))
+        .map(|(_, s)| s)
+        .unwrap_or(rel);
+    match tail {
+        "world/categories.json" => "世界书分类".to_string(),
+        "characters/graph.json" => "人物关系网".to_string(),
+        "plot/master_outline.md" => "全书总纲".to_string(),
+        "plot/beats.json" => "自由剧情节点".to_string(),
+        "plot/timelines.json" => "多时间轴".to_string(),
+        other if other.starts_with("world/entries/") => {
+            format!(
+                "世界书词条 ({})",
+                other.trim_start_matches("world/entries/")
+            )
+        }
+        other if other.starts_with("characters/items/") => {
+            format!(
+                "人物卡档案 ({})",
+                other.trim_start_matches("characters/items/")
+            )
+        }
+        other => format!("设定文件 ({other})"),
+    }
 }
 
 /* ============================== 辅助读取与校准 ============================== */

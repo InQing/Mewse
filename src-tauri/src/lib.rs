@@ -3,6 +3,7 @@
 mod editor_ipc;
 mod ipc;
 mod snapshot_ipc;
+mod studio_ipc;
 mod sync_ipc;
 mod workbench;
 
@@ -16,6 +17,7 @@ use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
 use mewse_core::fs::echo_guard::normalize_watch_path;
+use mewse_core::studio::StudioCoordinator;
 use mewse_core::sync::{build_cached_overview, SyncCoordinator, SyncOverview};
 use mewse_core::watcher::{ActiveBookWatcher, WatcherFsEventKind};
 use serde::Serialize;
@@ -59,12 +61,16 @@ fn resolve_app_data_dir() -> PathBuf {
     PathBuf::from(".").join(APP_IDENTIFIER)
 }
 
-/// 应用级共享状态：AppData 目录、内存最新配置快照、保存/同步协调器、File Watcher 与窗口关闭守卫标志。
+/// 应用级共享状态：AppData 目录、内存最新配置快照、保存/同步/设定协调器、File Watcher 与窗口关闭守卫标志。
 pub struct AppState {
     app_data_dir: PathBuf,
     config: Mutex<AppConfig>,
     save_coordinator: Arc<SaveCoordinator>,
     sync_coordinator: Arc<SyncCoordinator>,
+    studio_coordinator: Arc<StudioCoordinator>,
+    studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
+    pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
+    studio_close_allowed: Arc<AtomicBool>,
     active_workspace: Mutex<Option<PathBuf>>,
     active_watcher: Mutex<Option<ActiveBookWatcher>>,
     open_doc_ids: Mutex<HashSet<String>>,
@@ -79,6 +85,10 @@ impl AppState {
             config: Mutex::new(config),
             save_coordinator: Arc::new(SaveCoordinator::new()),
             sync_coordinator: Arc::new(SyncCoordinator::new()),
+            studio_coordinator: Arc::new(StudioCoordinator::new()),
+            studio_window_ctx: Mutex::new(None),
+            pending_studio_nav: Mutex::new(None),
+            studio_close_allowed: Arc::new(AtomicBool::new(false)),
             active_workspace: Mutex::new(None),
             active_watcher: Mutex::new(None),
             open_doc_ids: Mutex::new(HashSet::new()),
@@ -115,6 +125,41 @@ impl AppState {
 
     pub fn sync_coordinator(&self) -> Arc<SyncCoordinator> {
         self.sync_coordinator.clone()
+    }
+
+    pub fn studio_coordinator(&self) -> Arc<StudioCoordinator> {
+        self.studio_coordinator.clone()
+    }
+
+    pub fn studio_window_context(&self) -> Option<studio_ipc::StudioWindowContext> {
+        self.studio_window_ctx.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn set_studio_window_context(&self, ctx: Option<studio_ipc::StudioWindowContext>) {
+        if let Ok(mut guard) = self.studio_window_ctx.lock() {
+            *guard = ctx;
+        }
+    }
+
+    pub fn set_pending_studio_nav(&self, nav: Option<studio_ipc::StudioNavigatePayload>) {
+        if let Ok(mut guard) = self.pending_studio_nav.lock() {
+            *guard = nav;
+        }
+    }
+
+    pub fn take_pending_studio_nav(&self) -> Option<studio_ipc::StudioNavigatePayload> {
+        self.pending_studio_nav
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take())
+    }
+
+    pub fn is_studio_close_allowed(&self) -> bool {
+        self.studio_close_allowed.load(Ordering::SeqCst)
+    }
+
+    pub fn set_studio_close_allowed(&self, allowed: bool) {
+        self.studio_close_allowed.store(allowed, Ordering::SeqCst);
     }
 
     pub fn set_active_workspace(&self, path: Option<PathBuf>) {
@@ -244,9 +289,12 @@ struct ConflictDetectedPayload<'a> {
     conflicts: &'a [mewse_core::sync::SyncConflictItem],
 }
 
-/// 向主窗口广播最新的同步状态与发现的更新/冲突通知。
+/// 向主窗口广播最新的同步状态与发现的更新/冲突通知；若本地设定数据变动同步广播刷新信号。
 pub fn emit_sync_overview(app: &tauri::AppHandle, overview: &SyncOverview, emit_alerts: bool) {
     let _ = app.emit("sync:status-changed", overview);
+    if overview.workspace_changed {
+        let _ = app.emit("studio:sync-reloaded", ());
+    }
     if emit_alerts {
         if !overview.pending_updates.is_empty() || !overview.missing_items.is_empty() {
             let _ = app.emit(
@@ -332,7 +380,28 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() != "main" {
+            let label = window.label();
+            if label == studio_ipc::STUDIO_WINDOW_LABEL {
+                let state = window.state::<AppState>();
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if !state.is_studio_close_allowed() {
+                            api.prevent_close();
+                            studio_ipc::persist_studio_window_rect(
+                                window.app_handle(),
+                                state.inner(),
+                            );
+                            let _ = window.emit("studio:close-requested", ());
+                        }
+                    }
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                        studio_ipc::capture_studio_window_rect(window.app_handle(), state.inner());
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            if label != "main" {
                 return;
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -408,6 +477,24 @@ pub fn run() {
             sync_ipc::resolve_external_conflict_cmd,
             sync_ipc::resolve_external_deleted_cmd,
             sync_ipc::diff_texts_cmd,
+            studio_ipc::load_studio_data_cmd,
+            studio_ipc::save_world_categories_cmd,
+            studio_ipc::delete_world_category_cmd,
+            studio_ipc::upsert_world_entry_cmd,
+            studio_ipc::delete_world_entry_cmd,
+            studio_ipc::upsert_character_cmd,
+            studio_ipc::delete_character_cmd,
+            studio_ipc::save_character_graph_cmd,
+            studio_ipc::save_master_outline_cmd,
+            studio_ipc::save_plot_beats_cmd,
+            studio_ipc::save_plot_timelines_cmd,
+            studio_ipc::update_studio_prefs_cmd,
+            studio_ipc::get_studio_window_context_cmd,
+            studio_ipc::open_studio_window_cmd,
+            studio_ipc::close_studio_window_cmd,
+            studio_ipc::confirm_studio_close_cmd,
+            studio_ipc::set_studio_window_pinned_cmd,
+            studio_ipc::request_studio_mode_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");
