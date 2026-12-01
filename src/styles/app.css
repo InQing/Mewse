@@ -761,3 +761,40 @@ html[data-theme='theater'] .mewse-book-cover::after {
 .mewse-md-empty {
   color: var(--muted);
 }
+
+/* 设定台 VS Code 风格拖拽停靠热区预览与跟随浮卡 */
+.mewse-dock-preview {
+  border: 1.5px solid color-mix(in srgb, var(--p-action) 68%, transparent);
+  background: color-mix(in srgb, var(--p-action) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--paper) 35%, transparent);
+  transition:
+    left 140ms var(--ease),
+    right 140ms var(--ease),
+    top 140ms var(--ease),
+    bottom 140ms var(--ease),
+    width 140ms var(--ease),
+    opacity 120ms var(--ease);
+}
+
+.mewse-dock-preview-blocked {
+  border: 1.5px dashed var(--sync-warn);
+  background: color-mix(in srgb, var(--sync-warn) 12%, transparent);
+}
+
+.mewse-dock-pill {
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.mewse-dock-ghost {
+  background: color-mix(in srgb, var(--topbar) 92%, transparent);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}

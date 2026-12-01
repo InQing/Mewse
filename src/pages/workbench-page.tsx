@@ -19,9 +19,10 @@ import {
   Type,
   Upload,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { StudioDockOverlay, StudioDragGhost } from '@/components/studio/studio-dock-overlay';
 import { StudioPanel } from '@/components/studio/studio-panel';
 import { WorkbenchSyncIndicator } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
@@ -38,12 +39,16 @@ import { WorkbenchTree } from '@/components/workbench/workbench-tree';
 import { countWords } from '@/editor/wordCount';
 import { formatWordCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { isTauriRuntime } from '@/services/ipc';
+import {
+  isTauriRuntime,
+  listenStudioDockPreview,
+  reportStudioDockStage,
+} from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
-import type { BookStatus, BookSummary } from '@/types/ipc';
+import type { BookStatus, BookSummary, StudioDockPreviewEvent } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
 import {
   formatShortcut,
@@ -51,6 +56,11 @@ import {
   isReplaceShortcut,
   isStudioShortcut,
 } from '@/utils/shortcuts';
+import {
+  computeFloatingAnchorRect,
+  resolveStudioDockZone,
+  type StudioDockPreview,
+} from '@/utils/studioDock';
 import { splitMinWidth } from '@/utils/writingSession';
 import { formatForPublish } from '@/utils/publishFormat';
 
@@ -83,11 +93,254 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const studioOpen = useStudioStore((state) => state.open);
   const studioPrefs = useStudioStore((state) => state.prefs);
   const toggleStudioOpen = useStudioStore((state) => state.toggleOpen);
+  const setStudioMode = useStudioStore((state) => state.setMode);
   const setStudioDockWidthPct = useStudioStore((state) => state.setDockWidthPct);
   const toggleEntityHighlight = useStudioStore((state) => state.toggleEntityHighlight);
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
   const [studioResizing, setStudioResizing] = useState(false);
+  const [remoteDockPreview, setRemoteDockPreview] = useState<StudioDockPreviewEvent | null>(null);
+  const [localDockPreview, setLocalDockPreview] = useState<StudioDockPreviewEvent | null>(null);
+  const [localDragging, setLocalDragging] = useState(false);
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
+  const [dockPreviewPaneWidths, setDockPreviewPaneWidths] = useState<{
+    leftPx: number;
+    rightPx: number;
+  } | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const editorPaneRef = useRef<HTMLDivElement | null>(null);
+  const studioPaneRef = useRef<HTMLDivElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  const suppressTopbarClickRef = useRef(false);
+
+  const measureDockedPaneWidths = useCallback((): {
+    leftPx: number;
+    rightPx: number;
+  } | null => {
+    const state = useWorkbenchStore.getState();
+    const studioState = useStudioStore.getState();
+    if (state.focusMode || !studioState.open || studioState.prefs.mode !== 'docked') {
+      return null;
+    }
+    const editorW = editorPaneRef.current?.getBoundingClientRect().width ?? 0;
+    const studioW = studioPaneRef.current?.getBoundingClientRect().width ?? 0;
+    if (editorW <= 0 || studioW <= 0) return null;
+    return studioState.prefs.dockSide === 'left'
+      ? { leftPx: studioW, rightPx: editorW }
+      : { leftPx: editorW, rightPx: studioW };
+  }, []);
+
+  const commitStudioDockDrop = useCallback(
+    (finalPreview: StudioDockPreview, cursor?: { x: number; y: number }) => {
+      if (finalPreview.zone) {
+        if (finalPreview.blocked) {
+          toast(finalPreview.reason ?? '窗口较窄，无法停靠分屏', 'info');
+          return;
+        }
+        if (finalPreview.autoCollapseSidebar) {
+          useWorkbenchStore.getState().setSidebarCollapsed(true);
+        }
+        if (finalPreview.zone === 'top') {
+          void setStudioMode('fullscreen');
+        } else {
+          void setStudioMode('docked', { dockSide: finalPreview.zone });
+        }
+        return;
+      }
+
+      if (isTauriRuntime()) {
+        void setStudioMode('floating', { anchorAtCursor: true });
+      } else {
+        const currentPrefs = useStudioStore.getState().prefs;
+        const pt = cursor ?? { x: window.innerWidth / 2, y: 120 };
+        const previewAnchor = computeFloatingAnchorRect(
+          pt,
+          { width: window.innerWidth, height: window.innerHeight },
+          { w: currentPrefs.floatW, h: currentPrefs.floatH },
+        );
+        void setStudioMode('floating', { previewAnchor });
+      }
+    },
+    [setStudioMode],
+  );
+
+  // 桌面端：实时向 Rust 同步主写作舞台矩形，供跨窗拖拽独立设定台进行热区命中判定。
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    if (focusMode) {
+      void reportStudioDockStage(null).catch(() => {});
+      return;
+    }
+    const el = mainRef.current;
+    if (!el) return;
+
+    const pushStage = () => {
+      const rect = el.getBoundingClientRect();
+      void reportStudioDockStage({
+        x: rect.left,
+        y: rect.top,
+        width: rect.width,
+        height: rect.height,
+        sidebarCollapsed,
+      }).catch(() => {});
+    };
+
+    pushStage();
+    const observer = new ResizeObserver(pushStage);
+    observer.observe(el);
+    window.addEventListener('resize', pushStage);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', pushStage);
+      void reportStudioDockStage(null).catch(() => {});
+    };
+  }, [focusMode, sidebarCollapsed]);
+
+  // 桌面端：监听跨窗拖拽发来的主舞台停靠预览事件。
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listenStudioDockPreview((payload) => {
+      if (useWorkbenchStore.getState().focusMode) {
+        setRemoteDockPreview(null);
+        setDockPreviewPaneWidths(null);
+        return;
+      }
+      if (payload.zone) {
+        setDockPreviewPaneWidths(measureDockedPaneWidths());
+        setRemoteDockPreview(payload);
+      } else {
+        setRemoteDockPreview(null);
+        setDockPreviewPaneWidths(null);
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [measureDockedPaneWidths]);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
+  // 主窗口内设定台拖拽（既支持从停靠/独占顶栏拖出，也支持初始未分屏时直接按住顶栏「设定台」按钮拖入左右分屏）。
+  const beginMainStudioDrag = useCallback(
+    (event: React.PointerEvent<HTMLElement>, source: 'docked' | 'topbar') => {
+      if (event.button !== 0) return;
+      if (useWorkbenchStore.getState().focusMode) return;
+      dragCleanupRef.current?.();
+
+      const handleEl = event.currentTarget;
+      const pointerId = event.pointerId;
+      const startX = event.clientX;
+      const startY = event.clientY;
+      let active = false;
+      let finished = false;
+
+      const evalPreview = (clientX: number, clientY: number) =>
+        evaluateStageDockPreview(mainRef.current, clientX, clientY);
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onPointerMove, true);
+        window.removeEventListener('pointerup', onPointerUp, true);
+        window.removeEventListener('pointercancel', onPointerCancel, true);
+        window.removeEventListener('keydown', onKeyDown, true);
+        window.removeEventListener('blur', onBlur);
+        if (handleEl.hasPointerCapture(pointerId)) {
+          try {
+            handleEl.releasePointerCapture(pointerId);
+          } catch {
+            // 忽略已释放指针
+          }
+        }
+        if (dragCleanupRef.current === cancelDrag) {
+          dragCleanupRef.current = null;
+        }
+      };
+
+      const resetVisual = () => {
+        setLocalDragging(false);
+        setGhostPos(null);
+        setLocalDockPreview(null);
+        setDockPreviewPaneWidths(null);
+      };
+
+      const cancelDrag = () => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        resetVisual();
+      };
+
+      const onPointerMove = (ev: PointerEvent) => {
+        if (finished) return;
+        if (!active) {
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return;
+          active = true;
+          if (source === 'topbar') {
+            suppressTopbarClickRef.current = true;
+          }
+          setLocalDragging(true);
+          setDockPreviewPaneWidths(measureDockedPaneWidths());
+          try {
+            handleEl.setPointerCapture(pointerId);
+          } catch {
+            // 忽略捕获失败
+          }
+        }
+        setGhostPos({ x: ev.clientX, y: ev.clientY });
+        const preview = evalPreview(ev.clientX, ev.clientY);
+        setLocalDockPreview(preview.zone ? preview : null);
+      };
+
+      const onPointerUp = (ev: PointerEvent) => {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (!active) return;
+
+        const finalPreview = evalPreview(ev.clientX, ev.clientY);
+        resetVisual();
+        commitStudioDockDrop(finalPreview, { x: ev.clientX, y: ev.clientY });
+      };
+
+      const onPointerCancel = () => cancelDrag();
+      const onBlur = () => cancelDrag();
+      const onKeyDown = (ev: KeyboardEvent) => {
+        if (ev.key === 'Escape' && active) {
+          ev.preventDefault();
+          cancelDrag();
+        }
+      };
+
+      dragCleanupRef.current = cancelDrag;
+      window.addEventListener('pointermove', onPointerMove, true);
+      window.addEventListener('pointerup', onPointerUp, true);
+      window.addEventListener('pointercancel', onPointerCancel, true);
+      window.addEventListener('keydown', onKeyDown, true);
+      window.addEventListener('blur', onBlur);
+    },
+    [commitStudioDockDrop, measureDockedPaneWidths],
+  );
+
+  const startDockedStudioDrag = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => beginMainStudioDrag(event, 'docked'),
+    [beginMainStudioDrag],
+  );
+
+  const startTopbarStudioDrag = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => beginMainStudioDrag(event, 'topbar'),
+    [beginMainStudioDrag],
+  );
+
+  const activeDockPreview = focusMode ? null : (localDockPreview ?? remoteDockPreview);
 
   /** 是否满足双栏最小可用宽度（窄窗口先折叠目录，仍不足则明确拒绝）。 */
   const tryToggleSplit = async () => {
@@ -349,10 +602,17 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
-          {/* V2 阶段一唯一顶栏总入口：设定台 */}
+          {/* V2 阶段一唯一顶栏总入口：设定台（支持点击开关或直接按住拖入左/右分屏与独占画布） */}
           <button
             type="button"
-            onClick={() => void toggleStudioOpen()}
+            onPointerDown={startTopbarStudioDrag}
+            onClick={() => {
+              if (suppressTopbarClickRef.current) {
+                suppressTopbarClickRef.current = false;
+                return;
+              }
+              void toggleStudioOpen();
+            }}
             title={`设定台（${formatShortcut('studio')}）`}
             aria-label="设定台"
             aria-pressed={studioOpen}
@@ -455,9 +715,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           </aside>
         )}
 
-        <main className="mewse-ambient-paper relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]">
+        <main
+          ref={mainRef}
+          className="mewse-ambient-paper relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]"
+        >
           {!focusMode && studioOpen && studioPrefs.mode === 'fullscreen' ? (
-            <StudioPanel />
+            <StudioPanel dragging={localDragging} onHeaderPointerDown={startDockedStudioDrag} />
           ) : (
             <div
               ref={stageRef}
@@ -468,7 +731,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   : 'flex-row',
               )}
             >
-              <div className="flex min-w-[300px] min-h-0 flex-1 flex-col">
+              <div ref={editorPaneRef} className="flex min-w-[300px] min-h-0 flex-1 flex-col">
                 {!tree ? (
                   <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
                     正在打开作品…
@@ -655,19 +918,36 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     />
                   </div>
                   <div
+                    ref={studioPaneRef}
                     className="flex min-w-[340px] min-h-0 flex-col"
                     style={{ flexBasis: `${studioPrefs.dockWidthPct}%`, flexGrow: 0, flexShrink: 1 }}
                   >
-                    <StudioPanel />
+                    <StudioPanel
+                      dragging={localDragging}
+                      onHeaderPointerDown={startDockedStudioDrag}
+                    />
                   </div>
                 </>
               ) : null}
             </div>
           )}
 
+          <StudioDockOverlay
+            preview={activeDockPreview}
+            dockWidthPct={studioPrefs.dockWidthPct}
+            paneWidths={activeDockPreview?.zone ? dockPreviewPaneWidths : null}
+          />
+
+          {localDragging && ghostPos ? (
+            <StudioDragGhost x={ghostPos.x} y={ghostPos.y} activeTab={studioPrefs.activeTab} />
+          ) : null}
+
           {/* 浏览器预览模式下的页内可拖拽/缩放悬浮窗宿主（桌面端使用原生独立 WebviewWindow） */}
           {!isTauriRuntime() && !focusMode && studioOpen && studioPrefs.mode === 'floating' ? (
-            <PreviewFloatingStudioHost />
+            <PreviewFloatingStudioHost
+              mainRef={mainRef}
+              onDockPreviewChange={setLocalDockPreview}
+            />
           ) : null}
         </main>
       </div>
@@ -898,10 +1178,51 @@ function FocusTopBar({
   );
 }
 
-/** 浏览器预览模式下的页内悬浮窗宿主（桌面端直接由 Tauri 原生 WebviewWindow 承担）。 */
-function PreviewFloatingStudioHost() {
+function evaluateStageDockPreview(
+  mainEl: HTMLElement | null,
+  clientX: number,
+  clientY: number,
+): StudioDockPreview {
+  const stageRect = mainEl?.getBoundingClientRect() ?? null;
+  const collapsed = useWorkbenchStore.getState().sidebarCollapsed;
+  const viewport =
+    typeof window !== 'undefined'
+      ? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+      : null;
+  return resolveStudioDockZone(
+    { x: clientX, y: clientY },
+    stageRect
+      ? {
+          left: stageRect.left,
+          top: stageRect.top,
+          width: stageRect.width,
+          height: stageRect.height,
+        }
+      : null,
+    { sidebarCollapsed: collapsed, viewport },
+  );
+}
+
+/** 浏览器预览模式下的页内悬浮窗宿主（支持同源全窗左/右/顶部热区拖拽吸附与 Esc 取消复位）。 */
+function PreviewFloatingStudioHost({
+  mainRef,
+  onDockPreviewChange,
+}: {
+  mainRef: React.RefObject<HTMLElement | null>;
+  onDockPreviewChange: (preview: StudioDockPreviewEvent | null) => void;
+}) {
   const prefs = useStudioStore((s) => s.prefs);
   const setPreviewFloatRect = useStudioStore((s) => s.setPreviewFloatRect);
+  const setStudioMode = useStudioStore((s) => s.setMode);
+  const [dragging, setDragging] = useState(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      onDockPreviewChange(null);
+    };
+  }, [onDockPreviewChange]);
 
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1360;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 860;
@@ -910,28 +1231,118 @@ function PreviewFloatingStudioHost() {
   const x = Math.max(12, Math.min(prefs.floatX ?? Math.round((vw - w) / 2), vw - w - 12));
   const y = Math.max(12, Math.min(prefs.floatY ?? 70, vh - h - 12));
 
-  const startDrag = (e: React.MouseEvent<HTMLElement>) => {
-    e.preventDefault();
+  const startDrag = (e: React.PointerEvent<HTMLElement>) => {
+    dragCleanupRef.current?.();
+    const headerEl = e.currentTarget;
+    const pointerId = e.pointerId;
     const startX = e.clientX;
     const startY = e.clientY;
     const origX = x;
     const origY = y;
-    const onMove = (ev: MouseEvent) => {
+    let active = false;
+    let finished = false;
+
+    const evalPreview = (clientX: number, clientY: number) =>
+      evaluateStageDockPreview(mainRef.current, clientX, clientY);
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onBlur);
+      if (headerEl.hasPointerCapture(pointerId)) {
+        try {
+          headerEl.releasePointerCapture(pointerId);
+        } catch {
+          // 忽略指针释放异常
+        }
+      }
+      if (dragCleanupRef.current === cancelDrag) {
+        dragCleanupRef.current = null;
+      }
+    };
+
+    const cancelDrag = () => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      setDragging(false);
+      onDockPreviewChange(null);
+      if (active) {
+        setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
+      }
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (finished) return;
+      if (!active) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+        active = true;
+        setDragging(true);
+        try {
+          headerEl.setPointerCapture(pointerId);
+        } catch {
+          // 忽略捕获失败
+        }
+      }
       const nextX = Math.max(8, Math.min(origX + (ev.clientX - startX), window.innerWidth - w - 8));
       const nextY = Math.max(8, Math.min(origY + (ev.clientY - startY), window.innerHeight - h - 8));
       setPreviewFloatRect({ x: nextX, y: nextY, w, h }, false);
+      const preview = evalPreview(ev.clientX, ev.clientY);
+      onDockPreviewChange(preview.zone ? preview : null);
     };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+
+    const onUp = (ev: PointerEvent) => {
+      if (finished) return;
+      finished = true;
+      cleanup();
+      setDragging(false);
+      onDockPreviewChange(null);
+      if (!active) return;
+
+      const preview = evalPreview(ev.clientX, ev.clientY);
+      if (preview.zone) {
+        if (preview.blocked) {
+          toast(preview.reason ?? '窗口较窄，无法停靠分屏', 'info');
+          setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
+          return;
+        }
+        // 停靠前恢复悬浮记忆坐标，避免把边缘拖拽临时坐标覆盖持久化。
+        setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
+        if (preview.autoCollapseSidebar) {
+          useWorkbenchStore.getState().setSidebarCollapsed(true);
+        }
+        if (preview.zone === 'top') {
+          void setStudioMode('fullscreen');
+        } else {
+          void setStudioMode('docked', { dockSide: preview.zone });
+        }
+        return;
+      }
+
       const latest = useStudioStore.getState().prefs;
       setPreviewFloatRect(
         { x: latest.floatX ?? x, y: latest.floatY ?? y, w: latest.floatW, h: latest.floatH },
         true,
       );
     };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+
+    const onCancel = () => cancelDrag();
+    const onBlur = () => cancelDrag();
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && active) {
+        ev.preventDefault();
+        cancelDrag();
+      }
+    };
+
+    dragCleanupRef.current = cancelDrag;
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onBlur);
   };
 
   const startResize = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -961,13 +1372,14 @@ function PreviewFloatingStudioHost() {
 
   return (
     <div
+      data-preview-float-host="true"
       style={{ left: x, top: y, width: w, height: h }}
       className={cn(
         'fixed z-40 flex flex-col overflow-hidden rounded-[var(--r-lg)] border border-[var(--line-strong)] bg-[var(--paper)] shadow-[var(--shadow)]',
         prefs.pinned && 'ring-1 ring-[var(--p-action)]',
       )}
     >
-      <StudioPanel onHeaderMouseDown={startDrag} />
+      <StudioPanel dragging={dragging} onHeaderPointerDown={startDrag} />
       <div
         onMouseDown={startResize}
         title="调整大小"

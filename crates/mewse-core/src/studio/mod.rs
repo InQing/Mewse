@@ -1,5 +1,6 @@
 //! 设定台（Studio）协调器与公开 API（V2 阶段一：世界书、人物卡与关系网、大纲与多时间轴）。
 
+pub mod dock;
 pub mod frontmatter;
 pub mod store;
 pub mod types;
@@ -11,6 +12,10 @@ use std::sync::{Arc, Mutex};
 use crate::error::Result;
 use crate::fs::echo_guard::EchoGuard;
 
+pub use dock::{
+    hit_test_dock_zone, DockHitTestInput, StudioDockPreviewPayload, StudioDockZone,
+    DOCK_OUTER_TOLERANCE_PX, SIDEBAR_EXPANDED_EXTRA_WIDTH, STUDIO_DOCK_MIN_STAGE_WIDTH,
+};
 pub use store::{
     delete_character, delete_world_category, delete_world_entry, load_studio_data,
     save_character_graph, save_master_outline, save_plot_beats, save_plot_timelines,

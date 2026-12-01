@@ -185,6 +185,17 @@ try {
 
   const studioModeFloat = await evalJs(`document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode')`);
   assert(studioModeFloat === 'floating', '首次打开默认以独立悬浮窗形态展示');
+
+  // 2.1 校验极简标题栏（移除独立窗/左右停靠/独占三个旧按钮，悬浮态仅保留置顶与关闭）
+  const minimalistHeaderOk = await evalJs(`(() => {
+    const header = document.querySelector('[data-studio-drag-handle="true"]');
+    if (!header) return false;
+    const oldBtns = header.querySelectorAll('button[aria-label="独立悬浮窗"], button[aria-label="停靠分屏对照"], button[aria-label="切换停靠侧别"], button[aria-label="独占主画布"], button[aria-label="还原窗口"]');
+    const pinBtn = header.querySelector('button[aria-label="窗口置顶"]');
+    const closeBtn = header.querySelector('button[aria-label="收起设定台"]');
+    return oldBtns.length === 0 && Boolean(pinBtn) && Boolean(closeBtn);
+  })()`);
+  assert(minimalistHeaderOk, '设定台极简标题栏仅保留置顶与关闭按钮，已移除冗余布局按钮');
   await shot('v2-s1-floating.png');
 
   // 3. 切换世界书页签并验证关键词实时检索
@@ -227,8 +238,57 @@ try {
   assert(charGraphOk, '人物关系网展示节点与连线，并支持点击关系词编辑');
   await shot('v2-s1-graph.png');
 
-  // 5. 切换大纲与多时间轴并切换到停靠分屏态
-  const plotAndDockOk = await evalJs(`(async () => {
+  const dragBetween = async (startPt, endPt, midCheck) => {
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: startPt.x, y: startPt.y }, sessionId);
+    await send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x: startPt.x,
+      y: startPt.y,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+    }, sessionId);
+    const steps = 10;
+    for (let i = 1; i <= steps; i++) {
+      const nx = Math.round(startPt.x + ((endPt.x - startPt.x) * i) / steps);
+      const ny = Math.round(startPt.y + ((endPt.y - startPt.y) * i) / steps);
+      await send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: nx,
+        y: ny,
+        button: 'left',
+        buttons: 1,
+      }, sessionId);
+      await sleep(18);
+    }
+    if (midCheck) await midCheck();
+    await send('Input.dispatchMouseEvent', {
+      type: 'mouseReleased',
+      x: endPt.x,
+      y: endPt.y,
+      button: 'left',
+      buttons: 0,
+      clickCount: 1,
+    }, sessionId);
+    await sleep(220);
+  };
+
+  const getHeaderCenter = async () => evalJs(`(() => {
+    const h = document.querySelector('[data-studio-drag-handle="true"]');
+    if (!h) return null;
+    const r = h.getBoundingClientRect();
+    return { x: Math.round(r.right - 140), y: Math.round(r.top + r.height / 2) };
+  })()`);
+
+  const getStageBox = async () => evalJs(`(() => {
+    const m = document.querySelector('main');
+    if (!m) return null;
+    const r = m.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  })()`);
+
+  // 5. 切换大纲与多时间轴，并通过拖拽至右边缘热区预览并吸附停靠
+  const plotTabReady = await evalJs(`(async () => {
     const plotTab = Array.from(document.querySelectorAll('[role="tab"]')).find((t) => t.textContent?.includes('大纲与时间线'));
     if (!plotTab) return false;
     plotTab.click();
@@ -237,21 +297,73 @@ try {
     if (!tlTab) return false;
     tlTab.click();
     await new Promise((r) => setTimeout(r, 150));
-    const dockBtn = document.querySelector('button[aria-label="停靠分屏对照"]');
-    if (!dockBtn) return false;
-    dockBtn.click();
-    await new Promise((r) => setTimeout(r, 200));
-    return document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') === 'docked';
+    return true;
   })()`);
-  assert(plotAndDockOk, '切换至大纲与多时间轴并一键流转为停靠分屏态');
+  const stage = await getStageBox();
+  const floatStart = await getHeaderCenter();
+  let dockPreviewSeen = false;
+  if (plotTabReady && stage && floatStart) {
+    await dragBetween(
+      floatStart,
+      { x: Math.round(stage.left + stage.width - 80), y: Math.round(stage.top + 260) },
+      async () => {
+        const previewInfo = await evalJs(`(() => {
+          const el = document.querySelector('[data-dock-preview]');
+          return el ? { zone: el.getAttribute('data-dock-preview'), text: el.textContent } : null;
+        })()`);
+        if (previewInfo?.zone === 'right' && previewInfo.text?.includes('停靠至右侧')) {
+          dockPreviewSeen = true;
+          await shot('v2-s1-dock-preview.png');
+        }
+      },
+    );
+  }
+  const rightDockedOk =
+    dockPreviewSeen &&
+    (await evalJs(`document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') === 'docked'`));
+  assert(rightDockedOk, '拖动悬浮窗至右侧边缘出现「停靠至右侧」预览，松手吸附为停靠分屏态');
   await shot('v2-s1-docked.png');
 
-  // 6. 独占主画布态 & 专注模式边界还原
+  // 5.1 从右侧停靠拖至左侧边缘切为左侧分屏，并校验预览框严丝合缝贴齐中间分隔线（无明显空隙）
+  const rightStart = await getHeaderCenter();
+  let leftPreviewGapPx = null;
+  if (stage && rightStart) {
+    await dragBetween(
+      rightStart,
+      {
+        x: Math.round(stage.left + 80),
+        y: Math.round(stage.top + 260),
+      },
+      async () => {
+        leftPreviewGapPx = await evalJs(`(() => {
+          const preview = document.querySelector('[data-dock-preview="left"] > div');
+          const sep = document.querySelector('[role="separator"]');
+          if (!preview || !sep) return null;
+          return Math.abs(sep.getBoundingClientRect().left - preview.getBoundingClientRect().right);
+        })()`);
+        await shot('v2-s1-dock-left-preview.png');
+      },
+    );
+  }
+  const leftDockedOk = await evalJs(`(() => {
+    const shell = document.querySelector('[data-studio-mode="docked"]');
+    const row = shell?.closest('[class*="flex-row-reverse"]');
+    return Boolean(shell && row);
+  })()`);
+  assert(
+    leftDockedOk && typeof leftPreviewGapPx === 'number' && leftPreviewGapPx <= 12,
+    `从右侧停靠拖至左侧无缝切左停靠且贴齐分隔线（间距 ${leftPreviewGapPx ?? 'N/A'}px）`,
+  );
+
+  // 6. 从左侧停靠拖至顶部中央热区进入独占主画布 & 专注模式边界还原
+  const leftStart = await getHeaderCenter();
+  if (stage && leftStart) {
+    await dragBetween(leftStart, {
+      x: Math.round(stage.left + stage.width / 2),
+      y: Math.round(stage.top + 24),
+    });
+  }
   const fullAndFocusOk = await evalJs(`(async () => {
-    const maxBtn = document.querySelector('button[aria-label="独占主画布"]');
-    if (!maxBtn) return false;
-    maxBtn.click();
-    await new Promise((r) => setTimeout(r, 180));
     if (document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') !== 'fullscreen') return false;
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', bubbles: true }));
@@ -263,14 +375,76 @@ try {
     const restoredFull = document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') === 'fullscreen';
     return inFocusHidden && restoredFull;
   })()`);
-  assert(fullAndFocusOk, '独占主画布形态下 F11 专注隐藏设定台，Esc 退出精准还原');
+  assert(fullAndFocusOk, '拖入顶部中央热区进入独占主画布，F11 专注隐藏设定台，Esc 退出精准还原');
   await shot('v2-s1-fullscreen.png');
 
-  // 7. 切回停靠态并巡检夜间主题
-  const darkThemeOk = await evalJs(`(async () => {
-    const restoreBtn = document.querySelector('button[aria-label="还原窗口"]');
-    restoreBtn?.click();
+  // 7. 双击顶栏还原回停靠态，拖至中间安全区验证回归悬浮窗，再巡检夜间主题
+  const dblRestoreOk = await evalJs(`(async () => {
+    const h = document.querySelector('[data-studio-drag-handle="true"]');
+    if (!h) return false;
+    h.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 180));
+    return document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') === 'docked';
+  })()`);
+  assert(dblRestoreOk, '独占态双击设定台顶栏空白处还原为停靠分屏态');
+
+  const dockedStart = await getHeaderCenter();
+  if (stage && dockedStart) {
+    await dragBetween(dockedStart, {
+      x: Math.round(stage.left + stage.width / 2),
+      y: Math.round(stage.top + stage.height / 2),
+    });
+  }
+  const detachedFloatOk = await evalJs(
+    `document.querySelector('[data-studio-mode]')?.getAttribute('data-studio-mode') === 'floating'`,
+  );
+  assert(detachedFloatOk, '从停靠态拖至中央安全区松手弹出回归悬浮窗');
+
+  // 7.1 悬浮窗拖至左上角（左侧目录/顶栏交叉区域）同样触发左停靠预览并成功停靠
+  const floatAgainStart = await getHeaderCenter();
+  let topLeftPreviewZone = null;
+  if (floatAgainStart) {
+    await dragBetween(floatAgainStart, { x: 80, y: 36 }, async () => {
+      topLeftPreviewZone = await evalJs(
+        `document.querySelector('[data-dock-preview]')?.getAttribute('data-dock-preview') ?? null`,
+      );
+    });
+  }
+  const topLeftDockedOk =
+    topLeftPreviewZone === 'left' &&
+    (await evalJs(`(() => {
+      const shell = document.querySelector('[data-studio-mode="docked"]');
+      return Boolean(shell && shell.closest('[class*="flex-row-reverse"]'));
+    })()`));
+  assert(topLeftDockedOk, '悬浮窗拖至左上角（目录/顶栏区域）触发左停靠预览并成功停靠');
+
+  // 7.2 初始未分屏且设定台收起时，直接按住顶栏「设定台」按钮拖至右侧边缘一步开启并停靠分屏
+  const closedStudioOk = await evalJs(`(() => {
+    const btn = document.querySelector('button[aria-label="收起设定台"]');
+    if (!btn) return false;
+    btn.click();
+    return true;
+  })()`);
+  await sleep(180);
+  const topbarBtnPos = await evalJs(`(() => {
+    const b = document.querySelector('button[aria-label="设定台"]');
+    if (!b) return null;
+    const r = b.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  })()`);
+  if (closedStudioOk && stage && topbarBtnPos) {
+    await dragBetween(topbarBtnPos, {
+      x: Math.round(stage.left + stage.width - 80),
+      y: Math.round(stage.top + 260),
+    });
+  }
+  const topbarDragDockedOk = await evalJs(`(() => {
+    const shell = document.querySelector('[data-studio-mode="docked"]');
+    return Boolean(shell && !shell.closest('[class*="flex-row-reverse"]'));
+  })()`);
+  assert(topbarDragDockedOk, '未分屏收起状态下按住顶栏「设定台」按钮拖入右边缘一步开启并停靠');
+
+  const darkThemeOk = await evalJs(`(async () => {
     const themeTrigger = document.querySelector('button[aria-label="切换阅读与界面主题"]') || document.querySelector('button[title*="主题"]');
     if (themeTrigger) {
       themeTrigger.click();

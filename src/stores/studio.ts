@@ -53,7 +53,7 @@ export const DEFAULT_STUDIO_PREFS: StudioPrefs = {
   mode: 'floating',
   lastNonFullMode: 'floating',
   dockSide: 'right',
-  dockWidthPct: 46,
+  dockWidthPct: 50,
   pinned: false,
   floatX: null,
   floatY: null,
@@ -165,7 +165,7 @@ export function normalizeStudioPrefs(raw?: Partial<StudioPrefs> | null): StudioP
     mode,
     lastNonFullMode,
     dockSide,
-    dockWidthPct: Math.max(28, Math.min(72, Math.round(base.dockWidthPct || 46))),
+    dockWidthPct: Math.max(28, Math.min(72, Math.round(base.dockWidthPct || 50))),
     floatW: Math.max(540, Math.round(base.floatW || 880)),
     floatH: Math.max(420, Math.round(base.floatH || 620)),
     activeTab,
@@ -212,7 +212,14 @@ interface StudioState {
   toggleOpen: () => Promise<void>;
   openAt: (nav: StudioNavigatePayload) => Promise<void>;
   applyNavigate: (nav: StudioNavigatePayload) => void;
-  setMode: (mode: StudioMode, options?: { dockSide?: 'left' | 'right' }) => Promise<void>;
+  setMode: (
+    mode: StudioMode,
+    options?: {
+      dockSide?: 'left' | 'right';
+      anchorAtCursor?: boolean;
+      previewAnchor?: { x: number; y: number };
+    },
+  ) => Promise<void>;
   toggleMaximize: () => Promise<void>;
   togglePin: () => Promise<void>;
   setDockSide: (side: 'left' | 'right') => void;
@@ -574,6 +581,12 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       mode,
       dockSide: nextDockSide,
       lastNonFullMode: nextNonFull,
+      ...(mode === 'floating' && options?.previewAnchor
+        ? {
+            floatX: Math.round(options.previewAnchor.x),
+            floatY: Math.round(options.previewAnchor.y),
+          }
+        : {}),
     });
 
     set({ prefs: nextPrefs, open: true });
@@ -590,7 +603,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
     if (mode === 'floating') {
       if (workspacePath && bookId) {
-        await openStudioWindow(workspacePath, bookId, bookTitle).catch(() => {});
+        await openStudioWindow(
+          workspacePath,
+          bookId,
+          bookTitle,
+          null,
+          Boolean(options?.anchorAtCursor),
+        ).catch(() => {});
       }
     } else {
       await closeStudioWindow().catch(() => {});
@@ -679,6 +698,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       lastNonFullMode: mode === 'fullscreen' ? get().prefs.lastNonFullMode : mode,
     });
     set({ open: true, prefs: nextPrefs });
+    schedulePrefsPersist(nextPrefs, 100);
   },
 
   setWorldSearch: (q) => set({ worldSearch: q }),

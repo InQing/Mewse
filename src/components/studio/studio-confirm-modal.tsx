@@ -1,7 +1,14 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Modal,
   ModalContent,
@@ -128,21 +135,44 @@ function StudioConfirmInner({
                         onChange={() => setCatMode('migrate')}
                       />
                       <span>迁移至</span>
-                      <select
-                        value={targetCatId}
-                        onChange={(e) => {
-                          setTargetCatId(e.target.value);
-                          setCatMode('migrate');
-                        }}
-                        aria-label="迁移目标分类"
-                        className="h-7 rounded border border-[var(--line-strong)] bg-[var(--card)] px-2 text-[12.5px] text-[var(--ink)]"
-                      >
-                        {request.otherCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label="迁移目标分类"
+                            className="inline-flex h-7 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--card)] px-2.5 text-[12.5px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
+                          >
+                            <span className="max-w-[140px] truncate">
+                              {request.otherCategories.find((c) => c.id === targetCatId)?.name ?? '选择分类'}
+                            </span>
+                            <ChevronDown className="size-3.5 text-[var(--muted)]" aria-hidden />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="start"
+                          className="z-[60] max-h-60 min-w-[152px] overflow-y-auto"
+                        >
+                          {request.otherCategories.map((c) => {
+                            const selected = c.id === targetCatId;
+                            return (
+                              <DropdownMenuItem
+                                key={c.id}
+                                onSelect={() => {
+                                  setTargetCatId(c.id);
+                                  setCatMode('migrate');
+                                }}
+                                className={cn('justify-between', selected && 'bg-[var(--active)] font-medium')}
+                              >
+                                <span className="truncate">{c.name}</span>
+                                {selected ? (
+                                  <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
+                                ) : null}
+                              </DropdownMenuItem>
+                            );
+                          })}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </label>
                   ) : null}
                   <label className="flex cursor-pointer items-center gap-2 text-[13px]">

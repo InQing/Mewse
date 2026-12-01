@@ -1,16 +1,4 @@
-import {
-  BookOpen,
-  Compass,
-  GitBranch,
-  Maximize2,
-  Minimize2,
-  PanelLeft,
-  PanelRight,
-  PictureInPicture2,
-  Pin,
-  Users,
-  X,
-} from 'lucide-react';
+import { BookOpen, Compass, GitBranch, GripVertical, Pin, Users, X } from 'lucide-react';
 
 import { CharacterTab } from '@/components/studio/character-tab';
 import { PlotTab } from '@/components/studio/plot-tab';
@@ -29,57 +17,68 @@ const TABS: Array<{ id: StudioTab; label: string; icon: typeof BookOpen }> = [
 /**
  * 设定台核心容器（V2-FR-1.1 / V2-FR-1.2）：
  * 同时服务于系统级独立悬浮窗、停靠分屏槽位与独占主画布槽位，
- * 并通过 CSS Container Query (`container-name: studio`) 自适应宽窄形态。
+ * 并通过 CSS Container Query (`container-name: studio`) 自适应宽窄形态；
+ * 形态流转全部由拖曳顶栏进入热区（左/右分屏、顶边独占、拖出悬浮）与双击顶栏驱动。
  */
 export function StudioPanel({
   standalone = false,
-  onHeaderMouseDown,
+  dragging = false,
+  onHeaderPointerDown,
+  onHeaderDoubleClick,
 }: {
   standalone?: boolean;
-  onHeaderMouseDown?: (event: React.MouseEvent<HTMLElement>) => void;
+  dragging?: boolean;
+  onHeaderPointerDown?: (event: React.PointerEvent<HTMLElement>) => void;
+  onHeaderDoubleClick?: () => void;
 }) {
   const prefs = useStudioStore((s) => s.prefs);
   const saveState = useStudioStore((s) => s.saveState);
   const saveError = useStudioStore((s) => s.saveError);
   const loading = useStudioStore((s) => s.loading);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
-  const setMode = useStudioStore((s) => s.setMode);
   const toggleMaximize = useStudioStore((s) => s.toggleMaximize);
   const togglePin = useStudioStore((s) => s.togglePin);
   const setOpen = useStudioStore((s) => s.setOpen);
   const flushAllPending = useStudioStore((s) => s.flushAllPending);
 
   const isFloating = standalone || prefs.mode === 'floating';
-  const isDocked = !standalone && prefs.mode === 'docked';
-  const isFullscreen = !standalone && prefs.mode === 'fullscreen';
 
   return (
     <section
       aria-label="设定台"
       data-studio-mode={standalone ? 'floating' : prefs.mode}
-      className="mewse-studio-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)]"
+      className={cn(
+        'mewse-studio-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)] transition-opacity duration-150',
+        dragging && 'opacity-45',
+      )}
     >
-      {/* 设定台标题与三态控制栏 */}
+      {/* 设定台极简标题与拖拽手柄栏 */}
       <header
-        onMouseDown={(e) => {
+        data-studio-drag-handle="true"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
           if ((e.target as HTMLElement).closest('button, input, select, [role="tab"]')) return;
-          onHeaderMouseDown?.(e);
+          onHeaderPointerDown?.(e);
         }}
         onDoubleClick={(e) => {
-          if (standalone) return;
           if ((e.target as HTMLElement).closest('button, input, select, [role="tab"]')) return;
-          void toggleMaximize();
+          if (onHeaderDoubleClick) {
+            onHeaderDoubleClick();
+          } else if (!standalone) {
+            void toggleMaximize();
+          }
         }}
-        className={cn(
-          'flex h-11 shrink-0 select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--topbar)] px-3',
-          !standalone && prefs.mode === 'floating' && 'cursor-grab active:cursor-grabbing',
-        )}
+        className="group/studio-header flex h-11 shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--topbar)] px-3 active:cursor-grabbing"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div
-            title="设定台"
+            title="按住拖动可停靠分屏或弹出悬浮窗"
             className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]"
           >
+            <GripVertical
+              className="size-3.5 shrink-0 text-[var(--muted)]/55 transition-colors group-hover/studio-header:text-[var(--muted)]"
+              aria-hidden
+            />
             <Compass className="size-4 text-[var(--p-action)]" aria-hidden />
             <span className="mewse-studio-brand-text">设定台</span>
           </div>
@@ -164,72 +163,6 @@ export function StudioPanel({
               <Pin className="size-3.5" aria-hidden />
             </button>
           ) : null}
-
-          {/* 停靠/独占态：一键弹出为独立悬浮窗 */}
-          {!isFloating ? (
-            <button
-              type="button"
-              title="独立悬浮窗"
-              aria-label="独立悬浮窗"
-              onClick={() => void setMode('floating')}
-              className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <PictureInPicture2 className="size-3.5" aria-hidden />
-            </button>
-          ) : null}
-
-          {/* 停靠左右分屏按钮 */}
-          {isDocked ? (
-            <button
-              type="button"
-              title={prefs.dockSide === 'right' ? '切换停靠到左侧' : '切换停靠到右侧'}
-              aria-label="切换停靠侧别"
-              onClick={() => void setMode('docked', { dockSide: prefs.dockSide === 'right' ? 'left' : 'right' })}
-              className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              {prefs.dockSide === 'right' ? (
-                <PanelLeft className="size-3.5" aria-hidden />
-              ) : (
-                <PanelRight className="size-3.5" aria-hidden />
-              )}
-            </button>
-          ) : (
-            <button
-              type="button"
-              title="停靠分屏对照"
-              aria-label="停靠分屏对照"
-              onClick={() => void setMode('docked')}
-              className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <PanelRight className="size-3.5" aria-hidden />
-            </button>
-          )}
-
-          {/* 独占主画布 / 还原 */}
-          <button
-            type="button"
-            title={isFullscreen ? '还原窗口' : '独占主画布'}
-            aria-label={isFullscreen ? '还原窗口' : '独占主画布'}
-            onClick={() => {
-              if (standalone) {
-                void setMode('fullscreen');
-              } else {
-                void toggleMaximize();
-              }
-            }}
-            className={cn(
-              'flex size-7 items-center justify-center rounded-[var(--r-sm)] transition-colors',
-              isFullscreen
-                ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
-                : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-            )}
-          >
-            {isFullscreen ? (
-              <Minimize2 className="size-3.5" aria-hidden />
-            ) : (
-              <Maximize2 className="size-3.5" aria-hidden />
-            )}
-          </button>
 
           <button
             type="button"

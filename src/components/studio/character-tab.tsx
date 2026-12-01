@@ -1,9 +1,15 @@
-import { ArrowLeft, Link2, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Link2, Plus, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { CharacterGraphView } from '@/components/studio/character-graph';
 import { ChipInput } from '@/components/studio/chip-input';
 import { MarkdownEditor } from '@/components/studio/markdown-editor';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
 import { useStudioStore } from '@/stores/studio';
@@ -114,35 +120,46 @@ export function CharacterTab() {
 
         {charSub === 'graph' ? (
           <div className="flex items-center gap-2">
-            <select
-              value=""
-              disabled={offGraphChars.length === 0}
-              aria-label="添加人物到画布"
-              onChange={(e) => {
-                const id = e.target.value;
-                if (!id) return;
-                updateCharacterGraph(
-                  (prev) => ({
-                    ...prev,
-                    nodes: {
-                      ...prev.nodes,
-                      [id]: { inGraph: true, x: 220, y: 180 },
-                    },
-                  }),
-                  true,
-                );
-              }}
-              className="h-7 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] disabled:opacity-50"
-            >
-              <option value="">
-                {offGraphChars.length > 0 ? '+ 添加人物到画布…' : '已全部在画布中'}
-              </option>
-              {offGraphChars.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name || '未命名人物'}
-                </option>
-              ))}
-            </select>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={offGraphChars.length === 0}
+                  aria-label="添加人物到画布"
+                  className="inline-flex h-7 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>{offGraphChars.length > 0 ? '+ 添加人物到画布…' : '已全部在画布中'}</span>
+                  <ChevronDown className="size-3.5 text-[var(--muted)]" aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-64 min-w-[176px] overflow-y-auto">
+                {offGraphChars.map((c) => (
+                  <DropdownMenuItem
+                    key={c.id}
+                    onSelect={() => {
+                      updateCharacterGraph(
+                        (prev) => ({
+                          ...prev,
+                          nodes: {
+                            ...prev.nodes,
+                            [c.id]: { inGraph: true, x: 220, y: 180 },
+                          },
+                        }),
+                        true,
+                      );
+                    }}
+                    className="justify-between"
+                  >
+                    <span className="truncate">{c.name || '未命名人物'}</span>
+                    {c.roles[0] ? (
+                      <span className="shrink-0 rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10.5px] text-[var(--tag-ink)]">
+                        {c.roles[0]}
+                      </span>
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             <button
               type="button"

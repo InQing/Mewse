@@ -64,10 +64,14 @@ import type {
   SnapshotRestoreResult,
   StudioData,
   StudioDataUpdatedEvent,
+  StudioDockPreviewEvent,
+  StudioDockStage,
+  StudioDragEndResult,
   StudioMode,
   StudioModeRequestedEvent,
   StudioNavigatePayload,
   StudioPrefs,
+  StudioResizeDirection,
   StudioWindowBootstrap,
   StudioWindowContext,
   SyncConflictItem,
@@ -834,7 +838,26 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
     case 'close_studio_window_cmd':
     case 'confirm_studio_close_cmd':
     case 'request_studio_mode_cmd':
+    case 'report_studio_dock_stage_cmd':
+    case 'begin_studio_window_drag_cmd':
+    case 'start_studio_resize_cmd':
       return undefined as T;
+    case 'update_studio_window_drag_cmd':
+      return {
+        zone: null,
+        blocked: false,
+        reason: null,
+        autoCollapseSidebar: false,
+      } satisfies StudioDockPreviewEvent as T;
+    case 'end_studio_window_drag_cmd':
+      return {
+        action: args?.cancelled ? 'cancelled' : 'floating',
+        mode: null,
+        dockSide: null,
+        collapseSidebar: false,
+      } satisfies StudioDragEndResult as T;
+    case 'toggle_studio_maximize_cmd':
+      return false as T;
     case 'set_studio_window_pinned_cmd':
       return { ...DEMO_CONFIG, studioPrefs: { ...demo.DEFAULT_DEMO_STUDIO_PREFS, pinned: Boolean(args?.pinned) } } as T;
     case 'get_studio_window_context_cmd':
@@ -1467,12 +1490,14 @@ export const openStudioWindow = (
   bookId: string,
   bookTitle: string,
   navigate?: StudioNavigatePayload | null,
+  anchorAtCursor = false,
 ): Promise<void> =>
   call('open_studio_window_cmd', {
     workspacePath,
     bookId,
     bookTitle,
     navigate: navigate ?? null,
+    anchorAtCursor,
   });
 
 export const closeStudioWindow = (): Promise<void> => call('close_studio_window_cmd');
@@ -1485,7 +1510,40 @@ export const setStudioWindowPinned = (pinned: boolean): Promise<AppConfig> =>
 export const requestStudioMode = (
   mode: StudioMode,
   dockSide?: 'left' | 'right',
-): Promise<void> => call('request_studio_mode_cmd', { mode, dockSide: dockSide ?? null });
+  options?: { collapseSidebar?: boolean; skipRectPersist?: boolean },
+): Promise<void> =>
+  call('request_studio_mode_cmd', {
+    mode,
+    dockSide: dockSide ?? null,
+    collapseSidebar: options?.collapseSidebar ?? false,
+    skipRectPersist: options?.skipRectPersist ?? false,
+  });
+
+export const reportStudioDockStage = (stage: StudioDockStage | null): Promise<void> =>
+  call('report_studio_dock_stage_cmd', { stage });
+
+export const beginStudioWindowDrag = (): Promise<void> => call('begin_studio_window_drag_cmd');
+
+export const updateStudioWindowDrag = (): Promise<StudioDockPreviewEvent> =>
+  call('update_studio_window_drag_cmd');
+
+export const endStudioWindowDrag = (cancelled: boolean): Promise<StudioDragEndResult> =>
+  call('end_studio_window_drag_cmd', { cancelled });
+
+export const startStudioResize = (direction: StudioResizeDirection): Promise<void> =>
+  call('start_studio_resize_cmd', { direction });
+
+export const toggleStudioMaximize = (): Promise<boolean> =>
+  call('toggle_studio_maximize_cmd');
+
+export async function listenStudioDockPreview(
+  handler: (payload: StudioDockPreviewEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<StudioDockPreviewEvent>('studio:dock-preview', (event) => {
+    handler(event.payload);
+  });
+}
 
 export async function listenStudioDataUpdated(
   handler: (payload: StudioDataUpdatedEvent) => void,

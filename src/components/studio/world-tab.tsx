@@ -1,8 +1,14 @@
-import { ArrowLeft, Edit3, GripVertical, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Edit3, GripVertical, Plus, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChipInput } from '@/components/studio/chip-input';
 import { MarkdownEditor } from '@/components/studio/markdown-editor';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
 import { plainStudioSummary, useStudioStore } from '@/stores/studio';
@@ -382,18 +388,35 @@ export function WorldTab() {
                 autoComplete="off"
                 className="min-w-0 flex-1 border-0 border-b border-[var(--line)] bg-transparent pb-1 font-serif text-[20px] font-semibold text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
               />
-              <select
-                value={activeEntry.categoryId}
-                onChange={(e) => updateWorldEntry(activeEntry.id, { categoryId: e.target.value })}
-                aria-label="所属分类"
-                className="h-8 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 text-[12.5px] text-[var(--ink)] focus:border-[var(--p-action)] focus:outline-none"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="所属分类"
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12.5px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
+                  >
+                    <span className="max-w-[120px] truncate">
+                      {categories.find((c) => c.id === activeEntry.categoryId)?.name ?? '选择分类'}
+                    </span>
+                    <ChevronDown className="size-3.5 text-[var(--muted)]" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="max-h-64 min-w-[152px] overflow-y-auto">
+                  {categories.map((c) => {
+                    const selected = c.id === activeEntry.categoryId;
+                    return (
+                      <DropdownMenuItem
+                        key={c.id}
+                        onSelect={() => updateWorldEntry(activeEntry.id, { categoryId: c.id })}
+                        className={cn('justify-between', selected && 'bg-[var(--active)] font-medium')}
+                      >
+                        <span className="truncate">{c.name}</span>
+                        {selected ? <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden /> : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <button
                 type="button"
                 title="删除词条"

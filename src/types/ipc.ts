@@ -1073,4 +1073,31 @@ export interface StudioDataUpdatedEvent {
 export interface StudioModeRequestedEvent {
   mode: StudioMode;
   dockSide: 'left' | 'right' | null;
+  collapseSidebar?: boolean;
 }
+
+export interface StudioDockStage {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  sidebarCollapsed: boolean;
+}
+
+export type StudioDockZone = 'left' | 'right' | 'top';
+
+export interface StudioDockPreviewEvent {
+  zone: StudioDockZone | null;
+  blocked: boolean;
+  reason: string | null;
+  autoCollapseSidebar: boolean;
+}
+
+export interface StudioDragEndResult {
+  action: 'dock' | 'floating' | 'cancelled';
+  mode: StudioMode | null;
+  dockSide: 'left' | 'right' | null;
+  collapseSidebar: boolean;
+}
+
+export type StudioResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';

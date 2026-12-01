@@ -71,6 +71,8 @@ pub struct AppState {
     studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
     pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
     studio_close_allowed: Arc<AtomicBool>,
+    studio_dock_stage: Mutex<Option<studio_ipc::StudioDockStage>>,
+    studio_drag_session: Mutex<Option<studio_ipc::StudioDragSession>>,
     active_workspace: Mutex<Option<PathBuf>>,
     active_watcher: Mutex<Option<ActiveBookWatcher>>,
     open_doc_ids: Mutex<HashSet<String>>,
@@ -89,6 +91,8 @@ impl AppState {
             studio_window_ctx: Mutex::new(None),
             pending_studio_nav: Mutex::new(None),
             studio_close_allowed: Arc::new(AtomicBool::new(false)),
+            studio_dock_stage: Mutex::new(None),
+            studio_drag_session: Mutex::new(None),
             active_workspace: Mutex::new(None),
             active_watcher: Mutex::new(None),
             open_doc_ids: Mutex::new(HashSet::new()),
@@ -160,6 +164,33 @@ impl AppState {
 
     pub fn set_studio_close_allowed(&self, allowed: bool) {
         self.studio_close_allowed.store(allowed, Ordering::SeqCst);
+    }
+
+    pub fn studio_dock_stage(&self) -> Option<studio_ipc::StudioDockStage> {
+        self.studio_dock_stage.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn set_studio_dock_stage(&self, stage: Option<studio_ipc::StudioDockStage>) {
+        if let Ok(mut guard) = self.studio_dock_stage.lock() {
+            *guard = stage;
+        }
+    }
+
+    pub fn take_studio_drag_session(&self) -> Option<studio_ipc::StudioDragSession> {
+        self.studio_drag_session
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take())
+    }
+
+    pub fn with_studio_drag_session<F, R>(&self, f: F) -> Option<R>
+    where
+        F: FnOnce(&mut Option<studio_ipc::StudioDragSession>) -> R,
+    {
+        self.studio_drag_session
+            .lock()
+            .ok()
+            .map(|mut guard| f(&mut guard))
     }
 
     pub fn set_active_workspace(&self, path: Option<PathBuf>) {
@@ -495,6 +526,12 @@ pub fn run() {
             studio_ipc::confirm_studio_close_cmd,
             studio_ipc::set_studio_window_pinned_cmd,
             studio_ipc::request_studio_mode_cmd,
+            studio_ipc::report_studio_dock_stage_cmd,
+            studio_ipc::begin_studio_window_drag_cmd,
+            studio_ipc::update_studio_window_drag_cmd,
+            studio_ipc::end_studio_window_drag_cmd,
+            studio_ipc::start_studio_resize_cmd,
+            studio_ipc::toggle_studio_maximize_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

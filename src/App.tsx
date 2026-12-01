@@ -162,6 +162,9 @@ export default function App() {
 
     register(
       listenStudioModeRequested((payload) => {
+        if (payload.collapseSidebar) {
+          useWorkbenchStore.getState().setSidebarCollapsed(true);
+        }
         useStudioStore
           .getState()
           .handleModeRequestedFromFloating(payload.mode, payload.dockSide);

@@ -119,7 +119,7 @@ fn default_studio_dock_side() -> String {
 }
 
 fn default_studio_dock_width_pct() -> u32 {
-    46
+    50
 }
 
 fn default_studio_float_w() -> u32 {
@@ -565,7 +565,7 @@ mod tests {
         let mut config = AppConfig::load(&path).unwrap().unwrap();
         assert_eq!(config.studio_prefs.mode, "floating");
         assert_eq!(config.studio_prefs.dock_side, "right");
-        assert_eq!(config.studio_prefs.dock_width_pct, 46);
+        assert_eq!(config.studio_prefs.dock_width_pct, 50);
         assert!(config.studio_prefs.entity_highlight);
 
         config.set_studio_prefs(StudioPrefs {

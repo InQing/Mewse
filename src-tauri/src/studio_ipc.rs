@@ -11,11 +11,15 @@ use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{AppConfig, StudioPrefs};
 use mewse_core::error::MewseError;
 use mewse_core::studio::{
-    CharacterGraph, CharacterItem, DeleteCategoryStrategy, PlotBeat, PlotTimelines, StudioData,
+    hit_test_dock_zone, CharacterGraph, CharacterItem, DeleteCategoryStrategy, DockHitTestInput,
+    PlotBeat, PlotTimelines, StudioData, StudioDockPreviewPayload, StudioDockZone,
     StudioMutationOutcome, WorldCategory, WorldEntry,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    Emitter, LogicalPosition, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder,
+};
+use tauri_runtime::ResizeDirection;
 
 use crate::ipc::IpcResult;
 use crate::{schedule_slow_sync, AppState};
@@ -66,6 +70,37 @@ struct StudioDataUpdatedPayload {
 struct StudioModeRequestedPayload {
     mode: String,
     dock_side: Option<String>,
+    collapse_sidebar: bool,
+}
+
+/// 主窗口工作台 `<main>` 写作舞台逻辑边界（由前端 `ResizeObserver` 同步）。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioDockStage {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub sidebar_collapsed: bool,
+}
+
+/// 系统级独立悬浮窗跨窗拖拽会话状态。
+#[derive(Debug, Clone)]
+pub struct StudioDragSession {
+    pub origin_pos: (i32, i32),
+    pub grab_ratio_x: f64,
+    pub grab_offset_y_logical: f64,
+    pub last_preview: StudioDockPreviewPayload,
+}
+
+/// 独立悬浮窗结束拖拽时的裁决结果。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioDragEndResult {
+    pub action: String,
+    pub mode: Option<String>,
+    pub dock_side: Option<String>,
+    pub collapse_sidebar: bool,
 }
 
 fn finish_mutation(
@@ -525,7 +560,45 @@ pub fn force_close_studio_window(app: &tauri::AppHandle, state: &AppState) {
     }
 }
 
-/// 打开或激活系统级独立悬浮窗，支持屏外安全回落、置顶恢复与定位跳转。
+/// 查找当前全局指针所在显示器并计算使设定台顶栏中点精准对齐指针的逻辑坐标（支持跨副屏钳位）。
+fn resolve_cursor_anchor_logical_pos(
+    app: &tauri::AppHandle,
+    float_w: u32,
+    float_h: u32,
+) -> Option<(f64, f64)> {
+    let cursor = app.cursor_position().ok()?;
+    let monitors = app.available_monitors().ok()?;
+    let target_monitor = monitors
+        .iter()
+        .find(|m| {
+            let mp = m.position();
+            let ms = m.size();
+            let mx1 = mp.x as f64;
+            let my1 = mp.y as f64;
+            let mx2 = mx1 + ms.width as f64;
+            let my2 = my1 + ms.height as f64;
+            cursor.x >= mx1 && cursor.x < mx2 && cursor.y >= my1 && cursor.y < my2
+        })
+        .or_else(|| monitors.first())?;
+
+    let scale = target_monitor.scale_factor();
+    let m_pos = target_monitor.position().to_logical::<f64>(scale);
+    let m_size = target_monitor.size().to_logical::<f64>(scale);
+    let cursor_l = cursor.to_logical::<f64>(scale);
+
+    let w = float_w as f64;
+    let h = float_h as f64;
+    let min_x = m_pos.x + 8.0;
+    let max_x = (m_pos.x + m_size.width - w - 8.0).max(min_x);
+    let min_y = m_pos.y + 8.0;
+    let max_y = (m_pos.y + m_size.height - h - 8.0).max(min_y);
+
+    let x = (cursor_l.x - w * 0.5).clamp(min_x, max_x);
+    let y = (cursor_l.y - 22.0).clamp(min_y, max_y);
+    Some((x, y))
+}
+
+/// 打开或激活系统级独立悬浮窗，支持无边框单顶栏、指针处锚定弹出、屏外安全回落、置顶恢复与定位跳转。
 #[tauri::command]
 pub async fn open_studio_window_cmd(
     app: tauri::AppHandle,
@@ -534,6 +607,7 @@ pub async fn open_studio_window_cmd(
     book_id: String,
     book_title: String,
     navigate: Option<StudioNavigatePayload>,
+    anchor_at_cursor: Option<bool>,
 ) -> IpcResult<()> {
     let ctx = StudioWindowContext {
         workspace_path,
@@ -544,9 +618,22 @@ pub async fn open_studio_window_cmd(
     state.set_studio_window_context(Some(ctx.clone()));
     state.set_studio_close_allowed(false);
 
+    let prefs = state.config().studio_prefs.normalized();
+    let anchor_cursor = anchor_at_cursor.unwrap_or(false);
+
     if let Some(existing) = app.get_webview_window(STUDIO_WINDOW_LABEL) {
         let _ = existing.set_title(&format!("设定台 · {book_title}"));
         let _ = existing.unminimize();
+        if anchor_cursor {
+            if existing.is_maximized().unwrap_or(false) {
+                let _ = existing.unmaximize();
+            }
+            if let Some((ax, ay)) =
+                resolve_cursor_anchor_logical_pos(&app, prefs.float_w, prefs.float_h)
+            {
+                let _ = existing.set_position(LogicalPosition::new(ax, ay));
+            }
+        }
         let _ = existing.show();
         let _ = existing.set_focus();
         if prev_book.as_deref() != Some(ctx.book_id.as_str()) {
@@ -562,7 +649,6 @@ pub async fn open_studio_window_cmd(
         state.set_pending_studio_nav(Some(nav));
     }
 
-    let prefs = state.config().studio_prefs.normalized();
     let mut builder = WebviewWindowBuilder::new(
         &app,
         STUDIO_WINDOW_LABEL,
@@ -572,10 +658,19 @@ pub async fn open_studio_window_cmd(
     .inner_size(prefs.float_w as f64, prefs.float_h as f64)
     .min_inner_size(540.0, 420.0)
     .resizable(true)
-    .decorations(true)
+    .decorations(false)
+    .shadow(true)
     .always_on_top(prefs.pinned);
 
-    if let (Some(x), Some(y)) = (prefs.float_x, prefs.float_y) {
+    if anchor_cursor {
+        if let Some((ax, ay)) =
+            resolve_cursor_anchor_logical_pos(&app, prefs.float_w, prefs.float_h)
+        {
+            builder = builder.position(ax, ay);
+        } else {
+            builder = builder.center();
+        }
+    } else if let (Some(x), Some(y)) = (prefs.float_x, prefs.float_y) {
         if is_rect_visible_on_any_monitor(&app, x, y, prefs.float_w, prefs.float_h) {
             builder = builder.position(x as f64, y as f64);
         } else {
@@ -645,15 +740,33 @@ fn config_prefs(cfg: &AppConfig) -> &StudioPrefs {
     &cfg.studio_prefs
 }
 
-/// 从独立窗一键切换至主窗口内嵌形态（停靠分屏或独占主画布）：刷盘后关闭独立窗并聚焦主窗口。
+/// 从独立窗切换至主窗口内嵌形态（停靠分屏或独占主画布）：落盘新模式、关闭独立窗并聚焦主窗口。
 #[tauri::command]
 pub async fn request_studio_mode_cmd(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     mode: String,
     dock_side: Option<String>,
+    collapse_sidebar: Option<bool>,
+    skip_rect_persist: Option<bool>,
 ) -> IpcResult<()> {
-    persist_studio_window_rect(&app, state.inner());
+    if !skip_rect_persist.unwrap_or(false) {
+        persist_studio_window_rect(&app, state.inner());
+    }
+    let mut cfg = state.config();
+    let mut prefs = cfg.studio_prefs.clone();
+    prefs.mode = mode.clone();
+    if let Some(side) = &dock_side {
+        prefs.dock_side = side.clone();
+    }
+    if mode != "fullscreen" {
+        prefs.last_non_full_mode = mode.clone();
+    }
+    cfg.set_studio_prefs(prefs);
+    let _ = cfg.save(&state.config_path());
+    state.set_config(cfg.clone());
+    let _ = app.emit("studio:prefs-updated", config_prefs(&cfg));
+
     if let Some(win) = app.get_webview_window(STUDIO_WINDOW_LABEL) {
         state.set_studio_close_allowed(true);
         let _ = win.close();
@@ -664,8 +777,268 @@ pub async fn request_studio_mode_cmd(
         let _ = main_win.set_focus();
         let _ = main_win.emit(
             "studio:mode-requested",
-            StudioModeRequestedPayload { mode, dock_side },
+            StudioModeRequestedPayload {
+                mode,
+                dock_side,
+                collapse_sidebar: collapse_sidebar.unwrap_or(false),
+            },
         );
     }
     Ok(())
+}
+
+/// 主窗口上报当前 `<main>` 写作舞台逻辑边界（专注模式或非工作台页面上报 `None`）。
+#[tauri::command]
+pub async fn report_studio_dock_stage_cmd(
+    state: tauri::State<'_, AppState>,
+    stage: Option<StudioDockStage>,
+) -> IpcResult<()> {
+    state.set_studio_dock_stage(stage);
+    Ok(())
+}
+
+fn emit_dock_preview(app: &tauri::AppHandle, preview: &StudioDockPreviewPayload) {
+    let _ = app.emit_to("main", "studio:dock-preview", preview);
+}
+
+fn eval_main_dock_preview(app: &tauri::AppHandle, state: &AppState) -> StudioDockPreviewPayload {
+    let Some(stage) = state.studio_dock_stage() else {
+        return StudioDockPreviewPayload::empty();
+    };
+    let Some(main_win) = app.get_webview_window("main") else {
+        return StudioDockPreviewPayload::empty();
+    };
+    if !main_win.is_visible().unwrap_or(false) || main_win.is_minimized().unwrap_or(false) {
+        return StudioDockPreviewPayload::empty();
+    }
+    let (Ok(cursor), Ok(main_pos), Ok(main_size), Ok(main_scale)) = (
+        app.cursor_position(),
+        main_win.inner_position(),
+        main_win.inner_size(),
+        main_win.scale_factor(),
+    ) else {
+        return StudioDockPreviewPayload::empty();
+    };
+
+    let stage_phys_x = main_pos.x as f64 + stage.x * main_scale;
+    let stage_phys_y = main_pos.y as f64 + stage.y * main_scale;
+    let stage_phys_w = stage.width * main_scale;
+    let stage_phys_h = stage.height * main_scale;
+
+    hit_test_dock_zone(DockHitTestInput {
+        cursor_x: cursor.x,
+        cursor_y: cursor.y,
+        window_phys_x: main_pos.x as f64,
+        window_phys_y: main_pos.y as f64,
+        window_phys_w: main_size.width as f64,
+        window_phys_h: main_size.height as f64,
+        stage_phys_x,
+        stage_phys_y,
+        stage_phys_w,
+        stage_phys_h,
+        stage_logical_w: stage.width,
+        main_scale,
+        sidebar_collapsed: stage.sidebar_collapsed,
+    })
+}
+
+/// 启动系统级独立悬浮窗跨窗拖拽会话；若原窗口最大化则先还原并居中贴合指针。
+#[tauri::command]
+pub async fn begin_studio_window_drag_cmd(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> IpcResult<()> {
+    let Some(win) = app.get_webview_window(STUDIO_WINDOW_LABEL) else {
+        return Ok(());
+    };
+    let Ok(cursor) = app.cursor_position() else {
+        return Ok(());
+    };
+    let Ok(scale) = win.scale_factor() else {
+        return Ok(());
+    };
+    let was_maximized = win.is_maximized().unwrap_or(false);
+    let Ok(orig_pos) = win.outer_position() else {
+        return Ok(());
+    };
+    if was_maximized {
+        let _ = win.unmaximize();
+    }
+    let Ok(outer_size) = win.outer_size() else {
+        return Ok(());
+    };
+    let Ok(curr_pos) = win.outer_position() else {
+        return Ok(());
+    };
+
+    let (grab_ratio_x, grab_offset_y_logical) = if was_maximized {
+        let ratio = 0.5;
+        let offset_y_l = 22.0;
+        let nx = (cursor.x - outer_size.width as f64 * ratio).round() as i32;
+        let ny = (cursor.y - offset_y_l * scale).round() as i32;
+        let _ = win.set_position(PhysicalPosition::new(nx, ny));
+        (ratio, offset_y_l)
+    } else {
+        let w = (outer_size.width as f64).max(1.0);
+        let ratio = ((cursor.x - curr_pos.x as f64) / w).clamp(0.05, 0.95);
+        let offset_y_l = ((cursor.y - curr_pos.y as f64) / scale).clamp(4.0, 44.0);
+        (ratio, offset_y_l)
+    };
+
+    let preview = eval_main_dock_preview(&app, state.inner());
+    emit_dock_preview(&app, &preview);
+
+    let session = StudioDragSession {
+        origin_pos: (orig_pos.x, orig_pos.y),
+        grab_ratio_x,
+        grab_offset_y_logical,
+        last_preview: preview,
+    };
+    state.with_studio_drag_session(|slot| {
+        *slot = Some(session);
+    });
+    Ok(())
+}
+
+/// 拖拽帧更新：按全局物理光标移动独立窗、向主窗口增量同步热区预览，并返回最新预览给独立窗自身展示反馈。
+#[tauri::command]
+pub async fn update_studio_window_drag_cmd(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> IpcResult<StudioDockPreviewPayload> {
+    let Some(win) = app.get_webview_window(STUDIO_WINDOW_LABEL) else {
+        return Ok(StudioDockPreviewPayload::empty());
+    };
+    let Ok(cursor) = app.cursor_position() else {
+        return Ok(StudioDockPreviewPayload::empty());
+    };
+    let Ok(outer_size) = win.outer_size() else {
+        return Ok(StudioDockPreviewPayload::empty());
+    };
+    let Ok(scale) = win.scale_factor() else {
+        return Ok(StudioDockPreviewPayload::empty());
+    };
+
+    let snapshot = state
+        .with_studio_drag_session(|slot| slot.clone())
+        .flatten();
+    let Some(session) = snapshot else {
+        return Ok(StudioDockPreviewPayload::empty());
+    };
+
+    let next_x = (cursor.x - outer_size.width as f64 * session.grab_ratio_x).round() as i32;
+    let next_y = (cursor.y - session.grab_offset_y_logical * scale).round() as i32;
+    let _ = win.set_position(PhysicalPosition::new(next_x, next_y));
+
+    let preview = eval_main_dock_preview(&app, state.inner());
+    let changed = state
+        .with_studio_drag_session(|slot| {
+            if let Some(s) = slot.as_mut() {
+                if s.last_preview != preview {
+                    s.last_preview = preview.clone();
+                    return true;
+                }
+            }
+            false
+        })
+        .unwrap_or(false);
+
+    if changed {
+        emit_dock_preview(&app, &preview);
+    }
+    Ok(preview)
+}
+
+/// 结束独立悬浮窗拖拽：清空主窗预览并裁决取消复位、吸附停靠或保留悬浮。
+#[tauri::command]
+pub async fn end_studio_window_drag_cmd(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    cancelled: bool,
+) -> IpcResult<StudioDragEndResult> {
+    let session = state.take_studio_drag_session();
+    emit_dock_preview(&app, &StudioDockPreviewPayload::empty());
+
+    if cancelled {
+        if let (Some(s), Some(win)) = (session, app.get_webview_window(STUDIO_WINDOW_LABEL)) {
+            let _ = win.set_position(PhysicalPosition::new(s.origin_pos.0, s.origin_pos.1));
+        }
+        return Ok(StudioDragEndResult {
+            action: "cancelled".to_string(),
+            mode: None,
+            dock_side: None,
+            collapse_sidebar: false,
+        });
+    }
+
+    let preview = eval_main_dock_preview(&app, state.inner());
+    if let Some(zone) = preview.zone {
+        if !preview.blocked {
+            let (mode, dock_side) = match zone {
+                StudioDockZone::Left => ("docked".to_string(), Some("left".to_string())),
+                StudioDockZone::Right => ("docked".to_string(), Some("right".to_string())),
+                StudioDockZone::Top => ("fullscreen".to_string(), None),
+            };
+            return Ok(StudioDragEndResult {
+                action: "dock".to_string(),
+                mode: Some(mode),
+                dock_side,
+                collapse_sidebar: preview.auto_collapse_sidebar,
+            });
+        }
+    }
+
+    persist_studio_window_rect(&app, state.inner());
+    Ok(StudioDragEndResult {
+        action: "floating".to_string(),
+        mode: None,
+        dock_side: None,
+        collapse_sidebar: false,
+    })
+}
+
+/// 触发系统级八方向边缘拖拽缩放（用于无边框独立悬浮窗）。
+#[tauri::command]
+pub async fn start_studio_resize_cmd(window: tauri::Window, direction: String) -> IpcResult<()> {
+    if window.label() != STUDIO_WINDOW_LABEL {
+        return Ok(());
+    }
+    let dir = match direction.as_str() {
+        "n" => ResizeDirection::North,
+        "s" => ResizeDirection::South,
+        "e" => ResizeDirection::East,
+        "w" => ResizeDirection::West,
+        "ne" => ResizeDirection::NorthEast,
+        "nw" => ResizeDirection::NorthWest,
+        "se" => ResizeDirection::SouthEast,
+        "sw" => ResizeDirection::SouthWest,
+        _ => {
+            return Err(MewseError::internal_io(format!(
+                "无效缩放方向：{direction}"
+            )))
+        }
+    };
+    window
+        .start_resize_dragging(dir)
+        .map_err(|e| MewseError::internal_io(format!("触发窗口缩放失败：{e}")))
+}
+
+/// 切换独立悬浮窗在当前显示器的最大化 / 还原状态。
+#[tauri::command]
+pub async fn toggle_studio_maximize_cmd(window: tauri::Window) -> IpcResult<bool> {
+    if window.label() != STUDIO_WINDOW_LABEL {
+        return Ok(false);
+    }
+    let currently_max = window.is_maximized().unwrap_or(false);
+    if currently_max {
+        window
+            .unmaximize()
+            .map_err(|e| MewseError::internal_io(format!("还原设定台窗口失败：{e}")))?;
+        Ok(false)
+    } else {
+        window
+            .maximize()
+            .map_err(|e| MewseError::internal_io(format!("最大化设定台窗口失败：{e}")))?;
+        Ok(true)
+    }
 }

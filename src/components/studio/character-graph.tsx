@@ -16,7 +16,7 @@ import { useStudioStore } from '@/stores/studio';
 import type { CharacterEdge, CharacterItem } from '@/types/ipc';
 
 const NODE_CENTER_DX = 84;
-const NODE_CENTER_DY = 24;
+const NODE_CENTER_DY = 20;
 
 function computeEdgeGeometry(
   fromPos: { x: number; y: number },
@@ -410,18 +410,17 @@ export function CharacterGraphView({
                   : 'border-[var(--line-strong)] hover:border-[var(--p-action)]',
               )}
             >
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-serif text-[13.5px] font-semibold text-[var(--ink)]">
-                  {ch.name || '未命名'}
-                </div>
-                {ch.roles[0] ? (
-                  <div className="mt-0.5 inline-block rounded bg-[var(--tag-bg)] px-1.5 py-0 text-[10px] text-[var(--tag-ink)]">
-                    {ch.roles[0]}
-                  </div>
-                ) : null}
-              </div>
+              <span className="min-w-0 flex-1 truncate font-serif text-[13.5px] font-semibold text-[var(--ink)]">
+                {ch.name || '未命名'}
+              </span>
 
-              <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+              {ch.roles[0] ? (
+                <span className="max-w-[74px] shrink-0 truncate rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10.5px] leading-tight text-[var(--tag-ink)] transition-opacity group-hover:opacity-0">
+                  {ch.roles[0]}
+                </span>
+              ) : null}
+
+              <div className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded bg-[var(--card)] pl-1 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100">
                 <button
                   type="button"
                   title="查看档案"
