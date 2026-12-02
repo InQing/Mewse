@@ -1,7 +1,6 @@
 import {
   ChevronDown,
   ChevronRight,
-  FileText,
   FolderOpen,
   Lightbulb,
   MoreHorizontal,
@@ -29,7 +28,7 @@ import type { DocNode, TreeVolume } from '@/types/ipc';
  * 不展示数量角标；当前文档以柔和高亮底色 + 轻量指示点标记。
  * 新建、重命名、移动、删除通过明确的添加入口与上下文菜单完成，拖拽只作为效率增强。
  */
-export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void }) {
+export function WorkbenchTree() {
   const tree = useWorkbenchStore((state) => state.tree);
   const activeDocId = useWorkbenchStore((state) => state.activeDocId);
   const draftsCollapsed = useWorkbenchStore((state) => state.draftsCollapsed);
@@ -179,17 +178,8 @@ export function WorkbenchTree({ onRequestImport }: { onRequestImport: () => void
         </section>
 
         {/* 正文卷章树 */}
-        <div className="mt-2 flex items-center justify-between px-1.5 pb-1">
+        <div className="mt-2 flex items-center px-1.5 pb-1">
           <span className="text-[12px] font-medium tracking-[0.08em] text-[var(--muted)]">正文</span>
-          <button
-            type="button"
-            onClick={onRequestImport}
-            title="导入章节"
-            aria-label="导入章节"
-            className="flex size-6 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-          >
-            <FileText className="size-3.5" aria-hidden />
-          </button>
         </div>
 
         {tree.volumes.map((volume) => (

@@ -250,8 +250,8 @@ export interface ToastItem {
   tone: ToastTone;
 }
 
-export type DrawerKind = 'none' | 'typography' | 'trash' | 'history';
-export type PopoverKind = 'none' | 'theme' | 'publish' | 'word-stats' | 'sync';
+export type DrawerKind = 'none' | 'typography' | 'settings' | 'trash' | 'history';
+export type PopoverKind = 'none' | 'theme' | 'word-stats' | 'sync';
 
 export type ModalKind =
   | { type: 'none' }

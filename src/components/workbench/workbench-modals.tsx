@@ -1,6 +1,12 @@
-import { AlertTriangle, FolderSearch, Upload } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, FolderSearch, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Modal,
   ModalContent,
@@ -11,6 +17,7 @@ import {
 } from '@/components/ui/modal';
 import { FieldLabel, Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { executeImport, getBookTree, pickDirectory, pickTextFiles, previewImport } from '@/services/ipc';
 import { toast, useAppStore, useUiStore } from '@/stores';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -438,19 +445,56 @@ export function ImportPreviewModal({
           {!isBookImport && volumeOptions.length > 0 && (
             <div>
               <FieldLabel htmlFor="import-target">导入到</FieldLabel>
-              <select
-                id="import-target"
-                value={volumeChoice ?? ''}
-                onChange={(event) => setVolumeChoice(event.target.value || null)}
-                className="h-10 w-full rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-[13px] text-[var(--ink)]"
-              >
-                <option value="">灵感与草稿箱</option>
-                {volumeOptions.map((volume) => (
-                  <option key={volume.volumeId} value={volume.volumeId}>
-                    {volume.title}
-                  </option>
-                ))}
-              </select>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    id="import-target"
+                    type="button"
+                    aria-label="导入到"
+                    className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-left text-[13px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
+                  >
+                    <span className="truncate">
+                      {volumeChoice
+                        ? (volumeOptions.find((v) => v.volumeId === volumeChoice)?.title ??
+                          '灵感与草稿箱')
+                        : '灵感与草稿箱'}
+                    </span>
+                    <ChevronDown className="size-4 shrink-0 text-[var(--muted)]" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="z-[60] max-h-60 w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto"
+                >
+                  <DropdownMenuItem
+                    onSelect={() => setVolumeChoice(null)}
+                    className={cn(
+                      'justify-between',
+                      volumeChoice === null && 'bg-[var(--active)] font-medium',
+                    )}
+                  >
+                    <span className="truncate">灵感与草稿箱</span>
+                    {volumeChoice === null ? (
+                      <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
+                    ) : null}
+                  </DropdownMenuItem>
+                  {volumeOptions.map((volume) => {
+                    const selected = volumeChoice === volume.volumeId;
+                    return (
+                      <DropdownMenuItem
+                        key={volume.volumeId}
+                        onSelect={() => setVolumeChoice(volume.volumeId)}
+                        className={cn('justify-between', selected && 'bg-[var(--active)] font-medium')}
+                      >
+                        <span className="truncate">{volume.title}</span>
+                        {selected ? (
+                          <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
+                        ) : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           )}
 

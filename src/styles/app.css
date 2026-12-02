@@ -633,6 +633,13 @@ html[data-theme='theater'] .mewse-book-cover::after {
   container-name: studio;
 }
 
+/* 多时间轴三列布局：时间点列 / 脊柱轴线列 / 事件卡片列（与底部新增按钮共享同一网格保证严丝合缝对齐） */
+.mewse-tl-row {
+  display: grid;
+  grid-template-columns: 112px 20px minmax(0, 1fr);
+  column-gap: 12px;
+}
+
 @container studio (max-width: 640px) {
   .mewse-studio-brand-text,
   .mewse-studio-save-text {
@@ -658,6 +665,16 @@ html[data-theme='theater'] .mewse-book-cover::after {
   }
   .mewse-plot-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(240px, auto) minmax(240px, 1fr);
+    overflow-y: auto;
+  }
+  .mewse-plot-grid > section:first-child {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .mewse-tl-row {
+    grid-template-columns: 84px 16px minmax(0, 1fr);
+    column-gap: 8px;
   }
 }
 

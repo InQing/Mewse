@@ -7,7 +7,6 @@ import {
   Compass,
   Copy,
   Download,
-  Eye,
   FileText,
   Focus,
   History,
@@ -16,6 +15,7 @@ import {
   PanelLeftOpen,
   Plus,
   Search,
+  Settings,
   Type,
   Upload,
 } from 'lucide-react';
@@ -31,7 +31,7 @@ import { HistoryDrawer } from '@/components/workbench/history-drawer';
 import { SplitView } from '@/components/workbench/split-view';
 import { FindReplacePanel } from '@/components/workbench/find-replace-panel';
 import { GlobalSearchModal } from '@/components/workbench/global-search-modal';
-import { PublishPresetPopover } from '@/components/workbench/publish-preset-popover';
+import { SettingsDrawer } from '@/components/workbench/settings-drawer';
 import { TrashDrawer } from '@/components/workbench/trash-drawer';
 import { TypographyDrawer } from '@/components/workbench/typography-drawer';
 import { WordStatsPopover } from '@/components/workbench/word-stats-popover';
@@ -68,7 +68,7 @@ import { formatForPublish } from '@/utils/publishFormat';
  * 作品写作工作台（M3 完整纯文本创作闭环）。
  *
  * 布局严格遵循《UI 设计 §4.3》：
- * - 顶部全局快捷栏（整书/全局级）：返回书架、作品名、全书检索、主题切换、正文排版、发布预设、导入章节；
+ * - 顶部全局快捷栏（整书/全局级）：返回书架、作品名、全书检索、设定台、主题切换、正文排版、设置、导入章节；
  * - 左侧三段式目录树：草稿箱 / 卷→章 / 180 天回收站；
  * - 中央写作区：单章位置与轻量工具栏（查找、导出本章、复制本章）+ 独立标题栏 + Headless Tiptap 正文画布；
  * - 底部状态栏：独立保存状态机（已保存 / 待保存 / 保存中… / 保存异常）+ 云端同步指示 + 当前文档位置 + 本章字数明细。
@@ -95,7 +95,6 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const toggleStudioOpen = useStudioStore((state) => state.toggleOpen);
   const setStudioMode = useStudioStore((state) => state.setMode);
   const setStudioDockWidthPct = useStudioStore((state) => state.setDockWidthPct);
-  const toggleEntityHighlight = useStudioStore((state) => state.toggleEntityHighlight);
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
   const [studioResizing, setStudioResizing] = useState(false);
   const [remoteDockPreview, setRemoteDockPreview] = useState<StudioDockPreviewEvent | null>(null);
@@ -645,7 +644,19 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             <Type className="size-4" aria-hidden />
           </button>
 
-          <PublishPresetPopover />
+          <button
+            type="button"
+            onClick={() => setDrawer(drawer === 'settings' ? 'none' : 'settings')}
+            title="设置"
+            aria-label="设置"
+            aria-expanded={drawer === 'settings'}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+              drawer === 'settings' && 'bg-[var(--hover)] text-[var(--ink)]',
+            )}
+          >
+            <Settings className="size-4" aria-hidden />
+          </button>
         </div>
       </header>
       )}
@@ -686,16 +697,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   : 'translate-x-0 opacity-100',
               )}
             >
-              <WorkbenchTree
-                onRequestImport={() =>
-                  openModal({
-                    type: 'import-preview',
-                    sourcePath: '',
-                    mode: 'chapters',
-                    bookId: book.bookId,
-                  })
-                }
-              />
+              <WorkbenchTree />
             </div>
 
             <button
@@ -770,28 +772,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                           className={cn(
                             'flex items-center gap-1 opacity-55 transition-opacity duration-150',
                             'group-hover/chapterbar:opacity-100 focus-within:opacity-100',
-                            (drawer === 'history' || studioPrefs.entityHighlight) && 'opacity-100',
+                            drawer === 'history' && 'opacity-100',
                           )}
                         >
-                          <button
-                            type="button"
-                            onClick={toggleEntityHighlight}
-                            aria-pressed={studioPrefs.entityHighlight}
-                            title="正文词条识别与悬停速览"
-                            aria-label="词条识别"
-                            className={cn(
-                              'flex h-7 items-center gap-1 rounded-md px-2 text-[11.5px] transition-colors',
-                              studioPrefs.entityHighlight
-                                ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
-                                : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                            )}
-                          >
-                            <Eye className="size-3.5" aria-hidden />
-                            <span>词条识别</span>
-                          </button>
-
-                          <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
-
                           <button
                             type="button"
                             onClick={() => openFindPanel(false)}
@@ -983,6 +966,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
       <TrashDrawer />
       <TypographyDrawer />
+      <SettingsDrawer />
       <HistoryDrawer />
       <FindReplacePanel />
       <GlobalSearchModal />

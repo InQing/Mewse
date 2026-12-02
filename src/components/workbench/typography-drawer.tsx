@@ -2,6 +2,7 @@ import { Check, ChevronDown, RotateCcw, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { DrawerSection, DrawerSwitchRow } from '@/components/workbench/drawer-section';
 import { cn } from '@/lib/utils';
 import { DEFAULT_TYPOGRAPHY, useSettingsStore, useUiStore } from '@/stores';
 
@@ -10,8 +11,7 @@ import { DEFAULT_TYPOGRAPHY, useSettingsStore, useUiStore } from '@/stores';
  *
  * - 支持调用 Rust 枚举的本地系统已安装字体与预设文学字体；
  * - 实时调节字号（14–24px）、行高（1.6–2.2）、段距（0.3–1.8em）、版心（520–820px）；
- * - 段首自动缩进、对话高亮与打字机居中滚动开关，纯视觉作用于画布，绝不污染底层 `.txt`；
- * - 打字机滚动在输入法组字（IME composition）期间自动让行，避免候选框闪烁。
+ * - 段首自动缩进与对话高亮开关，纯视觉作用于画布，绝不污染底层 `.txt`。
  */
 export function TypographyDrawer() {
   const drawer = useUiStore((state) => state.drawer);
@@ -82,12 +82,10 @@ export function TypographyDrawer() {
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-6">
-          <section className="border-b border-[var(--line)] py-5">
-            <h3 className="mb-4 text-[13px] font-medium text-[var(--ink)]">画布与字体</h3>
-
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          <DrawerSection title="画布与字体" contentClassName="py-3.5">
             <div className="relative">
-              <span className="mb-2 block text-[12px] text-[var(--muted)]">正文字体</span>
+              <span className="mb-2 block text-[12.5px] text-[var(--ink)]">正文字体</span>
               <button
                 type="button"
                 aria-expanded={fontPickerOpen}
@@ -207,36 +205,35 @@ export function TypographyDrawer() {
               value={typography.measureWidth}
               onChange={(val) => updateTypography({ measureWidth: Math.round(val) })}
             />
-          </section>
+          </DrawerSection>
 
-          <SwitchRow
-            label="段首自动缩进"
-            checked={typography.autoIndent}
-            onToggle={() => updateTypography({ autoIndent: !typography.autoIndent })}
-          />
+          <DrawerSection title="版式增强" contentClassName="divide-y divide-[var(--line)] py-0.5">
+            <DrawerSwitchRow
+              label="段首自动缩进"
+              checked={typography.autoIndent}
+              onToggle={() => updateTypography({ autoIndent: !typography.autoIndent })}
+            />
 
-          <SwitchRow
-            label="对话文本高亮"
-            checked={typography.dialogueHighlight}
-            onToggle={() =>
-              updateTypography({ dialogueHighlight: !typography.dialogueHighlight })
-            }
-          />
-
-          <SwitchRow
-            label="打字机居中滚动"
-            checked={typography.typewriterScroll}
-            onToggle={() =>
-              updateTypography({ typewriterScroll: !typography.typewriterScroll })
-            }
-          />
+            <DrawerSwitchRow
+              label="对话文本高亮"
+              checked={typography.dialogueHighlight}
+              onToggle={() =>
+                updateTypography({ dialogueHighlight: !typography.dialogueHighlight })
+              }
+            />
+          </DrawerSection>
         </div>
 
         <footer className="flex shrink-0 items-center justify-between border-t border-[var(--line)] px-6 py-4">
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => updateTypography({ ...DEFAULT_TYPOGRAPHY })}
+            onClick={() =>
+              updateTypography({
+                ...DEFAULT_TYPOGRAPHY,
+                typewriterScroll: typography.typewriterScroll,
+              })
+            }
           >
             <RotateCcw className="size-3.5" aria-hidden />
             恢复默认
@@ -292,39 +289,5 @@ function RangeRow({
         className="mewse-range"
       />
     </div>
-  );
-}
-
-function SwitchRow({
-  label,
-  checked,
-  onToggle,
-}: {
-  label: string;
-  checked: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <section className="flex items-center justify-between border-b border-[var(--line)] py-5">
-      <span className="text-[13px] font-medium text-[var(--ink)]">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        onClick={onToggle}
-        className={cn(
-          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors',
-          checked ? 'bg-[var(--p-action)]' : 'bg-[var(--line-strong)]',
-        )}
-      >
-        <span
-          className={cn(
-            'block size-5 rounded-full bg-[var(--card)] shadow-sm transition-transform',
-            checked ? 'translate-x-4' : 'translate-x-0',
-          )}
-        />
-      </button>
-    </section>
   );
 }

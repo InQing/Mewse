@@ -80,11 +80,11 @@ export function PlotTab() {
       </div>
 
       {plotSub === 'outline' ? (
-        <div className="mewse-plot-grid grid min-h-0 flex-1 grid-cols-2 divide-x divide-[var(--line)] bg-[var(--paper)]">
+        <div className="mewse-plot-grid grid min-h-0 flex-1 grid-cols-2 bg-[var(--paper)]">
           {/* 左列：全书总纲 */}
           <section
             aria-label="全书总纲"
-            className="flex min-h-0 flex-col p-4"
+            className="flex min-h-0 flex-col border-r border-[var(--line)] p-4"
           >
             <MarkdownEditor
               title="全书总纲"
@@ -103,16 +103,16 @@ export function PlotTab() {
             <div className="mb-2.5 flex shrink-0 items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-[12px] font-medium text-[var(--muted)]">自由剧情节点</span>
-                <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] text-[var(--tag-ink)]">
+                <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--tag-ink)]">
                   {doneCount}/{beats.length} 已完成
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => addPlotBeat()}
-                className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+                className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2.5 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
               >
-                <Plus className="size-3" aria-hidden />
+                <Plus className="size-3.5" aria-hidden />
                 新建节点
               </button>
             </div>
@@ -157,14 +157,14 @@ export function PlotTab() {
                       setDragOverBeatId(null);
                     }}
                     className={cn(
-                      'rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-3 transition-colors',
+                      'group/beat rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 transition-colors hover:border-[var(--line-strong)]',
                       beat.done && 'opacity-75',
                       dragOverBeatId === beat.id && 'border-[var(--p-action)] ring-1 ring-[var(--p-action)]',
                     )}
                   >
-                    <div className="mb-1.5 flex items-center gap-1.5">
+                    <div className="flex h-6 items-center gap-1.5">
                       <GripVertical
-                        className="size-3.5 shrink-0 cursor-grab text-[var(--muted)] opacity-60"
+                        className="size-3.5 shrink-0 cursor-grab text-[var(--muted)]/50 transition-colors group-hover/beat:text-[var(--muted)]"
                         aria-hidden
                       />
                       <button
@@ -188,7 +188,7 @@ export function PlotTab() {
                         placeholder="节点标题"
                         autoComplete="off"
                         className={cn(
-                          'min-w-0 flex-1 border-0 bg-transparent text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none',
+                          'min-w-0 flex-1 border-0 bg-transparent text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--muted)]/75 focus:outline-none',
                           beat.done && 'line-through',
                         )}
                       />
@@ -197,7 +197,7 @@ export function PlotTab() {
                         title="删除节点"
                         aria-label="删除节点"
                         onClick={() => openConfirm({ kind: 'delete-beat', beat })}
-                        className="rounded p-1 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                        className="rounded p-1 text-[var(--muted)]/60 transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
                       >
                         <Trash2 className="size-3.5" aria-hidden />
                       </button>
@@ -207,7 +207,7 @@ export function PlotTab() {
                       value={beat.body}
                       onChange={(e) => updatePlotBeat(beat.id, { body: e.target.value })}
                       placeholder="自由书写剧情节点要点..."
-                      className="w-full resize-y rounded-[var(--r-sm)] border border-transparent bg-[var(--paper)] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
+                      className="mt-1.5 w-full resize-y rounded-[var(--r-sm)] border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] leading-relaxed text-[var(--muted)] transition-colors placeholder:text-[var(--muted)]/65 focus:border-[var(--line-strong)] focus:bg-[var(--paper)] focus:text-[var(--ink)] focus:outline-none"
                     />
                   </article>
                 ))
@@ -218,248 +218,301 @@ export function PlotTab() {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col bg-[var(--paper)]">
           {/* 顶部多时间轴轨道切换条 */}
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--line)] bg-[var(--sidebar)] px-4 py-2">
-            {tracks.map((tr) => {
-              const active = activeTrack?.id === tr.id;
-              const isRenaming = renamingTrackId === tr.id;
-              return (
-                <div
-                  key={tr.id}
-                  draggable={!isRenaming}
-                  onDragStart={() => setDragTrackId(tr.id)}
-                  onDragOver={(e) => {
-                    if (dragTrackId && dragTrackId !== tr.id) {
+          <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--sidebar)] px-4 py-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {tracks.map((tr) => {
+                const active = activeTrack?.id === tr.id;
+                const isRenaming = renamingTrackId === tr.id;
+                return (
+                  <div
+                    key={tr.id}
+                    draggable={!isRenaming}
+                    onDragStart={() => setDragTrackId(tr.id)}
+                    onDragOver={(e) => {
+                      if (dragTrackId && dragTrackId !== tr.id) {
+                        e.preventDefault();
+                        setDragOverTrackId(tr.id);
+                      }
+                    }}
+                    onDragLeave={() => setDragOverTrackId((prev) => (prev === tr.id ? null : prev))}
+                    onDrop={(e) => {
                       e.preventDefault();
-                      setDragOverTrackId(tr.id);
-                    }
-                  }}
-                  onDragLeave={() => setDragOverTrackId((prev) => (prev === tr.id ? null : prev))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDragOverTrackId(null);
-                    if (dragTrackId && dragTrackId !== tr.id) {
-                      void reorderTimelineTracks(dragTrackId, tr.id);
-                    }
-                    setDragTrackId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDragTrackId(null);
-                    setDragOverTrackId(null);
-                  }}
-                  onClick={() => {
-                    if (!isRenaming) setActiveTimelineTrack(tr.id);
-                  }}
-                  className={cn(
-                    'group flex cursor-pointer items-center gap-1.5 rounded-[var(--r-sm)] border px-2.5 py-1 text-[12.5px] transition-colors',
-                    active
-                      ? 'border-[var(--line-strong)] bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                      : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                    dragOverTrackId === tr.id && 'ring-1 ring-[var(--p-action)]',
-                  )}
-                >
-                  {isRenaming ? (
-                    <input
-                      type="text"
-                      autoFocus
-                      value={renameTrackDraft}
-                      onChange={(e) => setRenameTrackDraft(e.target.value)}
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
+                      setDragOverTrackId(null);
+                      if (dragTrackId && dragTrackId !== tr.id) {
+                        void reorderTimelineTracks(dragTrackId, tr.id);
+                      }
+                      setDragTrackId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragTrackId(null);
+                      setDragOverTrackId(null);
+                    }}
+                    onClick={() => {
+                      if (!isRenaming) setActiveTimelineTrack(tr.id);
+                    }}
+                    onDoubleClick={() => {
+                      setRenamingTrackId(tr.id);
+                      setRenameTrackDraft(tr.name);
+                    }}
+                    className={cn(
+                      'inline-flex h-7 cursor-pointer items-center rounded-[var(--r-sm)] border px-3 text-[12.5px] transition-colors',
+                      active
+                        ? 'border-[var(--line-strong)] bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
+                        : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                      dragOverTrackId === tr.id && 'ring-1 ring-[var(--p-action)]',
+                    )}
+                  >
+                    {isRenaming ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameTrackDraft}
+                        onChange={(e) => setRenameTrackDraft(e.target.value)}
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            setRenamingTrackId(null);
+                            if (renameTrackDraft.trim()) {
+                              void renameTimelineTrack(tr.id, renameTrackDraft.trim());
+                            }
+                          }
+                          if (e.key === 'Escape') setRenamingTrackId(null);
+                        }}
+                        onBlur={() => {
                           setRenamingTrackId(null);
                           if (renameTrackDraft.trim()) {
                             void renameTimelineTrack(tr.id, renameTrackDraft.trim());
                           }
-                        }
-                        if (e.key === 'Escape') setRenamingTrackId(null);
-                      }}
-                      onBlur={() => {
-                        setRenamingTrackId(null);
-                        if (renameTrackDraft.trim()) {
-                          void renameTimelineTrack(tr.id, renameTrackDraft.trim());
-                        }
-                      }}
-                      className="h-5 w-28 rounded border border-[var(--p-action)] bg-[var(--card)] px-1.5 text-[12px] text-[var(--ink)] focus:outline-none"
-                    />
-                  ) : (
-                    <>
-                      <span>{tr.name}</span>
-                      <span
-                        className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <button
-                          type="button"
-                          title="重命名时间轴"
-                          aria-label={`重命名 ${tr.name}`}
-                          onClick={() => {
-                            setRenamingTrackId(tr.id);
-                            setRenameTrackDraft(tr.name);
-                          }}
-                          className="rounded p-0.5 hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-                        >
-                          <Edit3 className="size-3" aria-hidden />
-                        </button>
-                        {tracks.length > 1 ? (
-                          <button
-                            type="button"
-                            title="删除时间轴"
-                            aria-label={`删除 ${tr.name}`}
-                            onClick={() =>
-                              openConfirm({ kind: 'delete-timeline-track', track: tr })
-                            }
-                            className="rounded p-0.5 hover:bg-[var(--hover)] hover:text-[var(--danger)]"
-                          >
-                            <Trash2 className="size-3" aria-hidden />
-                          </button>
-                        ) : null}
-                      </span>
-                    </>
-                  )}
-                </div>
-              );
-            })}
+                        }}
+                        className="h-5 w-28 rounded border border-[var(--p-action)] bg-[var(--paper)] px-1.5 text-[12px] text-[var(--ink)] focus:outline-none"
+                      />
+                    ) : (
+                      <span className="whitespace-nowrap">{tr.name}</span>
+                    )}
+                  </div>
+                );
+              })}
 
-            <button
-              type="button"
-              onClick={addTimelineTrack}
-              className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <Plus className="size-3.5" aria-hidden />
-              新建时间轴
-            </button>
+              <button
+                type="button"
+                onClick={addTimelineTrack}
+                className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border border-dashed border-[var(--line-strong)] px-2.5 text-[12px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                新建时间轴
+              </button>
+            </div>
+
+            {activeTrack ? (
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="mr-1 rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--tag-ink)]">
+                  {activeTrack.events.length} 个节点
+                </span>
+                <button
+                  type="button"
+                  title="重命名当前时间轴"
+                  aria-label={`重命名 ${activeTrack.name}`}
+                  onClick={() => {
+                    setRenamingTrackId(activeTrack.id);
+                    setRenameTrackDraft(activeTrack.name);
+                  }}
+                  className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                >
+                  <Edit3 className="size-3.5" aria-hidden />
+                </button>
+                {tracks.length > 1 ? (
+                  <button
+                    type="button"
+                    title="删除当前时间轴"
+                    aria-label={`删除 ${activeTrack.name}`}
+                    onClick={() =>
+                      openConfirm({ kind: 'delete-timeline-track', track: activeTrack })
+                    }
+                    className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {/* 竖向时间轴画布 */}
           {activeTrack ? (
-            <div className="min-h-0 flex-1 overflow-y-auto p-5">
-              <div className="mx-auto max-w-[740px] space-y-3">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6">
+              <div className="mx-auto max-w-[740px]">
                 {activeTrack.events.length === 0 ? (
-                  <div className="py-10 text-center text-[12.5px] text-[var(--muted)]">
-                    当前时间轴还没有事件节点
+                  <div className="flex flex-col items-center gap-3 rounded-[var(--r-md)] border border-dashed border-[var(--line)] bg-[var(--card)]/45 px-6 py-10 text-center">
+                    <span className="text-[12.5px] text-[var(--muted)]">
+                      当前时间轴还没有事件节点
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => addTimelineEvent(activeTrack.id)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[var(--r-sm)] bg-[var(--p-action)] px-3 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
+                      新增事件节点
+                    </button>
                   </div>
                 ) : (
-                  activeTrack.events.map((ev, idx) => (
-                    <div
-                      key={ev.id}
-                      draggable
-                      onDragStart={(e) => {
-                        const tag = (e.target as HTMLElement).tagName;
-                        if (tag === 'INPUT' || tag === 'TEXTAREA') {
-                          e.preventDefault();
-                          return;
-                        }
-                        setDragEventId(ev.id);
-                      }}
-                      onDragOver={(e) => {
-                        if (dragEventId && dragEventId !== ev.id) {
-                          e.preventDefault();
-                          setDragOverEventId(ev.id);
-                        }
-                      }}
-                      onDragLeave={() =>
-                        setDragOverEventId((prev) => (prev === ev.id ? null : prev))
-                      }
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        setDragOverEventId(null);
-                        if (dragEventId && dragEventId !== ev.id) {
-                          void reorderTimelineEvents(activeTrack.id, dragEventId, ev.id);
-                        }
-                        setDragEventId(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragEventId(null);
-                        setDragOverEventId(null);
-                      }}
-                      className="flex items-stretch gap-3"
-                    >
-                      <div className="w-[128px] shrink-0 pt-2">
-                        <input
-                          type="text"
-                          value={ev.time}
-                          onChange={(e) =>
-                            updateTimelineEvent(activeTrack.id, ev.id, { time: e.target.value })
+                  <>
+                    {activeTrack.events.map((ev, idx) => {
+                      const isLast = idx === activeTrack.events.length - 1;
+                      return (
+                        <div
+                          key={ev.id}
+                          draggable
+                          onDragStart={(e) => {
+                            const tag = (e.target as HTMLElement).tagName;
+                            if (tag === 'INPUT' || tag === 'TEXTAREA') {
+                              e.preventDefault();
+                              return;
+                            }
+                            setDragEventId(ev.id);
+                          }}
+                          onDragOver={(e) => {
+                            if (dragEventId && dragEventId !== ev.id) {
+                              e.preventDefault();
+                              setDragOverEventId(ev.id);
+                            }
+                          }}
+                          onDragLeave={() =>
+                            setDragOverEventId((prev) => (prev === ev.id ? null : prev))
                           }
-                          placeholder="时间点"
-                          aria-label="事件时间点"
-                          autoComplete="off"
-                          className="w-full rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 py-1 text-right text-[12px] font-medium text-[var(--p-action)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="relative flex w-4 shrink-0 flex-col items-center">
-                        <span className="mt-3 size-2.5 shrink-0 rounded-full border-2 border-[var(--p-action)] bg-[var(--paper)]" />
-                        {idx < activeTrack.events.length - 1 ? (
-                          <span className="mt-1 w-px flex-1 bg-[var(--line-strong)]" />
-                        ) : null}
-                      </div>
-
-                      <div
-                        className={cn(
-                          'min-w-0 flex-1 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-3',
-                          dragOverEventId === ev.id &&
-                            'border-[var(--p-action)] ring-1 ring-[var(--p-action)]',
-                        )}
-                      >
-                        <div className="mb-1.5 flex items-center gap-1.5">
-                          <GripVertical
-                            className="size-3.5 shrink-0 cursor-grab text-[var(--muted)] opacity-60"
-                            aria-hidden
-                          />
-                          <input
-                            type="text"
-                            value={ev.title}
-                            onChange={(e) =>
-                              updateTimelineEvent(activeTrack.id, ev.id, {
-                                title: e.target.value,
-                              })
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setDragOverEventId(null);
+                            if (dragEventId && dragEventId !== ev.id) {
+                              void reorderTimelineEvents(activeTrack.id, dragEventId, ev.id);
                             }
-                            placeholder="事件标题"
-                            aria-label="事件标题"
-                            autoComplete="off"
-                            className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
-                          />
-                          <button
-                            type="button"
-                            title="删除事件"
-                            aria-label="删除事件"
-                            onClick={() =>
-                              openConfirm({
-                                kind: 'delete-timeline-event',
-                                trackId: activeTrack.id,
-                                event: ev,
-                              })
-                            }
-                            className="rounded p-1 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]"
-                          >
-                            <Trash2 className="size-3.5" aria-hidden />
-                          </button>
+                            setDragEventId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDragEventId(null);
+                            setDragOverEventId(null);
+                          }}
+                          className="mewse-tl-row items-stretch"
+                        >
+                          {/* 左列：自适应内容宽度的右对齐时间胶囊 */}
+                          <div className="flex items-start justify-end pt-[9px]">
+                            <div className="relative inline-block max-w-full">
+                              <span
+                                aria-hidden
+                                className="invisible block max-w-full overflow-hidden whitespace-pre border border-transparent px-2.5 py-1 text-[12px] font-medium"
+                              >
+                                {ev.time || '时间点'}
+                              </span>
+                              <input
+                                type="text"
+                                size={1}
+                                value={ev.time}
+                                onChange={(e) =>
+                                  updateTimelineEvent(activeTrack.id, ev.id, {
+                                    time: e.target.value,
+                                  })
+                                }
+                                placeholder="时间点"
+                                aria-label="事件时间点"
+                                autoComplete="off"
+                                className="absolute inset-0 h-full w-full rounded-[var(--r-sm)] border border-transparent bg-[var(--tag-bg)] px-2.5 py-1 text-right text-[12px] font-medium text-[var(--tag-ink)] transition-colors placeholder:text-[var(--muted)]/75 hover:border-[var(--line-strong)] focus:border-[var(--p-action)] focus:bg-[var(--card)] focus:text-[var(--ink)] focus:outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          {/* 中列：贯穿行间距的连续脊柱线与实心轴点 */}
+                          <div className="relative flex justify-center">
+                            {activeTrack.events.length > 1 ? (
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  'absolute w-[1.5px] bg-[var(--line-strong)]',
+                                  idx === 0
+                                    ? 'top-[22px] bottom-0'
+                                    : isLast
+                                      ? 'top-0 h-[22px]'
+                                      : 'inset-y-0',
+                                )}
+                              />
+                            ) : null}
+                            <span
+                              aria-hidden
+                              className="relative z-10 mt-[17px] size-2.5 shrink-0 rounded-full bg-[var(--p-action)] ring-[3px] ring-[var(--paper)]"
+                            />
+                          </div>
+
+                          {/* 右列：轻量事件卡片（行间距放在列内部以保持中列轴线连续不中断） */}
+                          <div className={cn('min-w-0', !isLast && 'pb-3.5')}>
+                            <div
+                              className={cn(
+                                'group/card min-w-0 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 transition-colors hover:border-[var(--line-strong)]',
+                                dragOverEventId === ev.id &&
+                                  'border-[var(--p-action)] ring-1 ring-[var(--p-action)]',
+                              )}
+                            >
+                              <div className="flex h-6 items-center gap-1.5">
+                                <GripVertical
+                                  className="size-3.5 shrink-0 cursor-grab text-[var(--muted)]/50 transition-colors group-hover/card:text-[var(--muted)]"
+                                  aria-hidden
+                                />
+                                <input
+                                  type="text"
+                                  value={ev.title}
+                                  onChange={(e) =>
+                                    updateTimelineEvent(activeTrack.id, ev.id, {
+                                      title: e.target.value,
+                                    })
+                                  }
+                                  placeholder="事件标题"
+                                  aria-label="事件标题"
+                                  autoComplete="off"
+                                  className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--muted)]/75 focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  title="删除事件"
+                                  aria-label="删除事件"
+                                  onClick={() =>
+                                    openConfirm({
+                                      kind: 'delete-timeline-event',
+                                      trackId: activeTrack.id,
+                                      event: ev,
+                                    })
+                                  }
+                                  className="rounded p-1 text-[var(--muted)]/60 transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                                >
+                                  <Trash2 className="size-3.5" aria-hidden />
+                                </button>
+                              </div>
+                              <textarea
+                                rows={1}
+                                value={ev.desc}
+                                onChange={(e) =>
+                                  updateTimelineEvent(activeTrack.id, ev.id, { desc: e.target.value })
+                                }
+                                placeholder="可选简短说明..."
+                                className="mt-1.5 min-h-[38px] w-full resize-none rounded-[var(--r-sm)] border border-transparent bg-transparent px-1.5 py-1 text-[12.5px] leading-relaxed text-[var(--muted)] transition-colors [field-sizing:content] placeholder:text-[var(--muted)]/65 focus:border-[var(--line-strong)] focus:bg-[var(--paper)] focus:text-[var(--ink)] focus:outline-none"
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <textarea
-                          rows={2}
-                          value={ev.desc}
-                          onChange={(e) =>
-                            updateTimelineEvent(activeTrack.id, ev.id, { desc: e.target.value })
-                          }
-                          placeholder="可选简短说明..."
-                          className="w-full resize-none rounded-[var(--r-sm)] border border-transparent bg-[var(--paper)] px-2.5 py-1.5 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
-                        />
+                      );
+                    })}
+
+                    <div className="mewse-tl-row pt-3.5">
+                      <div className="col-start-3 flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => addTimelineEvent(activeTrack.id)}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-[var(--r-sm)] bg-[var(--p-action)] px-3 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+                        >
+                          <Plus className="size-3.5" aria-hidden />
+                          新增事件节点
+                        </button>
                       </div>
                     </div>
-                  ))
+                  </>
                 )}
-
-                <div className="pl-[156px] pt-2">
-                  <button
-                    type="button"
-                    onClick={() => addTimelineEvent(activeTrack.id)}
-                    className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-3 py-1.5 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
-                  >
-                    <Plus className="size-3.5" aria-hidden />
-                    新增事件节点
-                  </button>
-                </div>
               </div>
             </div>
           ) : null}

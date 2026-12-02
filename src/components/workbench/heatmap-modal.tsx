@@ -1,5 +1,21 @@
-import { ChevronLeft, ChevronRight, Flame, Loader2, Sparkles, TrendingUp } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Loader2,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 import {
   Modal,
@@ -122,20 +138,37 @@ export function HeatmapModal({
 
           <div className="flex items-center gap-2">
             {scope === 'book' ? (
-              <label className="flex items-center gap-1.5 text-[12px] text-[var(--muted)]">
-                <span className="visually-hidden">选择作品</span>
-                <select
-                  value={selectedBookId ?? ''}
-                  onChange={(event) => setSelectedBookId(event.target.value || null)}
-                  className="h-8 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] focus:border-[var(--p-action)] focus:outline-none"
-                >
-                  {books.map((book) => (
-                    <option key={book.bookId} value={book.bookId}>
-                      {book.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="选择作品"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-2.5 text-[12px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
+                  >
+                    <span className="max-w-[160px] truncate">
+                      {books.find((b) => b.bookId === selectedBookId)?.title ?? '选择作品'}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="z-[60] max-h-60 min-w-[180px] overflow-y-auto">
+                  {books.map((book) => {
+                    const selected = book.bookId === selectedBookId;
+                    return (
+                      <DropdownMenuItem
+                        key={book.bookId}
+                        onSelect={() => setSelectedBookId(book.bookId)}
+                        className={cn('justify-between', selected && 'bg-[var(--active)] font-medium')}
+                      >
+                        <span className="truncate">{book.title}</span>
+                        {selected ? (
+                          <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
+                        ) : null}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
             ) : null}
 
             <div className="flex items-center rounded-md border border-[var(--line-strong)]">

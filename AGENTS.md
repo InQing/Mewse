@@ -81,6 +81,7 @@ Mewse/
 - 磁盘操作只能经 `src/services/ipc.ts`，组件与 Store 不得直接 `invoke` 或使用 `@tauri-apps/plugin-fs`。
 - 状态管理按领域拆 Store，依赖方向单向：Settings → App → Library。
 - 弹窗统一由 `useUiStore` 的 `modal` 字段驱动，保证同一时刻只有一个模态。
+- 禁止使用原生 `<select>`：下拉选择统一基于 `src/components/ui/dropdown-menu.tsx`（`DropdownMenu`）实现，确保展开列表适配六套主题配色与键盘导航；在 `Modal` 内使用时需为 `DropdownMenuContent` 加上 `z-[60]` 避免层级被遮挡。
 
 ### 前端设计原则
 
