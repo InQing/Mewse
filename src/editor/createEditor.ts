@@ -4,12 +4,18 @@ import History from '@tiptap/extension-history';
 import Paragraph from '@tiptap/extension-paragraph';
 import Placeholder from '@tiptap/extension-placeholder';
 import Text from '@tiptap/extension-text';
+import type { Transaction } from '@tiptap/pm/state';
 
 import {
   createDialogueHighlightExtension,
   dialogueHighlightPluginKey,
 } from '@/editor/extensions/dialogueHighlight';
 import { FindHighlight } from '@/editor/extensions/findHighlight';
+import {
+  createJournalHighlightExtension,
+  refreshJournalDecorations,
+  type JournalDecorationSnapshot,
+} from '@/editor/extensions/journalHighlight';
 import { SceneDivider } from '@/editor/extensions/sceneDivider';
 import {
   createSessionSyncExtension,
@@ -50,11 +56,14 @@ export interface CreateMewseEditorOptions {
   placeholder?: string;
   dialogueHighlight?: boolean;
   entityProviders?: EntityDecorationProvider[];
+  /** V2 阶段二：批注与伏笔正文视觉装饰快照读取器。 */
+  journalSnapshot?: () => JournalDecorationSnapshot;
   /** 同文档双栏：把本侧步骤转发给另一侧。 */
   sessionSync?: SessionSyncOptions;
   /** 打字机居中滚动开关读取器；缺省表示不启用。 */
   typewriterScroll?: () => boolean;
   onContentChange?: (editor: Editor) => void;
+  onDocTransaction?: (editor: Editor, transaction: Transaction) => void;
   onSelectionChange?: (editor: Editor) => void;
   onBlur?: (editor: Editor) => void;
   onFocus?: (editor: Editor) => void;
@@ -66,9 +75,11 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
     placeholder = '从这里落笔…',
     dialogueHighlight = true,
     entityProviders = [],
+    journalSnapshot,
     sessionSync,
     typewriterScroll,
     onContentChange,
+    onDocTransaction,
     onSelectionChange,
     onBlur,
     onFocus,
@@ -91,6 +102,7 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
       createDialogueHighlightExtension(dialogueHighlight),
       FindHighlight,
       createEntityDecorationSlot(entityProviders),
+      ...(journalSnapshot ? [createJournalHighlightExtension(journalSnapshot)] : []),
       ...(sessionSync
         ? [createSessionSyncExtension(sessionSync)]
         : []),
@@ -129,6 +141,11 @@ export function createMewseEditor(options: CreateMewseEditorOptions = {}): Edito
     onUpdate: ({ editor }) => {
       onContentChange?.(editor);
     },
+    onTransaction: ({ editor, transaction }) => {
+      if (transaction.docChanged) {
+        onDocTransaction?.(editor, transaction);
+      }
+    },
     onSelectionUpdate: ({ editor }) => {
       onSelectionChange?.(editor);
     },
@@ -160,4 +177,4 @@ export function resetEditorDocument(editor: Editor, plainText: string): void {
   );
 }
 
-export { refreshEntityDecorations, serializeDocToPlainText };
+export { refreshEntityDecorations, refreshJournalDecorations, serializeDocToPlainText };

@@ -246,10 +246,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastItem {
   id: number;
   message: string;
   tone: ToastTone;
+  action?: ToastAction;
 }
 
 export type DrawerKind = 'none' | 'typography' | 'settings' | 'trash' | 'history';
@@ -334,7 +340,7 @@ interface UiState {
   closeFindPanel: () => void;
   closeTopOverlay: () => boolean;
   setHistoryRefreshToken: () => void;
-  pushToast: (message: string, tone?: ToastTone) => void;
+  pushToast: (message: string, tone?: ToastTone, action?: ToastAction) => void;
   dismissToast: (id: number) => void;
 }
 
@@ -415,11 +421,12 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   setHistoryRefreshToken: () => set((state) => ({ historyRefreshToken: state.historyRefreshToken + 1 })),
 
-  pushToast: (message, tone = 'info') => {
+  pushToast: (message, tone = 'info', action) => {
     const id = ++toastSeq;
-    set((state) => ({ toasts: [...state.toasts, { id, message, tone }].slice(-3) }));
+    set((state) => ({ toasts: [...state.toasts, { id, message, tone, action }].slice(-3) }));
     if (typeof window !== 'undefined') {
-      window.setTimeout(() => get().dismissToast(id), 3200);
+      const ttl = action ? 5200 : 3200;
+      window.setTimeout(() => get().dismissToast(id), ttl);
     }
   },
 
@@ -428,8 +435,8 @@ export const useUiStore = create<UiState>((set, get) => ({
 }));
 
 /** 便捷函数：业务层无需关心 toast id。 */
-export function toast(message: string, tone: ToastTone = 'info'): void {
-  useUiStore.getState().pushToast(message, tone);
+export function toast(message: string, tone: ToastTone = 'info', action?: ToastAction): void {
+  useUiStore.getState().pushToast(message, tone, action);
 }
 
 /* =============================== 应用 Store ============================== */

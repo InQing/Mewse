@@ -9,6 +9,7 @@ import {
   useSettingsStore,
   useUiStore,
 } from '@/stores';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 
 const DIVIDER_OPTIONS = [
@@ -33,6 +34,10 @@ export function SettingsDrawer() {
   const updatePublishPreset = useSettingsStore((state) => state.updatePublishPreset);
   const entityHighlight = useStudioStore((state) => state.prefs.entityHighlight);
   const toggleEntityHighlight = useStudioStore((state) => state.toggleEntityHighlight);
+  const showAnnotations = useJournalStore((state) => state.prefs.showAnnotations);
+  const setShowAnnotations = useJournalStore((state) => state.setShowAnnotations);
+  const showForeshadows = useJournalStore((state) => state.prefs.showForeshadows);
+  const setShowForeshadows = useJournalStore((state) => state.setShowForeshadows);
 
   const open = drawer === 'settings';
 
@@ -42,6 +47,12 @@ export function SettingsDrawer() {
     updateTypography({ typewriterScroll: DEFAULT_TYPOGRAPHY.typewriterScroll });
     if (!entityHighlight) {
       toggleEntityHighlight();
+    }
+    if (!showAnnotations) {
+      setShowAnnotations(true);
+    }
+    if (!showForeshadows) {
+      setShowForeshadows(true);
     }
     updatePublishPreset({ ...DEFAULT_PUBLISH_PRESET });
   };
@@ -81,6 +92,18 @@ export function SettingsDrawer() {
               label="词条识别"
               checked={entityHighlight}
               onToggle={toggleEntityHighlight}
+            />
+
+            <DrawerSwitchRow
+              label="正文显示批注标记"
+              checked={showAnnotations}
+              onToggle={() => setShowAnnotations(!showAnnotations)}
+            />
+
+            <DrawerSwitchRow
+              label="正文显示伏笔标记"
+              checked={showForeshadows}
+              onToggle={() => setShowForeshadows(!showForeshadows)}
             />
           </DrawerSection>
 

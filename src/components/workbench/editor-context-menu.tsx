@@ -1,13 +1,16 @@
 import {
   BookOpen,
+  Check,
   CheckSquare,
   Clipboard,
   Compass,
   Copy,
   Diamond,
   FilePenLine,
+  MessageSquare,
   MessageSquarePlus,
   Minus,
+  RotateCcw,
   Scissors,
   Users,
 } from 'lucide-react';
@@ -16,23 +19,31 @@ import { createPortal } from 'react-dom';
 
 import { cn } from '@/lib/utils';
 import type { EntityDictionaryItem } from '@/stores/studio';
-import { isMacPlatform } from '@/utils/shortcuts';
+import type { AnnotationItem, ForeshadowItem } from '@/types/ipc';
+import { formatShortcut, isMacPlatform } from '@/utils/shortcuts';
 
 export interface EditorContextMenuState {
   x: number;
   y: number;
   hasSelection: boolean;
   selectedText: string;
+  selectionFrom: number;
+  selectionTo: number;
   isChapter: boolean;
   hasAuthorNote: boolean;
   focusMode: boolean;
   hitEntity: EntityDictionaryItem | null;
+  hitAnnotation: AnnotationItem | null;
+  hitForeshadow: { item: ForeshadowItem; anchorId: string | null } | null;
 }
 
 export interface EditorContextMenuProps {
   menu: EditorContextMenuState | null;
   onClose: () => void;
   onViewEntity: (entity: EntityDictionaryItem) => void;
+  onViewAnnotation: (ann: AnnotationItem) => void;
+  onToggleAnnotationResolved: (ann: AnnotationItem) => void;
+  onViewForeshadow: (item: ForeshadowItem, anchorId: string | null) => void;
   onAddAnnotation: () => void;
   onAddForeshadow: () => void;
   onAddToWorld: (term: string) => void;
@@ -62,15 +73,18 @@ interface MenuSectionSpec {
 }
 
 /**
- * 专属主题右键菜单（V2-S2-FR-1.1 / 1.2）：
+ * 专属主题右键菜单（V2-S2-FR-1.1 / 1.2 / 1.3）：
  * - 全面接管浏览器/WebView2 原生白色菜单，所有色彩使用 `var(--*)` Token 适配 6 套护眼主题；
- * - 支持有选区 / 无选区光标处 / 命中设定词 / 专注模式动态语境呈现；
- * - 支持视口边缘钳位、`Esc`/失焦/滚轮关闭与上下键导航。
+ * - 命中批注、伏笔或设定词时顶部优先露出对应快捷操作；
+ * - 支持有选区 / 无选区光标处 / 专注模式动态语境呈现。
  */
 export function EditorContextMenu({
   menu,
   onClose,
   onViewEntity,
+  onViewAnnotation,
+  onToggleAnnotationResolved,
+  onViewForeshadow,
   onAddAnnotation,
   onAddForeshadow,
   onAddToWorld,
@@ -93,21 +107,55 @@ export function EditorContextMenu({
     if (!menu) return [];
     const list: MenuSectionSpec[] = [];
 
-    if (!menu.focusMode && menu.hitEntity) {
-      const entity = menu.hitEntity;
-      list.push({
-        key: 'hit',
-        label: '命中标记',
-        items: [
-          {
-            id: 'ctx-view-entity',
-            label: `在设定台查看：${entity.title}`,
-            icon: Compass,
+    if (!menu.focusMode) {
+      const hitItems: MenuItemSpec[] = [];
+      if (menu.hitAnnotation) {
+        const ann = menu.hitAnnotation;
+        hitItems.push({
+          id: 'ctx-view-ann',
+          label: '查看 / 编辑此批注',
+          icon: MessageSquare,
+          priority: true,
+          action: () => onViewAnnotation(ann),
+        });
+        if (ann.type !== 'note') {
+          hitItems.push({
+            id: 'ctx-toggle-ann',
+            label: ann.resolved ? '重新打开此批注' : '标记此批注已解决',
+            icon: ann.resolved ? RotateCcw : Check,
             priority: true,
-            action: () => onViewEntity(entity),
-          },
-        ],
-      });
+            action: () => onToggleAnnotationResolved(ann),
+          });
+        }
+      }
+      if (menu.hitForeshadow) {
+        const { item, anchorId } = menu.hitForeshadow;
+        const shortTitle = item.title.length > 10 ? `${item.title.slice(0, 10)}…` : item.title;
+        hitItems.push({
+          id: 'ctx-view-fs',
+          label: `查看伏笔：${shortTitle}`,
+          icon: Diamond,
+          priority: true,
+          action: () => onViewForeshadow(item, anchorId),
+        });
+      }
+      if (menu.hitEntity) {
+        const entity = menu.hitEntity;
+        hitItems.push({
+          id: 'ctx-view-entity',
+          label: `在设定台查看：${entity.title}`,
+          icon: Compass,
+          priority: true,
+          action: () => onViewEntity(entity),
+        });
+      }
+      if (hitItems.length > 0) {
+        list.push({
+          key: 'hit',
+          label: '命中标记',
+          items: hitItems,
+        });
+      }
     }
 
     if (!menu.focusMode) {
@@ -122,14 +170,14 @@ export function EditorContextMenu({
               id: 'ctx-add-ann',
               label: '添加批注',
               icon: MessageSquarePlus,
-              shortcut: isMac ? '⌘⌥M' : 'Ctrl+Alt+M',
+              shortcut: formatShortcut('addAnnotation', isMac).replace(/ \+ /g, '+'),
               action: onAddAnnotation,
             },
             {
               id: 'ctx-add-fs',
               label: '埋为伏笔',
               icon: Diamond,
-              shortcut: isMac ? '⌘⌥F' : 'Ctrl+Alt+F',
+              shortcut: formatShortcut('addForeshadow', isMac).replace(/ \+ /g, '+'),
               action: onAddForeshadow,
             },
             {
@@ -154,7 +202,7 @@ export function EditorContextMenu({
             id: 'ctx-add-para-ann',
             label: '给本段添加批注',
             icon: MessageSquarePlus,
-            shortcut: isMac ? '⌘⌥M' : 'Ctrl+Alt+M',
+            shortcut: formatShortcut('addAnnotation', isMac).replace(/ \+ /g, '+'),
             action: onAddAnnotation,
           },
         ];
@@ -208,7 +256,10 @@ export function EditorContextMenu({
     onInsertDivider,
     onPaste,
     onSelectAll,
+    onToggleAnnotationResolved,
+    onViewAnnotation,
     onViewEntity,
+    onViewForeshadow,
   ]);
 
   const flatEnabled = useMemo(
@@ -287,7 +338,7 @@ export function EditorContextMenu({
         // 保持编辑器当前选区不被按钮抢夺焦点丢失
         e.preventDefault();
       }}
-      className="fixed z-[70] min-w-[228px] overflow-hidden rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-1.5 shadow-[var(--shadow)]"
+      className="fixed z-[70] min-w-[236px] overflow-hidden rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-1.5 shadow-[var(--shadow)]"
     >
       {sections.map((section, sIdx) => (
         <div key={section.key}>

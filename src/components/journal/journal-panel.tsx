@@ -1,5 +1,7 @@
 import { Activity, Diamond, MessageSquare, Sparkles, X } from 'lucide-react';
 
+import { AnnotationsTab } from '@/components/journal/annotations-tab';
+import { ForeshadowsTab } from '@/components/journal/foreshadows-tab';
 import { NotesTab } from '@/components/journal/notes-tab';
 import { cn } from '@/lib/utils';
 import { useJournalStore } from '@/stores/journal';
@@ -19,7 +21,7 @@ const JOURNAL_TABS: Array<{
 /**
  * 右侧常驻可折叠「手账」边栏（V2-S2-FR-2.1）：
  * - 紧凑四页签：批注 / 伏笔 / 灵感 / 体检；
- * - S2-2 完整交付「灵感」闭环，其余页签保持简洁结构骨架等待 S2-3 / S2-4 激活。
+ * - S2-2 交付「灵感」，S2-3 交付「批注」与「伏笔」，「体检」等待 S2-4 激活。
  */
 export function JournalPanel({ onClose }: { onClose: () => void }) {
   const activeTab = useJournalStore((s) => s.prefs.activeTab);
@@ -66,12 +68,12 @@ export function JournalPanel({ onClose }: { onClose: () => void }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col p-3" role="tabpanel">
-        {activeTab === 'notes' ? (
-          <NotesTab />
-        ) : activeTab === 'annotations' ? (
-          <JournalTabPlaceholder title="批注清单" icon={MessageSquare} />
+        {activeTab === 'annotations' ? (
+          <AnnotationsTab />
         ) : activeTab === 'foreshadows' ? (
-          <JournalTabPlaceholder title="伏笔台账" icon={Diamond} />
+          <ForeshadowsTab />
+        ) : activeTab === 'notes' ? (
+          <NotesTab />
         ) : (
           <JournalTabPlaceholder title="写作体检" icon={Activity} />
         )}

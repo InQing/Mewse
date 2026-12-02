@@ -2,24 +2,34 @@
  * 手账领域 Store（V2 阶段二）：
  *
  * - 掌管批注、伏笔、作品级灵感、单章「作者的话」及体检忽略词；
- * - 350ms 防抖自动保存「作者的话」，结构操作即时落盘 + `flushAllPending` 强刷盘；
+ * - 350ms 防抖自动保存「作者的话」、600ms 防抖合批保存软锚定坐标平移，结构操作即时落盘 + `flushAllPending` 强刷盘；
  * - 持久化右侧「手账」展开状态、宽度、当前页签及正文装饰开关到 `AppConfig.journalPrefs`。
  */
 
 import { create } from 'zustand';
 
+import { anchorsEqual, reconcileTextAnchor } from '@/editor/softAnchor';
 import {
   loadJournalData,
   saveChapterJournalMeta,
+  saveJournalAnnotations,
+  saveJournalForeshadows,
   saveJournalNotes,
   updateJournalPrefs,
 } from '@/services/ipc';
 import type {
+  AnnotationItem,
+  AnnotationType,
   ChapterJournalMeta,
+  ForeshadowAnchor,
+  ForeshadowAnchorRole,
+  ForeshadowItem,
+  ForeshadowStatus,
   JournalData,
   JournalPrefs,
   JournalTab,
   NoteItem,
+  TextAnchor,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
 import { JOURNAL_DEFAULT_WIDTH, JOURNAL_MAX_WIDTH, JOURNAL_MIN_WIDTH } from '@/utils/journalLayout';
@@ -33,6 +43,7 @@ export const DEFAULT_JOURNAL_PREFS: JournalPrefs = {
 };
 
 export type JournalSaveState = 'saved' | 'saving' | 'error';
+export type AnnotationScopeFilter = 'chapter' | 'todo';
 
 interface PendingTask {
   timer: ReturnType<typeof setTimeout> | null;
@@ -47,6 +58,12 @@ function clearAllPendingTimers() {
     if (task.timer) clearTimeout(task.timer);
   }
   pendingTasks.clear();
+}
+
+function cancelPendingTask(key: string) {
+  const prev = pendingTasks.get(key);
+  if (prev?.timer) clearTimeout(prev.timer);
+  pendingTasks.delete(key);
 }
 
 function uid(prefix: string): string {
@@ -109,8 +126,16 @@ interface JournalState {
   saveState: JournalSaveState;
   saveError: string | null;
   prefs: JournalPrefs;
+  /** 每次批注/伏笔或视觉开关变动递增，通知正文装饰刷新。 */
+  markRevision: number;
 
   /* 面板内临时选态 */
+  annScope: AnnotationScopeFilter;
+  annTypeFilter: 'all' | AnnotationType;
+  fsStatusFilter: 'all' | ForeshadowStatus;
+  fsGroupByArc: boolean;
+  fsSearch: string;
+  expandedFsIds: string[];
   noteTagFilter: string;
   noteUsedExpanded: boolean;
   /** 每次右键插入「作者的话」时递增，通知卡片滚动并聚焦输入框。 */
@@ -130,8 +155,70 @@ interface JournalState {
   setShowAnnotations: (show: boolean) => void;
   setShowForeshadows: (show: boolean) => void;
 
-  /* 批注统计（仅计算未解决的 待修 / 待查，严格排除 脂批） */
+  /* 批注筛态、统计与 CRUD */
+  setAnnScope: (scope: AnnotationScopeFilter) => void;
+  setAnnTypeFilter: (filter: 'all' | AnnotationType) => void;
   getPendingBlockingAnnotationCount: () => number;
+  getChapterPendingBlockingAnnotations: (docId: string | null) => AnnotationItem[];
+  addAnnotation: (input: {
+    docId: string;
+    type: AnnotationType;
+    content: string;
+    anchor: TextAnchor;
+  }) => Promise<AnnotationItem>;
+  updateAnnotation: (
+    id: string,
+    patch: { type?: AnnotationType; content?: string; resolved?: boolean },
+  ) => Promise<void>;
+  toggleAnnotationResolved: (id: string) => Promise<void>;
+  rebindAnnotationAnchor: (id: string, anchor: TextAnchor) => Promise<void>;
+  deleteAnnotation: (id: string) => Promise<void>;
+
+  /* 伏笔筛态与 CRUD */
+  setFsStatusFilter: (status: 'all' | ForeshadowStatus) => void;
+  toggleFsGroupByArc: () => void;
+  setFsSearch: (search: string) => void;
+  toggleFsExpanded: (id: string) => void;
+  expandFs: (id: string) => void;
+  createForeshadow: (input: {
+    title: string;
+    truth?: string;
+    arcTag?: string;
+    notes?: string;
+    status?: ForeshadowStatus;
+    anchor?: { role: ForeshadowAnchorRole; note?: string; anchor: TextAnchor } | null;
+  }) => Promise<ForeshadowItem>;
+  attachForeshadowAnchor: (
+    foreshadowId: string,
+    input: {
+      role: ForeshadowAnchorRole;
+      note?: string;
+      anchor: TextAnchor;
+      markResolved?: boolean;
+    },
+  ) => Promise<void>;
+  updateForeshadow: (
+    id: string,
+    patch: {
+      title?: string;
+      truth?: string;
+      arcTag?: string;
+      notes?: string;
+      status?: ForeshadowStatus;
+    },
+  ) => Promise<void>;
+  cycleForeshadowStatus: (id: string) => Promise<void>;
+  rebindForeshadowAnchor: (
+    foreshadowId: string,
+    anchorId: string,
+    anchor: TextAnchor,
+  ) => Promise<void>;
+  removeForeshadowAnchor: (foreshadowId: string, anchorId: string) => Promise<void>;
+  deleteForeshadow: (id: string) => Promise<void>;
+
+  /* 软锚定实时平移与重吸附 */
+  syncAnchorsFromDocEdit: (docId: string, mapFn: (anchor: TextAnchor) => TextAnchor) => void;
+  reconcileAnchorsForDoc: (docId: string, plainText: string) => void;
 
   /* 单章「作者的话」 */
   getAuthorNote: (docId: string | null) => string | null;
@@ -227,6 +314,58 @@ export const useJournalStore = create<JournalState>((set, get) => {
     }
   };
 
+  const commitAnnotationsNow = async (targetBookId: string, annotations: AnnotationItem[]) => {
+    const { workspacePath, bookId } = get();
+    if (!workspacePath || bookId !== targetBookId) return;
+    const saved = await saveJournalAnnotations(workspacePath, targetBookId, annotations);
+    if (get().bookId === targetBookId) {
+      set((state) => ({
+        data: state.data ? { ...state.data, annotations: saved.annotations } : saved,
+      }));
+    }
+  };
+
+  const persistAnnotations = async (nextAnnotations: AnnotationItem[]) => {
+    const { workspacePath, bookId } = get();
+    if (!workspacePath || !bookId) return;
+    cancelPendingTask(`anchors-ann:${bookId}`);
+    set({ saveState: 'saving', saveError: null });
+    try {
+      await commitAnnotationsNow(bookId, nextAnnotations);
+      if (pendingTasks.size === 0) {
+        set({ saveState: 'saved', saveError: null });
+      }
+    } catch (err) {
+      set({ saveState: 'error', saveError: describeError(err) });
+    }
+  };
+
+  const commitForeshadowsNow = async (targetBookId: string, foreshadows: ForeshadowItem[]) => {
+    const { workspacePath, bookId } = get();
+    if (!workspacePath || bookId !== targetBookId) return;
+    const saved = await saveJournalForeshadows(workspacePath, targetBookId, foreshadows);
+    if (get().bookId === targetBookId) {
+      set((state) => ({
+        data: state.data ? { ...state.data, foreshadows: saved.foreshadows } : saved,
+      }));
+    }
+  };
+
+  const persistForeshadows = async (nextForeshadows: ForeshadowItem[]) => {
+    const { workspacePath, bookId } = get();
+    if (!workspacePath || !bookId) return;
+    cancelPendingTask(`anchors-fs:${bookId}`);
+    set({ saveState: 'saving', saveError: null });
+    try {
+      await commitForeshadowsNow(bookId, nextForeshadows);
+      if (pendingTasks.size === 0) {
+        set({ saveState: 'saved', saveError: null });
+      }
+    } catch (err) {
+      set({ saveState: 'error', saveError: describeError(err) });
+    }
+  };
+
   const persistNotes = async (nextNotes: NoteItem[]) => {
     const { workspacePath, bookId } = get();
     if (!workspacePath || !bookId) return;
@@ -252,55 +391,80 @@ export const useJournalStore = create<JournalState>((set, get) => {
     saveState: 'saved',
     saveError: null,
     prefs: DEFAULT_JOURNAL_PREFS,
+    markRevision: 0,
 
+    annScope: 'chapter',
+    annTypeFilter: 'all',
+    fsStatusFilter: 'all',
+    fsGroupByArc: false,
+    fsSearch: '',
+    expandedFsIds: [],
     noteTagFilter: 'all',
     noteUsedExpanded: false,
     focusAuthorNoteToken: 0,
 
     applyPrefsFromConfig: (raw) => {
-      set({ prefs: normalizeJournalPrefs(raw) });
+      set((s) => ({
+        prefs: normalizeJournalPrefs(raw),
+        markRevision: s.markRevision + 1,
+      }));
     },
 
     loadForBook: async (workspacePath, bookId) => {
       clearAllPendingTimers();
-      set({
+      set((s) => ({
         workspacePath,
         bookId,
         loading: true,
         saveState: 'saved',
         saveError: null,
+        annScope: 'chapter',
+        annTypeFilter: 'all',
+        fsStatusFilter: 'all',
+        fsGroupByArc: false,
+        fsSearch: '',
+        expandedFsIds: [],
         noteTagFilter: 'all',
         noteUsedExpanded: false,
-      });
+        markRevision: s.markRevision + 1,
+      }));
       try {
         const data = await loadJournalData(workspacePath, bookId);
         if (get().bookId === bookId) {
-          set({ data, loading: false });
+          set((s) => ({ data, loading: false, markRevision: s.markRevision + 1 }));
         }
       } catch (err) {
         if (get().bookId === bookId) {
-          set({
+          set((s) => ({
             data: emptyJournalData(),
             loading: false,
             saveState: 'error',
             saveError: describeError(err),
-          });
+            markRevision: s.markRevision + 1,
+          }));
         }
       }
     },
 
     clearBook: () => {
       clearAllPendingTimers();
-      set({
+      set((s) => ({
         workspacePath: null,
         bookId: null,
         data: null,
         loading: false,
         saveState: 'saved',
         saveError: null,
+        annScope: 'chapter',
+        annTypeFilter: 'all',
+        fsStatusFilter: 'all',
+        fsGroupByArc: false,
+        fsSearch: '',
+        expandedFsIds: [],
         noteTagFilter: 'all',
         noteUsedExpanded: false,
-      });
+        markRevision: s.markRevision + 1,
+      }));
     },
 
     flushAllPending: async () => {
@@ -347,20 +511,365 @@ export const useJournalStore = create<JournalState>((set, get) => {
 
     setShowAnnotations: (show) => {
       const next = normalizeJournalPrefs({ ...get().prefs, showAnnotations: show });
-      set({ prefs: next });
+      set((s) => ({ prefs: next, markRevision: s.markRevision + 1 }));
       schedulePrefsPersist(next, true);
     },
 
     setShowForeshadows: (show) => {
       const next = normalizeJournalPrefs({ ...get().prefs, showForeshadows: show });
-      set({ prefs: next });
+      set((s) => ({ prefs: next, markRevision: s.markRevision + 1 }));
       schedulePrefsPersist(next, true);
     },
+
+    /* ------------------------------ 批注 ------------------------------ */
+
+    setAnnScope: (scope) =>
+      set((s) => ({
+        annScope: scope,
+        annTypeFilter: scope === 'todo' && s.annTypeFilter === 'note' ? 'all' : s.annTypeFilter,
+      })),
+
+    setAnnTypeFilter: (filter) => set({ annTypeFilter: filter }),
 
     getPendingBlockingAnnotationCount: () => {
       const anns = get().data?.annotations ?? [];
       return anns.filter((a) => !a.resolved && a.type !== 'note').length;
     },
+
+    getChapterPendingBlockingAnnotations: (docId) => {
+      if (!docId) return [];
+      const anns = get().data?.annotations ?? [];
+      return anns.filter((a) => a.docId === docId && !a.resolved && a.type !== 'note');
+    },
+
+    addAnnotation: async ({ docId, type, content, anchor }) => {
+      const now = Date.now();
+      const item: AnnotationItem = {
+        id: uid('ann'),
+        docId,
+        type,
+        content: content.trim(),
+        anchor: { ...anchor, docId },
+        resolved: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const base = get().data ?? emptyJournalData();
+      const nextAnnotations = [item, ...base.annotations];
+      set((s) => ({
+        data: { ...base, annotations: nextAnnotations },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistAnnotations(nextAnnotations);
+      return item;
+    },
+
+    updateAnnotation: async (id, patch) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextAnnotations = base.annotations.map((ann) => {
+        if (ann.id !== id) return ann;
+        const nextType = patch.type ?? ann.type;
+        const nextResolved =
+          nextType === 'note' ? false : patch.resolved !== undefined ? patch.resolved : ann.resolved;
+        return {
+          ...ann,
+          type: nextType,
+          content: patch.content !== undefined ? patch.content.trim() : ann.content,
+          resolved: nextResolved,
+          updatedAt: now,
+        };
+      });
+      set((s) => ({
+        data: { ...base, annotations: nextAnnotations },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistAnnotations(nextAnnotations);
+    },
+
+    toggleAnnotationResolved: async (id) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextAnnotations = base.annotations.map((ann) => {
+        if (ann.id !== id || ann.type === 'note') return ann;
+        return { ...ann, resolved: !ann.resolved, updatedAt: now };
+      });
+      set((s) => ({
+        data: { ...base, annotations: nextAnnotations },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistAnnotations(nextAnnotations);
+    },
+
+    rebindAnnotationAnchor: async (id, anchor) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextAnnotations = base.annotations.map((ann) =>
+        ann.id === id
+          ? {
+              ...ann,
+              docId: anchor.docId,
+              anchor: { ...anchor, orphaned: false },
+              updatedAt: now,
+            }
+          : ann,
+      );
+      set((s) => ({
+        data: { ...base, annotations: nextAnnotations },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistAnnotations(nextAnnotations);
+    },
+
+    deleteAnnotation: async (id) => {
+      const base = get().data ?? emptyJournalData();
+      const nextAnnotations = base.annotations.filter((ann) => ann.id !== id);
+      set((s) => ({
+        data: { ...base, annotations: nextAnnotations },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistAnnotations(nextAnnotations);
+    },
+
+    /* ------------------------------ 伏笔 ------------------------------ */
+
+    setFsStatusFilter: (status) => set({ fsStatusFilter: status }),
+
+    toggleFsGroupByArc: () => set((s) => ({ fsGroupByArc: !s.fsGroupByArc })),
+
+    setFsSearch: (search) => set({ fsSearch: search }),
+
+    toggleFsExpanded: (id) =>
+      set((s) => ({
+        expandedFsIds: s.expandedFsIds.includes(id)
+          ? s.expandedFsIds.filter((item) => item !== id)
+          : [...s.expandedFsIds, id],
+      })),
+
+    expandFs: (id) =>
+      set((s) => ({
+        expandedFsIds: s.expandedFsIds.includes(id)
+          ? s.expandedFsIds
+          : [...s.expandedFsIds, id],
+      })),
+
+    createForeshadow: async ({ title, truth = '', arcTag = '', notes = '', status = 'open', anchor }) => {
+      const now = Date.now();
+      const anchors: ForeshadowAnchor[] = anchor
+        ? [
+            {
+              id: uid('fa'),
+              role: anchor.role,
+              note: (anchor.note ?? '').trim(),
+              anchor: { ...anchor.anchor },
+              createdAt: now,
+            },
+          ]
+        : [];
+      const created: ForeshadowItem = {
+        id: uid('fs'),
+        title: title.trim(),
+        truth: truth.trim(),
+        status,
+        arcTag: arcTag.trim().replace(/^#+/, ''),
+        notes: notes.trim(),
+        anchors,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const base = get().data ?? emptyJournalData();
+      const nextForeshadows = [created, ...base.foreshadows];
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        expandedFsIds: [created.id, ...s.expandedFsIds],
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+      return created;
+    },
+
+    attachForeshadowAnchor: async (foreshadowId, { role, note = '', anchor, markResolved = false }) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const newAnchor: ForeshadowAnchor = {
+        id: uid('fa'),
+        role,
+        note: note.trim(),
+        anchor: { ...anchor },
+        createdAt: now,
+      };
+      const nextForeshadows = base.foreshadows.map((fs) => {
+        if (fs.id !== foreshadowId) return fs;
+        return {
+          ...fs,
+          status: markResolved && fs.status === 'open' ? ('resolved' as const) : fs.status,
+          anchors: [...fs.anchors, newAnchor],
+          updatedAt: now,
+        };
+      });
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        expandedFsIds: s.expandedFsIds.includes(foreshadowId)
+          ? s.expandedFsIds
+          : [...s.expandedFsIds, foreshadowId],
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    updateForeshadow: async (id, patch) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextForeshadows = base.foreshadows.map((fs) => {
+        if (fs.id !== id) return fs;
+        return {
+          ...fs,
+          title: patch.title !== undefined ? patch.title.trim() || fs.title : fs.title,
+          truth: patch.truth !== undefined ? patch.truth.trim() : fs.truth,
+          arcTag:
+            patch.arcTag !== undefined ? patch.arcTag.trim().replace(/^#+/, '') : fs.arcTag,
+          notes: patch.notes !== undefined ? patch.notes.trim() : fs.notes,
+          status: patch.status ?? fs.status,
+          updatedAt: now,
+        };
+      });
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    cycleForeshadowStatus: async (id) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const order: ForeshadowStatus[] = ['open', 'resolved', 'setup'];
+      const nextForeshadows = base.foreshadows.map((fs) => {
+        if (fs.id !== id) return fs;
+        const nextStatus = order[(order.indexOf(fs.status) + 1) % order.length] ?? 'open';
+        return { ...fs, status: nextStatus, updatedAt: now };
+      });
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    rebindForeshadowAnchor: async (foreshadowId, anchorId, anchor) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextForeshadows = base.foreshadows.map((fs) => {
+        if (fs.id !== foreshadowId) return fs;
+        return {
+          ...fs,
+          anchors: fs.anchors.map((fa) =>
+            fa.id === anchorId ? { ...fa, anchor: { ...anchor, orphaned: false } } : fa,
+          ),
+          updatedAt: now,
+        };
+      });
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    removeForeshadowAnchor: async (foreshadowId, anchorId) => {
+      const base = get().data ?? emptyJournalData();
+      const now = Date.now();
+      const nextForeshadows = base.foreshadows.map((fs) => {
+        if (fs.id !== foreshadowId) return fs;
+        return {
+          ...fs,
+          anchors: fs.anchors.filter((fa) => fa.id !== anchorId),
+          updatedAt: now,
+        };
+      });
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    deleteForeshadow: async (id) => {
+      const base = get().data ?? emptyJournalData();
+      const nextForeshadows = base.foreshadows.filter((fs) => fs.id !== id);
+      set((s) => ({
+        data: { ...base, foreshadows: nextForeshadows },
+        expandedFsIds: s.expandedFsIds.filter((item) => item !== id),
+        markRevision: s.markRevision + 1,
+      }));
+      await persistForeshadows(nextForeshadows);
+    },
+
+    /* -------------------------- 软锚定同步与重吸附 -------------------------- */
+
+    syncAnchorsFromDocEdit: (docId, mapFn) => {
+      const { data, bookId, workspacePath } = get();
+      if (!data || !docId) return;
+
+      let annChanged = false;
+      const nextAnnotations = data.annotations.map((ann) => {
+        if (ann.docId !== docId) return ann;
+        const mapped = mapFn(ann.anchor);
+        if (anchorsEqual(ann.anchor, mapped)) return ann;
+        annChanged = true;
+        return { ...ann, anchor: mapped };
+      });
+
+      let fsChanged = false;
+      const nextForeshadows = data.foreshadows.map((fs) => {
+        let itemChanged = false;
+        const nextAnchors = fs.anchors.map((fa) => {
+          if (fa.anchor.docId !== docId) return fa;
+          const mapped = mapFn(fa.anchor);
+          if (anchorsEqual(fa.anchor, mapped)) return fa;
+          itemChanged = true;
+          return { ...fa, anchor: mapped };
+        });
+        if (!itemChanged) return fs;
+        fsChanged = true;
+        return { ...fs, anchors: nextAnchors };
+      });
+
+      if (!annChanged && !fsChanged) return;
+
+      set((s) => ({
+        data: s.data
+          ? {
+              ...s.data,
+              annotations: annChanged ? nextAnnotations : s.data.annotations,
+              foreshadows: fsChanged ? nextForeshadows : s.data.foreshadows,
+            }
+          : s.data,
+        markRevision: s.markRevision + 1,
+      }));
+
+      if (!workspacePath || !bookId) return;
+      if (annChanged) {
+        scheduleSave(
+          `anchors-ann:${bookId}`,
+          () => commitAnnotationsNow(bookId, get().data?.annotations ?? nextAnnotations),
+          600,
+        );
+      }
+      if (fsChanged) {
+        scheduleSave(
+          `anchors-fs:${bookId}`,
+          () => commitForeshadowsNow(bookId, get().data?.foreshadows ?? nextForeshadows),
+          600,
+        );
+      }
+    },
+
+    reconcileAnchorsForDoc: (docId, plainText) => {
+      get().syncAnchorsFromDocEdit(docId, (anchor) => reconcileTextAnchor(plainText, anchor));
+    },
+
+    /* --------------------------- 单章「作者的话」 --------------------------- */
 
     getAuthorNote: (docId) => {
       if (!docId) return null;
@@ -455,6 +964,8 @@ export const useJournalStore = create<JournalState>((set, get) => {
         set({ saveState: 'error', saveError: describeError(err) });
       }
     },
+
+    /* ------------------------------ 灵感 ------------------------------ */
 
     setNoteTagFilter: (tag) => set({ noteTagFilter: tag }),
 

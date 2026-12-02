@@ -717,10 +717,112 @@ export function demoJournalData(bookId: string): JournalData {
       checkPrefs: { schemaVersion: 1, ignoredWords: [] },
     };
   }
+
+  const makeAnchor = (
+    docId: string,
+    quote: string,
+    kind: 'range' | 'paragraph' = 'range',
+  ) => {
+    const idx = DEMO_TEXT.indexOf(quote);
+    const start = idx >= 0 ? idx : 0;
+    const end = idx >= 0 ? start + quote.length : 0;
+    return {
+      docId,
+      kind,
+      quote,
+      prefix: DEMO_TEXT.slice(Math.max(0, start - 24), start),
+      suffix: DEMO_TEXT.slice(end, Math.min(DEMO_TEXT.length, end + 24)),
+      start,
+      end,
+      orphaned: false,
+    };
+  };
+
   return {
     schemaVersion: 1,
-    annotations: [],
-    foreshadows: [],
+    annotations: [
+      {
+        id: 'ann-demo-1',
+        docId: 'doc-ch-5',
+        type: 'fix',
+        content: '这一句的比喻节奏可以再收紧一点，突出清晨雾气的冷意。',
+        anchor: makeAnchor('doc-ch-5', '像有人在无人的水下敲响一口古老的钟'),
+        resolved: false,
+        createdAt: now - minute * 45,
+        updatedAt: now - minute * 45,
+      },
+      {
+        id: 'ann-demo-2',
+        docId: 'doc-ch-5',
+        type: 'check',
+        content: '核对第 2 章老灯塔值班记录里的船鸣次数，确认是否都是三声后停顿。',
+        anchor: makeAnchor('doc-ch-5', '等第四声船鸣'),
+        resolved: false,
+        createdAt: now - hour * 2,
+        updatedAt: now - hour * 2,
+      },
+      {
+        id: 'ann-demo-3',
+        docId: 'doc-ch-5',
+        type: 'note',
+        content: '这一段母子无声对峙的感觉真好！',
+        anchor: makeAnchor(
+          'doc-ch-5',
+          '门被推开了一条缝。母亲站在那里，手里握着那条他带回来的旧围巾。',
+          'paragraph',
+        ),
+        resolved: false,
+        createdAt: now - minute * 18,
+        updatedAt: now - minute * 18,
+      },
+    ],
+    foreshadows: [
+      {
+        id: 'fs-demo-1',
+        title: '第四声船鸣与灯塔暗号',
+        truth: '第四声船鸣其实是二十年前港务台约定好的撤离警报。',
+        status: 'open',
+        arcTag: '船鸣真相',
+        notes: '',
+        anchors: [
+          {
+            id: 'fa-demo-1',
+            role: 'plant',
+            note: '初次听见三声船鸣',
+            anchor: makeAnchor('doc-ch-2', '低缓，悠长，像有人在无人的水下敲响一口古老的钟'),
+            createdAt: now - day * 2,
+          },
+          {
+            id: 'fa-demo-2',
+            role: 'hint',
+            note: '暗自等待第四声',
+            anchor: makeAnchor('doc-ch-5', '灯亮着，船就回来'),
+            createdAt: now - hour * 3,
+          },
+        ],
+        createdAt: now - day * 2,
+        updatedAt: now - hour * 3,
+      },
+      {
+        id: 'fs-demo-2',
+        title: '旧围巾里的夹层车票',
+        truth: '母亲一直保存着当年的单程船票。',
+        status: 'setup',
+        arcTag: '归港往事',
+        notes: '',
+        anchors: [
+          {
+            id: 'fa-demo-3',
+            role: 'hint',
+            note: '母亲手握旧围巾出场',
+            anchor: makeAnchor('doc-ch-5', '手里握着那条他带回来的旧围巾'),
+            createdAt: now - minute * 30,
+          },
+        ],
+        createdAt: now - minute * 30,
+        updatedAt: now - minute * 30,
+      },
+    ],
     notes: [
       {
         id: 'note-demo-1',

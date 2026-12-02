@@ -815,3 +815,208 @@ html[data-theme='theater'] .mewse-book-cover::after {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
+
+/* ==========================================================================
+   V2 阶段二：批注 & 伏笔四层正交视觉装饰 + 防社死警示
+   ========================================================================== */
+
+/* Layer 3：划词批注柔色底纹（与对话前景色、设定词下划线及伏笔暗线正交共存） */
+.mewse-prosemirror-content .mewse-ann-mark {
+  border-radius: 3px;
+  padding: 1px 1px;
+  cursor: pointer;
+  transition: filter 120ms var(--ease), background-color 120ms var(--ease);
+}
+
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-type='fix'] {
+  background-color: var(--ann-fix-bg);
+}
+
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-type='check'] {
+  background-color: var(--ann-check-bg);
+}
+
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-type='note'] {
+  background-color: var(--ann-note-bg);
+}
+
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-resolved='true'] {
+  background-color: transparent;
+  box-shadow: inset 0 -1px 0 var(--line-strong);
+}
+
+.mewse-prosemirror-content .mewse-ann-mark:hover {
+  filter: brightness(0.96);
+}
+
+/* 段落级批注（无选区锚定整段左侧竖线） */
+.mewse-prosemirror-content p.mewse-para-ann {
+  position: relative;
+  border-radius: 4px;
+}
+
+.mewse-prosemirror-content p.mewse-para-ann::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 999px;
+  transition: opacity 140ms var(--ease);
+}
+
+.mewse-prosemirror-content p.mewse-para-ann[data-ann-type='fix']::before {
+  background: var(--ann-fix-border);
+}
+
+.mewse-prosemirror-content p.mewse-para-ann[data-ann-type='check']::before {
+  background: var(--ann-check-border);
+}
+
+.mewse-prosemirror-content p.mewse-para-ann[data-ann-type='note']::before {
+  background: var(--ann-note-border);
+}
+
+.mewse-prosemirror-content p.mewse-para-ann[data-ann-resolved='true']::before {
+  opacity: 0.28;
+}
+
+/* Layer 4：伏笔极轻底色与底边暗线 + 句尾微缩签章 */
+.mewse-prosemirror-content .mewse-fs-mark {
+  cursor: pointer;
+  border-radius: 3px;
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1.5px;
+}
+
+.mewse-prosemirror-content .mewse-fs-mark[data-fs-status='open'] {
+  background-color: var(--fs-open-bg);
+  background-image: linear-gradient(90deg, var(--fs-open-line), var(--fs-open-line));
+}
+
+.mewse-prosemirror-content .mewse-fs-mark[data-fs-status='setup'] {
+  background-color: var(--fs-setup-bg);
+  background-image: repeating-linear-gradient(90deg, var(--fs-setup-line) 0 3px, transparent 3px 6px);
+}
+
+.mewse-prosemirror-content .mewse-fs-mark[data-fs-status='resolved'] {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* 与批注同片段重叠时（无论同节点还是内外嵌套），保留伏笔底边暗线，底纹以未解决批注为主 */
+.mewse-prosemirror-content .mewse-fs-mark.mewse-ann-mark[data-ann-resolved='false'][data-ann-type='fix'],
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-resolved='false'][data-ann-type='fix'] .mewse-fs-mark {
+  background-color: var(--ann-fix-bg);
+}
+
+.mewse-prosemirror-content .mewse-fs-mark.mewse-ann-mark[data-ann-resolved='false'][data-ann-type='check'],
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-resolved='false'][data-ann-type='check'] .mewse-fs-mark {
+  background-color: var(--ann-check-bg);
+}
+
+.mewse-prosemirror-content .mewse-fs-mark.mewse-ann-mark[data-ann-resolved='false'][data-ann-type='note'],
+.mewse-prosemirror-content .mewse-ann-mark[data-ann-resolved='false'][data-ann-type='note'] .mewse-fs-mark {
+  background-color: var(--ann-note-bg);
+}
+
+.mewse-prosemirror-content .mewse-fs-sigil {
+  display: inline;
+  vertical-align: super;
+  font-size: 9.5px;
+  line-height: 0;
+  margin-left: 1px;
+  margin-right: 1px;
+  padding: 0 2px;
+  border-radius: 3px;
+  user-select: none;
+  cursor: pointer;
+  font-family: var(--font-text);
+  text-indent: 0;
+  transition: background-color 120ms var(--ease), opacity 120ms var(--ease);
+}
+
+.mewse-prosemirror-content .mewse-fs-sigil.is-open {
+  color: var(--fs-open-ink);
+}
+
+.mewse-prosemirror-content .mewse-fs-sigil.is-resolved {
+  color: var(--fs-resolved-ink);
+  opacity: 0.72;
+}
+
+.mewse-prosemirror-content .mewse-fs-sigil.is-setup {
+  color: var(--fs-setup-ink);
+  font-size: 11px;
+}
+
+.mewse-prosemirror-content .mewse-fs-sigil:hover {
+  background: var(--hover);
+  opacity: 1;
+}
+
+/* 批注 & 伏笔徽标及防社死温和提示 */
+.mewse-j-badge-fix {
+  background: var(--ann-fix-bg);
+  color: var(--ann-fix-ink);
+}
+
+.mewse-j-badge-check {
+  background: var(--ann-check-bg);
+  color: var(--ann-check-ink);
+}
+
+.mewse-j-badge-note {
+  background: var(--ann-note-bg);
+  color: var(--ann-note-ink);
+}
+
+.mewse-j-badge-open {
+  background: var(--fs-open-bg);
+  color: var(--fs-open-ink);
+}
+
+.mewse-j-badge-resolved {
+  background: var(--fs-resolved-bg);
+  color: var(--fs-resolved-ink);
+}
+
+.mewse-j-badge-setup {
+  background: var(--fs-setup-bg);
+  color: var(--fs-setup-ink);
+}
+
+.mewse-j-badge-orphan {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-border);
+}
+
+.mewse-j-soft-warn {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-ink);
+}
+
+.mewse-ann-pill-active-fix {
+  background: var(--ann-fix-bg);
+  border-color: var(--ann-fix-border);
+  color: var(--ann-fix-ink);
+  font-weight: 500;
+}
+
+.mewse-ann-pill-active-check {
+  background: var(--ann-check-bg);
+  border-color: var(--ann-check-border);
+  color: var(--ann-check-ink);
+  font-weight: 500;
+}
+
+.mewse-ann-pill-active-note {
+  background: var(--ann-note-bg);
+  border-color: var(--ann-note-border);
+  color: var(--ann-note-ink);
+  font-weight: 500;
+}

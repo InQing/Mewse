@@ -45,6 +45,11 @@ export function ExportChapterModal({
 }) {
   const publishPreset = useSettingsStore((state) => state.publishPreset);
   const authorNote = useJournalStore((state) => state.getAuthorNote(docId));
+  const pendingBlockingAnns = useJournalStore((state) =>
+    (state.data?.annotations ?? []).filter(
+      (a) => a.docId === docId && !a.resolved && a.type !== 'note',
+    ),
+  );
   const hasAuthorNote = Boolean(authorNote && authorNote.trim().length > 0);
   const [includeTitleInPure, setIncludeTitleInPure] = useState(true);
   const [includeAuthorNote, setIncludeAuthorNote] = useState(false);
@@ -136,6 +141,31 @@ export function ExportChapterModal({
         </ModalHeader>
 
         <div className="space-y-3">
+          {pendingBlockingAnns.length > 0 ? (
+            <div
+              role="status"
+              data-export-pending-warn="true"
+              className="mewse-j-soft-warn flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-[12px]"
+            >
+              <span className="min-w-0 leading-snug">
+                本章尚有 <strong>{pendingBlockingAnns.length}</strong> 条未处理的「待修 / 待查」批注（不含脂批）
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const j = useJournalStore.getState();
+                  j.setAnnScope('chapter');
+                  j.setActiveTab('annotations');
+                  j.setOpen(true);
+                  onClose();
+                }}
+                className="shrink-0 rounded border border-current/25 px-2 py-1 text-[11.5px] font-medium transition-colors hover:bg-black/5"
+              >
+                先去处理
+              </button>
+            </div>
+          ) : null}
+
           {hasAuthorNote ? (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-2.5">
               <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--ink)]">

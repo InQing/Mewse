@@ -3,6 +3,14 @@ import { TextSelection } from '@tiptap/pm/state';
 import { EditorContent } from '@tiptap/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import {
+  AnnotationPopover,
+  type AnnotationPopoverState,
+} from '@/components/journal/annotation-popover';
+import {
+  ForeshadowPopover,
+  type ForeshadowPopoverState,
+} from '@/components/journal/foreshadow-popover';
 import { AuthorNoteCard } from '@/components/workbench/author-note-card';
 import {
   EditorContextMenu,
@@ -11,6 +19,7 @@ import {
 import {
   createMewseEditor,
   refreshEntityDecorations,
+  refreshJournalDecorations,
   resetEditorDocument,
   serializeDocToPlainText,
   setEditorDialogueHighlight,
@@ -23,6 +32,12 @@ import {
   syncWholeDocument,
   type SessionSyncPayload,
 } from '@/editor/extensions/sessionSync';
+import {
+  buildParagraphSpans,
+  createAnchorFromEditorSelection,
+  mapAnchorThroughTransaction,
+  pmPosToPlainOffset,
+} from '@/editor/softAnchor';
 import { buildPastedSlice, purifyPastedLines } from '@/editor/serializer';
 import { EntityHoverCard, type EntityHoverState } from '@/components/workbench/entity-hover-card';
 import { IncrementalWordCounter } from '@/editor/wordCount';
@@ -31,6 +46,7 @@ import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
 import { useStudioStore, type EntityDictionaryItem } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
+import type { AnnotationItem, ForeshadowItem, TextAnchor } from '@/types/ipc';
 import { isMacPlatform } from '@/utils/shortcuts';
 
 /**
@@ -91,6 +107,10 @@ export function EditorPane({
   const focusMode = useWorkbenchStore((state) => state.focusMode);
   const entityHighlightEnabled = useStudioStore((state) => state.prefs.entityHighlight);
   const dictionaryVersion = useStudioStore((state) => state.dictionaryVersion);
+  const showAnnotations = useJournalStore((state) => state.prefs.showAnnotations);
+  const showForeshadows = useJournalStore((state) => state.prefs.showForeshadows);
+  const journalRevision = useJournalStore((state) => state.markRevision);
+  const journalLoaded = useJournalStore((state) => state.data !== null);
   const tree = useWorkbenchStore((state) => state.tree);
   const isChapter = Boolean(
     tree?.volumes.some((vol) => vol.chapters.some((ch) => ch.docId === docId)),
@@ -99,6 +119,8 @@ export function EditorPane({
   const [editor, setEditor] = useState<Editor | null>(null);
   const [entityHover, setEntityHover] = useState<EntityHoverState | null>(null);
   const [contextMenu, setContextMenu] = useState<EditorContextMenuState | null>(null);
+  const [annPopover, setAnnPopover] = useState<AnnotationPopoverState | null>(null);
+  const [fsPopover, setFsPopover] = useState<ForeshadowPopoverState | null>(null);
   const hoverShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -153,6 +175,18 @@ export function EditorPane({
       initialText: initialSession?.content ?? '',
       dialogueHighlight: useSettingsStore.getState().typography.dialogueHighlight,
       entityProviders: [entityProvider],
+      journalSnapshot: () => {
+        const j = useJournalStore.getState();
+        const isFocus = useWorkbenchStore.getState().focusMode;
+        return {
+          docId: docIdRef.current,
+          showAnnotations: j.prefs.showAnnotations && !isFocus,
+          showForeshadows: j.prefs.showForeshadows && !isFocus,
+          revision: j.markRevision,
+          annotations: j.data?.annotations ?? [],
+          foreshadows: j.data?.foreshadows ?? [],
+        };
+      },
       typewriterScroll: () => useSettingsStore.getState().typography.typewriterScroll,
       sessionSync: {
         shouldEmit: () => pairedRef.current && !suppressEmitRef.current,
@@ -167,6 +201,21 @@ export function EditorPane({
         const text = serializeDocToPlainText(ed.state.doc);
         const stats = wordCounterRef.current.countDoc(ed.state.doc);
         useDocumentSessionStore.getState().onBodyEdited(currentId, text, stats);
+      },
+      onDocTransaction: (ed, tr) => {
+        if (isResettingRef.current || applyingRemoteRef.current || suppressEmitRef.current) return;
+        const currentId = docIdRef.current;
+        const jStore = useJournalStore.getState();
+        const data = jStore.data;
+        if (!data) return;
+        const hasAnchors =
+          data.annotations.some((a) => a.docId === currentId) ||
+          data.foreshadows.some((f) => f.anchors.some((fa) => fa.anchor.docId === currentId));
+        if (!hasAnchors) return;
+        const plainAfter = serializeDocToPlainText(ed.state.doc);
+        jStore.syncAnchorsFromDocEdit(currentId, (anchor) =>
+          mapAnchorThroughTransaction(anchor, tr, tr.before, ed.state.doc, plainAfter),
+        );
       },
       onSelectionChange: (ed) => {
         if (isResettingRef.current) return;
@@ -268,6 +317,68 @@ export function EditorPane({
     }
   }, [editor, entityHighlightEnabled, focusMode, dictionaryVersion]);
 
+  // 批注与伏笔视觉装饰随数据变更、设置开关或专注模式无痕刷新。
+  useEffect(() => {
+    refreshJournalDecorations(editor);
+    if (focusMode) {
+      setAnnPopover(null);
+      setFsPopover(null);
+      setContextMenu(null);
+    }
+  }, [editor, docId, showAnnotations, showForeshadows, focusMode, journalRevision]);
+
+  // 手账数据异步加载完成后，对当前打开文档执行一次锚点重吸附校准。
+  useEffect(() => {
+    if (!journalLoaded || !editor || editor.isDestroyed) return;
+    const text = serializeDocToPlainText(editor.state.doc);
+    useJournalStore.getState().reconcileAnchorsForDoc(docId, text);
+  }, [editor, docId, journalLoaded]);
+
+  // 响应工作台快捷键（Ctrl/Cmd + Alt + M 添加批注，Ctrl/Cmd + Alt + F 埋为伏笔）。
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handler = (ev: Event) => {
+      if (!editor || editor.isDestroyed) return;
+      if (useDocumentSessionStore.getState().activeEditor !== editor) return;
+      if (useWorkbenchStore.getState().focusMode) return;
+      const detail = (ev as CustomEvent<'annotation' | 'foreshadow'>).detail;
+      const { from, to, empty } = editor.state.selection;
+      const coords = editor.view.coordsAtPos(from);
+      const x = coords.left;
+      const y = coords.bottom + 8;
+
+      if (detail === 'annotation') {
+        const anchor = createAnchorFromEditorSelection(
+          docIdRef.current,
+          editor.state.doc,
+          from,
+          to,
+          empty ? 'paragraph' : 'range',
+        );
+        setContextMenu(null);
+        setFsPopover(null);
+        setAnnPopover({ mode: 'create', x, y, anchor });
+      } else if (detail === 'foreshadow') {
+        if (empty) {
+          toast('请先在正文中选中要埋为伏笔的片段', 'info');
+          return;
+        }
+        const anchor = createAnchorFromEditorSelection(
+          docIdRef.current,
+          editor.state.doc,
+          from,
+          to,
+          'range',
+        );
+        setContextMenu(null);
+        setAnnPopover(null);
+        setFsPopover({ mode: 'create-or-attach', x, y, anchor });
+      }
+    };
+    window.addEventListener('mewse:journal-shortcut', handler);
+    return () => window.removeEventListener('mewse:journal-shortcut', handler);
+  }, [editor]);
+
   useEffect(() => {
     return () => {
       if (hoverShowTimerRef.current) clearTimeout(hoverShowTimerRef.current);
@@ -308,10 +419,139 @@ export function EditorPane({
     }
   };
 
+  const resolveHitJournalMarks = (
+    targetEl: HTMLElement | null,
+    clientX: number,
+    clientY: number,
+  ): {
+    hitAnnotation: AnnotationItem | null;
+    hitForeshadow: { item: ForeshadowItem; anchorId: string | null } | null;
+  } => {
+    const jData = useJournalStore.getState().data;
+    if (!jData || !editor || editor.isDestroyed || focusMode) {
+      return { hitAnnotation: null, hitForeshadow: null };
+    }
+
+    let hitAnnotation: AnnotationItem | null = null;
+    let hitForeshadow: { item: ForeshadowItem; anchorId: string | null } | null = null;
+
+    if (showAnnotations) {
+      const annEl = targetEl?.closest('[data-ann-id]') as HTMLElement | null;
+      const annId = annEl?.dataset.annId;
+      if (annId) {
+        hitAnnotation = jData.annotations.find((a) => a.id === annId) ?? null;
+      }
+    }
+
+    if (showForeshadows) {
+      const fsEl = targetEl?.closest('[data-fs-id]') as HTMLElement | null;
+      const fsId = fsEl?.dataset.fsId;
+      const fsAnchorId = fsEl?.dataset.fsAnchorId ?? null;
+      if (fsId) {
+        const found = jData.foreshadows.find((f) => f.id === fsId);
+        if (found) hitForeshadow = { item: found, anchorId: fsAnchorId };
+      }
+    }
+
+    // 坐标区间补充检测：覆盖重叠 span 或段落左侧竖线周边点击
+    if ((!hitAnnotation && showAnnotations) || (!hitForeshadow && showForeshadows)) {
+      const posInfo = editor.view.posAtCoords({ left: clientX, top: clientY });
+      if (posInfo) {
+        const offset = pmPosToPlainOffset(buildParagraphSpans(editor.state.doc), posInfo.pos);
+        if (!hitAnnotation && showAnnotations) {
+          const docAnns = jData.annotations.filter(
+            (a) =>
+              a.docId === docId &&
+              !a.anchor.orphaned &&
+              offset >= a.anchor.start &&
+              offset <= a.anchor.end,
+          );
+          hitAnnotation =
+            docAnns.find((a) => a.anchor.kind === 'range') ?? docAnns[0] ?? null;
+        }
+        if (!hitForeshadow && showForeshadows) {
+          for (const fs of jData.foreshadows) {
+            const matched = fs.anchors.find(
+              (fa) =>
+                fa.anchor.docId === docId &&
+                !fa.anchor.orphaned &&
+                offset >= fa.anchor.start &&
+                offset <= fa.anchor.end,
+            );
+            if (matched) {
+              hitForeshadow = { item: fs, anchorId: matched.id };
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    return { hitAnnotation, hitForeshadow };
+  };
+
+  const handleEditorClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (focusMode || !editor || editor.isDestroyed) return;
+    // 拖选文本时不误触原位查看浮卡
+    if (!editor.state.selection.empty) return;
+    const targetEl = event.target as HTMLElement | null;
+    if (!targetEl) return;
+
+    const sigilEl = targetEl.closest('.mewse-fs-sigil') as HTMLElement | null;
+    if (sigilEl && showForeshadows) {
+      const fsId = sigilEl.dataset.fsId;
+      const anchorId = sigilEl.dataset.fsAnchorId ?? null;
+      if (fsId) {
+        setAnnPopover(null);
+        setFsPopover({
+          mode: 'inspect',
+          x: event.clientX,
+          y: event.clientY + 12,
+          foreshadowId: fsId,
+          anchorId,
+        });
+        return;
+      }
+    }
+
+    const annEl = targetEl.closest('.mewse-ann-mark') as HTMLElement | null;
+    if (annEl && showAnnotations) {
+      const annId = annEl.dataset.annId;
+      if (annId) {
+        setFsPopover(null);
+        setAnnPopover({
+          mode: 'edit',
+          x: event.clientX,
+          y: event.clientY + 12,
+          annotationId: annId,
+        });
+        return;
+      }
+    }
+
+    const fsEl = targetEl.closest('.mewse-fs-mark') as HTMLElement | null;
+    if (fsEl && showForeshadows) {
+      const fsId = fsEl.dataset.fsId;
+      const anchorId = fsEl.dataset.fsAnchorId ?? null;
+      if (fsId) {
+        setAnnPopover(null);
+        setFsPopover({
+          mode: 'inspect',
+          x: event.clientX,
+          y: event.clientY + 12,
+          foreshadowId: fsId,
+          anchorId,
+        });
+      }
+    }
+  };
+
   const handleEditorContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
     setEntityHover(null);
+    setAnnPopover(null);
+    setFsPopover(null);
     if (!editor || editor.isDestroyed) return;
 
     const { from, to, empty } = editor.state.selection;
@@ -331,15 +571,25 @@ export function EditorPane({
       }
     }
 
+    const { hitAnnotation, hitForeshadow } = resolveHitJournalMarks(
+      event.target as HTMLElement | null,
+      event.clientX,
+      event.clientY,
+    );
+
     setContextMenu({
       x: event.clientX,
       y: event.clientY,
       hasSelection: !empty && selectedText.trim().length > 0,
       selectedText,
+      selectionFrom: from,
+      selectionTo: to,
       isChapter,
       hasAuthorNote: useJournalStore.getState().hasAuthorNote(docId),
       focusMode,
       hitEntity,
+      hitAnnotation,
+      hitForeshadow,
     });
   };
 
@@ -453,6 +703,8 @@ export function EditorPane({
         suppressEmitRef.current = false;
       }
       wordCounterRef.current.countDoc(editor.state.doc);
+      useJournalStore.getState().reconcileAnchorsForDoc(docId, loadedContent);
+      refreshJournalDecorations(editor);
     }
 
     // 仅在切章加载或存在定位跳转时调整滚动，绝不在自动保存后干扰当前视口滚动。
@@ -515,6 +767,14 @@ export function EditorPane({
     );
   }
 
+  // 计算当前编辑器选区对应的候选重锚定 Anchor（供游离态浮卡一键绑定）
+  const currentSelectionAnchor: TextAnchor | null = (() => {
+    if (!editor || editor.isDestroyed) return null;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return null;
+    return createAnchorFromEditorSelection(docId, editor.state.doc, from, to, 'range');
+  })();
+
   // 主写栏沿用 M3 的稳定 id（界面自检与 aria 关联均依赖它），对照栏使用独立 id。
   const titleInputId =
     pane === 'main' ? 'mewse-chapter-title-input' : `mewse-chapter-title-reference-${docId}`;
@@ -575,6 +835,7 @@ export function EditorPane({
         </div>
 
         <div
+          onClick={handleEditorClick}
           onMouseOver={handleEditorMouseOver}
           onMouseOut={handleEditorMouseOut}
           onContextMenu={handleEditorContextMenu}
@@ -587,8 +848,65 @@ export function EditorPane({
           menu={contextMenu}
           onClose={() => setContextMenu(null)}
           onViewEntity={handleOpenHoverDetail}
-          onAddAnnotation={() => toast('批注与正文软锚定将在下一阶段（S2-3）开放', 'info')}
-          onAddForeshadow={() => toast('伏笔挂接与足迹链将在下一阶段（S2-3）开放', 'info')}
+          onViewAnnotation={(ann) => {
+            if (!contextMenu) return;
+            setFsPopover(null);
+            setAnnPopover({
+              mode: 'edit',
+              x: contextMenu.x,
+              y: contextMenu.y,
+              annotationId: ann.id,
+            });
+          }}
+          onToggleAnnotationResolved={(ann) => {
+            void useJournalStore.getState().toggleAnnotationResolved(ann.id);
+            toast(ann.resolved ? '已重新打开批注' : '已标记此批注为已解决', 'success');
+          }}
+          onViewForeshadow={(item, anchorId) => {
+            if (!contextMenu) return;
+            setAnnPopover(null);
+            setFsPopover({
+              mode: 'inspect',
+              x: contextMenu.x,
+              y: contextMenu.y,
+              foreshadowId: item.id,
+              anchorId,
+            });
+          }}
+          onAddAnnotation={() => {
+            if (!editor || editor.isDestroyed || !contextMenu) return;
+            const anchor = createAnchorFromEditorSelection(
+              docId,
+              editor.state.doc,
+              contextMenu.selectionFrom,
+              contextMenu.selectionTo,
+              contextMenu.hasSelection ? 'range' : 'paragraph',
+            );
+            setFsPopover(null);
+            setAnnPopover({
+              mode: 'create',
+              x: contextMenu.x,
+              y: contextMenu.y,
+              anchor,
+            });
+          }}
+          onAddForeshadow={() => {
+            if (!editor || editor.isDestroyed || !contextMenu || !contextMenu.hasSelection) return;
+            const anchor = createAnchorFromEditorSelection(
+              docId,
+              editor.state.doc,
+              contextMenu.selectionFrom,
+              contextMenu.selectionTo,
+              'range',
+            );
+            setAnnPopover(null);
+            setFsPopover({
+              mode: 'create-or-attach',
+              x: contextMenu.x,
+              y: contextMenu.y,
+              anchor,
+            });
+          }}
           onAddToWorld={(term) => {
             void (async () => {
               const studio = useStudioStore.getState();
@@ -622,6 +940,18 @@ export function EditorPane({
           onSelectAll={() => {
             editor?.chain().focus().selectAll().run();
           }}
+        />
+
+        {/* 原位批注 & 伏笔轻浮卡 */}
+        <AnnotationPopover
+          state={annPopover}
+          currentSelectionAnchor={currentSelectionAnchor}
+          onClose={() => setAnnPopover(null)}
+        />
+        <ForeshadowPopover
+          state={fsPopover}
+          currentSelectionAnchor={currentSelectionAnchor}
+          onClose={() => setFsPopover(null)}
         />
 
         {/* 正文词条悬停速览浮卡 */}

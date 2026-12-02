@@ -42,6 +42,19 @@ export function Toaster() {
           >
             <Icon className={cn('size-4 shrink-0', toneColor[toast.tone])} aria-hidden />
             <span className="leading-snug">{toast.message}</span>
+            {toast.action ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.action?.onClick;
+                  dismiss(toast.id);
+                  fn?.();
+                }}
+                className="ml-1 shrink-0 rounded border border-[var(--toast-ink)]/25 px-2 py-0.5 text-[11.5px] font-medium text-[var(--toast-warning)] transition-colors hover:bg-[var(--toast-ink)]/10"
+              >
+                {toast.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => dismiss(toast.id)}

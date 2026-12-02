@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { createAnchorFromPlainRange } from '@/editor/softAnchor';
 import { parseNoteInput, useJournalStore } from '@/stores/journal';
 
 describe('useJournalStore 手账领域逻辑', () => {
@@ -131,5 +132,51 @@ describe('useJournalStore 手账领域逻辑', () => {
       },
     });
     expect(useJournalStore.getState().getPendingBlockingAnnotationCount()).toBe(1);
+    expect(useJournalStore.getState().getChapterPendingBlockingAnnotations('doc-1')).toHaveLength(1);
+  });
+
+  it('支持三类批注 CRUD、游离重锚定与伏笔回收闭环持久化', async () => {
+    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
+    const text = '窗外起雾，旧钟敲响第三声。';
+    const anchor = createAnchorFromPlainRange('doc-ch-1', text, 'range', 5, 8);
+
+    const createdAnn = await useJournalStore.getState().addAnnotation({
+      docId: 'doc-ch-1',
+      type: 'fix',
+      content: '换一个更有画面感的动词',
+      anchor,
+    });
+    expect(createdAnn.type).toBe('fix');
+    expect(
+      useJournalStore.getState().getChapterPendingBlockingAnnotations('doc-ch-1'),
+    ).toHaveLength(1);
+
+    // 切换为脂批后，解决状态自动归零且不进入防社死/全书待办
+    await useJournalStore.getState().updateAnnotation(createdAnn.id, { type: 'note' });
+    expect(
+      useJournalStore.getState().getChapterPendingBlockingAnnotations('doc-ch-1'),
+    ).toHaveLength(0);
+
+    // 伏笔新建 -> 挂接回收并自动标为已回收
+    const createdFs = await useJournalStore.getState().createForeshadow({
+      title: '旧钟秘密',
+      arcTag: '#钟楼',
+      status: 'open',
+      anchor: { role: 'plant', anchor },
+    });
+    expect(createdFs.arcTag).toBe('钟楼');
+    expect(createdFs.anchors).toHaveLength(1);
+
+    const payoffAnchor = createAnchorFromPlainRange('doc-ch-2', text, 'range', 0, 4);
+    await useJournalStore.getState().attachForeshadowAnchor(createdFs.id, {
+      role: 'payoff',
+      anchor: payoffAnchor,
+      markResolved: true,
+    });
+    const updatedFs = useJournalStore
+      .getState()
+      .data!.foreshadows.find((f) => f.id === createdFs.id)!;
+    expect(updatedFs.status).toBe('resolved');
+    expect(updatedFs.anchors).toHaveLength(2);
   });
 });

@@ -12,7 +12,9 @@ export type ShortcutAction =
   | 'split'
   | 'focus'
   | 'studio'
-  | 'journal';
+  | 'journal'
+  | 'addAnnotation'
+  | 'addForeshadow';
 
 /** 判断当前宿主是否为 macOS（含测试注入平台覆盖）。 */
 export function isMacPlatform(platformOverride?: string): boolean {
@@ -45,6 +47,10 @@ export function formatShortcut(action: ShortcutAction, isMac: boolean = isMacPla
       return isMac ? '⌘⇧D' : 'Ctrl + Shift + D';
     case 'journal':
       return isMac ? '⌘⇧J' : 'Ctrl + Shift + J';
+    case 'addAnnotation':
+      return isMac ? '⌘⌥M' : 'Ctrl + Alt + M';
+    case 'addForeshadow':
+      return isMac ? '⌃⌥F' : 'Ctrl + Alt + F';
   }
 }
 
@@ -78,6 +84,40 @@ export function isJournalShortcut(event: {
     !event.altKey &&
     event.key.toLowerCase() === 'j'
   );
+}
+
+/** 判断键盘事件是否命中添加批注快捷键（`Ctrl/Cmd + Alt + M`）。 */
+export function isAddAnnotationShortcut(event: {
+  key: string;
+  code?: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    event.altKey &&
+    !event.shiftKey &&
+    (event.key.toLowerCase() === 'm' || event.code === 'KeyM')
+  );
+}
+
+/** 判断键盘事件是否命中埋为伏笔快捷键（`Ctrl/Cmd + Alt + F`；macOS `⌘⌥F` 用于替换，此处使用 `Ctrl+Alt+F` 或非单一 `meta+alt` 冲突时注意区分）。 */
+export function isAddForeshadowShortcut(event: {
+  key: string;
+  code?: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  const isF = event.key.toLowerCase() === 'f' || event.code === 'KeyF';
+  if (!isF || !event.altKey || event.shiftKey) return false;
+  if (isMacPlatform()) {
+    return event.ctrlKey && !event.metaKey;
+  }
+  return event.ctrlKey || event.metaKey;
 }
 
 /** 判断键盘事件是否命中专注模式切换快捷键（`F11` 或 macOS `Ctrl + Cmd + F`）。 */

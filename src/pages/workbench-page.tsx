@@ -56,6 +56,8 @@ import { BOOK_STATUS_LABELS } from '@/types/ipc';
 import { evaluateJournalSpace } from '@/utils/journalLayout';
 import {
   formatShortcut,
+  isAddAnnotationShortcut,
+  isAddForeshadowShortcut,
   isFocusModeShortcut,
   isJournalShortcut,
   isReplaceShortcut,
@@ -507,6 +509,22 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         return;
       }
 
+      // 快捷键添加批注（Ctrl/Cmd + Alt + M）或埋为伏笔（Ctrl/Cmd + Alt + F / Ctrl+Option+F）
+      if (isAddAnnotationShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('mewse:journal-shortcut', { detail: 'annotation' }));
+        }
+        return;
+      }
+      if (isAddForeshadowShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('mewse:journal-shortcut', { detail: 'foreshadow' }));
+        }
+        return;
+      }
+
       // 双栏对照：Ctrl/Cmd + `\`。
       if (event.key === '\\' || event.code === 'Backslash') {
         event.preventDefault();
@@ -611,6 +629,25 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     } catch {
       fallbackCopy(text);
       toast(`已按发布格式复制，共 ${formatWordCount(copiedWords)} 字`, 'success');
+    }
+
+    const pendingBlocking = useJournalStore
+      .getState()
+      .getChapterPendingBlockingAnnotations(activeDocId);
+    if (pendingBlocking.length > 0) {
+      toast(
+        `提醒：本章尚有 ${pendingBlocking.length} 条未处理的「待修 / 待查」批注`,
+        'warning',
+        {
+          label: '去查看',
+          onClick: () => {
+            const j = useJournalStore.getState();
+            j.setAnnScope('chapter');
+            j.setActiveTab('annotations');
+            j.setOpen(true);
+          },
+        },
+      );
     }
   };
 
