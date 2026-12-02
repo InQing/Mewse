@@ -858,9 +858,9 @@ export function EditorPane({
               annotationId: ann.id,
             });
           }}
-          onToggleAnnotationResolved={(ann) => {
-            void useJournalStore.getState().toggleAnnotationResolved(ann.id);
-            toast(ann.resolved ? '已重新打开批注' : '已标记此批注为已解决', 'success');
+          onResolveAnnotation={(ann) => {
+            void useJournalStore.getState().resolveAnnotation(ann.id);
+            toast('已标记此批注为已解决', 'success');
           }}
           onViewForeshadow={(item, anchorId) => {
             if (!contextMenu) return;

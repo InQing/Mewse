@@ -1478,11 +1478,11 @@
     const hitItems = [];
     if (hitAnn) {
       hitItems.push({ id: 'ctx-view-ann', icon: 'i-message', label: '查看 / 编辑此批注', priority: true });
-      if (hitAnn.type !== 'note') {
+      if (hitAnn.type !== 'note' && !hitAnn.resolved) {
         hitItems.push({
-          id: 'ctx-toggle-ann',
+          id: 'ctx-resolve-ann',
           icon: 'i-check',
-          label: hitAnn.resolved ? '重新打开此批注' : '标记此批注已解决',
+          label: '标记此批注已解决',
           priority: true,
         });
       }
@@ -1561,13 +1561,13 @@
       menu.hidden = true;
       openAnnotationPopover({ mode: 'edit', ann: hitAnn, x: ctxCoords.x, y: ctxCoords.y });
     });
-    $('#ctx-toggle-ann', menu)?.addEventListener('click', () => {
+    $('#ctx-resolve-ann', menu)?.addEventListener('click', () => {
       menu.hidden = true;
-      hitAnn.resolved = !hitAnn.resolved;
+      hitAnn.resolved = true;
       renderJournalActivePanel();
       syncPendingBadge();
       markSaving();
-      showToast(hitAnn.resolved ? '已标记批注为已解决' : '已重新打开批注');
+      showToast('已标记批注为已解决');
     });
     $('#ctx-view-fs', menu)?.addEventListener('click', () => {
       menu.hidden = true;
@@ -1730,7 +1730,7 @@
         <div class="pop-foot">
           ${ann ? `<button type="button" class="mini-btn danger" id="annPopDeleteBtn">删除</button>` : '<span></span>'}
           <div class="pop-foot-right">
-            ${ann && draftType !== 'note' ? `<button type="button" class="mini-btn" id="annPopResolveBtn">${ann.resolved ? '重开' : '解决'}</button>` : ''}
+            ${ann && draftType !== 'note' && !ann.resolved ? `<button type="button" class="mini-btn" id="annPopResolveBtn">解决</button>` : ''}
             <button type="button" class="mini-btn primary" id="annPopSaveBtn">${ann ? '保存' : '添加'}</button>
           </div>
         </div>
@@ -1776,7 +1776,7 @@
       });
 
       $('#annPopResolveBtn', pop)?.addEventListener('click', () => {
-        ann.resolved = !ann.resolved;
+        ann.resolved = true;
         pop.hidden = true;
         renderEditorContent({ force: true });
         renderJournalActivePanel();
@@ -2002,8 +2002,8 @@
                 ${scope === 'todo' ? `<span class="j-source-link">${escapeHtml(getChapterDisplayName(ann.docId))}</span>` : `<span class="j-source-link">${ann.kind === 'paragraph' ? '整段' : ann.createdAt}</span>`}
               </div>
               <div class="j-card-actions">
-                ${ann.type !== 'note' ? `
-                  <button type="button" class="icon-btn small" data-ann-resolve="${ann.id}" title="${ann.resolved ? '重新打开' : '标记已解决'}">
+                ${ann.type !== 'note' && !ann.resolved ? `
+                  <button type="button" class="icon-btn small" data-ann-resolve="${ann.id}" title="标记已解决">
                     <svg class="icon small"><use href="#i-check"/></svg>
                   </button>
                 ` : ''}
@@ -2052,7 +2052,7 @@
       b.addEventListener('click', () => {
         const ann = state.annotations.find((a) => a.id === b.dataset.annResolve);
         if (!ann) return;
-        ann.resolved = !ann.resolved;
+        ann.resolved = true;
         renderEditorContent();
         renderJournalAnnotations();
         syncPendingBadge();

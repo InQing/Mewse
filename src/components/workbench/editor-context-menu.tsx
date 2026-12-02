@@ -10,7 +10,6 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Minus,
-  RotateCcw,
   Scissors,
   Users,
 } from 'lucide-react';
@@ -42,7 +41,7 @@ export interface EditorContextMenuProps {
   onClose: () => void;
   onViewEntity: (entity: EntityDictionaryItem) => void;
   onViewAnnotation: (ann: AnnotationItem) => void;
-  onToggleAnnotationResolved: (ann: AnnotationItem) => void;
+  onResolveAnnotation: (ann: AnnotationItem) => void;
   onViewForeshadow: (item: ForeshadowItem, anchorId: string | null) => void;
   onAddAnnotation: () => void;
   onAddForeshadow: () => void;
@@ -83,7 +82,7 @@ export function EditorContextMenu({
   onClose,
   onViewEntity,
   onViewAnnotation,
-  onToggleAnnotationResolved,
+  onResolveAnnotation,
   onViewForeshadow,
   onAddAnnotation,
   onAddForeshadow,
@@ -118,13 +117,13 @@ export function EditorContextMenu({
           priority: true,
           action: () => onViewAnnotation(ann),
         });
-        if (ann.type !== 'note') {
+        if (ann.type !== 'note' && !ann.resolved) {
           hitItems.push({
-            id: 'ctx-toggle-ann',
-            label: ann.resolved ? '重新打开此批注' : '标记此批注已解决',
-            icon: ann.resolved ? RotateCcw : Check,
+            id: 'ctx-resolve-ann',
+            label: '标记此批注已解决',
+            icon: Check,
             priority: true,
-            action: () => onToggleAnnotationResolved(ann),
+            action: () => onResolveAnnotation(ann),
           });
         }
       }
@@ -256,7 +255,7 @@ export function EditorContextMenu({
     onInsertDivider,
     onPaste,
     onSelectAll,
-    onToggleAnnotationResolved,
+    onResolveAnnotation,
     onViewAnnotation,
     onViewEntity,
     onViewForeshadow,

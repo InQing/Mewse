@@ -840,11 +840,6 @@ html[data-theme='theater'] .mewse-book-cover::after {
   background-color: var(--ann-note-bg);
 }
 
-.mewse-prosemirror-content .mewse-ann-mark[data-ann-resolved='true'] {
-  background-color: transparent;
-  box-shadow: inset 0 -1px 0 var(--line-strong);
-}
-
 .mewse-prosemirror-content .mewse-ann-mark:hover {
   filter: brightness(0.96);
 }
@@ -876,10 +871,6 @@ html[data-theme='theater'] .mewse-book-cover::after {
 
 .mewse-prosemirror-content p.mewse-para-ann[data-ann-type='note']::before {
   background: var(--ann-note-border);
-}
-
-.mewse-prosemirror-content p.mewse-para-ann[data-ann-resolved='true']::before {
-  opacity: 0.28;
 }
 
 /* Layer 4：伏笔极轻底色与底边暗线 + 句尾微缩签章 */

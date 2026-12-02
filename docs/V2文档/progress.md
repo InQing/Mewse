@@ -130,7 +130,7 @@
   - 统一采用纯文本（`\n` 分隔）UTF-16 偏移 `[start, end)` 持久化存储，实现 `TextAnchor` 与 ProseMirror 位置的双向转换（`WeakMap` 节点级坐标表缓存），严守底层 `.txt` 字节零污染；
   - 支持编辑态随 ProseMirror `Transaction` 实时增量映射（前文增删顺滑平移、局部改写同步更新摘录、整段或全选区删除时保留原 `quote` / `prefix` / `suffix` 快照置 `orphaned = true`），以及重开/外部改写后的精确区间 → 前后文指纹消歧 → bigram 模糊重吸附与撤销自动恢复。
 - **四层正交正文装饰与设置独立开关**（`src/editor/extensions/journalHighlight.ts`、`createEditor.ts`、`app.css`、`settings-drawer.tsx`）
-  - 交付 Layer 3 批注视觉装饰（划词三色柔底纹 `.mewse-ann-mark` + 整段左侧竖线 `.mewse-para-ann`，已解决自动退隐）与 Layer 4 伏笔视觉装饰（三态底色暗线 `.mewse-fs-mark` + 句尾微缩签章 `◆`/`◇`/`•`）；与对话前景色、设定词虚/点下划线四层正交不浑浊；
+  - 交付 Layer 3 批注视觉装饰（划词三色柔底纹 `.mewse-ann-mark` + 整段左侧竖线 `.mewse-para-ann`，已解决即完全不出现在正文）与 Layer 4 伏笔视觉装饰（三态底色暗线 `.mewse-fs-mark` + 句尾微缩签章 `◆`/`◇`/`•`）；与对话前景色、设定词虚/点下划线四层正交不浑浊；
   - 在设置抽屉「写作辅助」接入「正文显示批注标记」「正文显示伏笔标记」独立开关及重置还原，支持 `F11` 专注模式自动隐退、`Esc` 精确还原。
 - **轻量化批注闭环与防社死轻提醒**（`annotation-popover.tsx`、`annotations-tab.tsx`、`export-chapter-modal.tsx`、`workbench-page.tsx`、`toaster.tsx`）
   - 激活右键菜单与快捷键（`Ctrl/Cmd + Alt + M`）原位创建/编辑浮卡，支持 `待修` / `待查` / `脂批` 快速切换、游离态一键重锚定至当前选区；
@@ -141,6 +141,8 @@
   - 手账「伏笔」页签支持宏观伏笔备忘新建、关键词搜索、三态筛选、「按暗线」分组与展开查看随当前 `BookTree` 目录动态排序串联的足迹链、相邻章距及「已跨 N 章未回收」提示。
 - **右键上下文快捷项补齐与预览数据**（`editor-context-menu.tsx`、`editor-pane.tsx`、`src/services/demo.ts`）
   - 右键命中批注、伏笔或设定词区间时菜单顶部优先露出快捷查看/解决/定位操作；同步在 `demoJournalData` 预置批注与跨章伏笔示例。
+  - 批注「解决」语义收敛为**不可逆终态**（2026-12-02 需求调整）：下线「重新打开此批注 / 重开」入口，`useJournalStore.toggleAnnotationResolved` 替换为幂等的 `resolveAnnotation`，`updateAnnotation` 亦不再允许把已解决批注改回未解决；已解决批注在右键菜单、原位浮卡与手账批注卡片中均不再显示解决控件。
+  - 同步收净已解决批注在正文中的视觉残留：`buildJournalDecorations` 直接跳过已解决的行动型批注，不再生成任何 `.mewse-ann-mark` / `.mewse-para-ann` 节点，因此正文既无底色、下划线、竖线等痕迹，也不会被点击命中弹出浮卡；同时移除已失效的 `[data-ann-resolved='true']` 样式规则，历史记录仅保留在手账台账中。
 
 ### S2-3 验证结果
 

@@ -130,6 +130,52 @@ describe('softAnchor 正文软锚定引擎与四层装饰', () => {
     expect(targetStart).toBeGreaterThanOrEqual(0);
   });
 
+  it('已解决的行动型批注不再生成正文装饰节点，脂批不受影响', () => {
+    const text = '窗外起雾，旧钟敲响第三声。';
+    const editor = createMewseEditor({ initialText: text });
+    const rangeAnchor = createAnchorFromPlainRange('doc-x', text, 'range', 0, 4);
+    const paraAnchor = createAnchorFromPlainRange('doc-x', text, 'paragraph', 0, text.length);
+
+    const build = (annotations: AnnotationItem[]) =>
+      buildJournalDecorations(editor.state.doc, {
+        docId: 'doc-x',
+        showAnnotations: true,
+        showForeshadows: false,
+        revision: 1,
+        annotations,
+        foreshadows: [],
+      }).find();
+
+    const makeAnn = (
+      id: string,
+      type: AnnotationItem['type'],
+      resolved: boolean,
+      anchor: AnnotationItem['anchor'],
+    ): AnnotationItem => ({
+      id,
+      docId: 'doc-x',
+      type,
+      content: 'c',
+      anchor,
+      resolved,
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    // 未解决：划词与整段均生成装饰
+    expect(build([makeAnn('a1', 'fix', false, rangeAnchor)])).toHaveLength(1);
+    expect(build([makeAnn('a2', 'check', false, paraAnchor)])).toHaveLength(1);
+
+    // 已解决：不生成任何装饰节点，正文无痕迹也不可点击
+    expect(build([makeAnn('a1', 'fix', true, rangeAnchor)])).toHaveLength(0);
+    expect(build([makeAnn('a2', 'check', true, paraAnchor)])).toHaveLength(0);
+
+    // 脂批不参与解决流程，即使数据里被置为已解决也不应影响其展示策略
+    expect(build([makeAnn('a3', 'note', true, rangeAnchor)])).toHaveLength(1);
+
+    editor.destroy();
+  });
+
   it('四层正交装饰在万字单章高速输入时保持流畅，且底层纯文本零污染', () => {
     const paragraph = '沈舟望着雾港灯塔说道：「今晚潮汐不对，大家先回船舱。」';
     const lines = Array.from({ length: 420 }, (_, i) => `第${i + 1}段，${paragraph}`);

@@ -4,7 +4,6 @@ import {
   Link2,
   MessageSquare,
   Pencil,
-  RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -31,7 +30,7 @@ const TYPE_META: Record<AnnotationType, { label: string; badgeClass: string }> =
 /**
  * 手账「批注」页签（V2-S2-FR-3.3）：
  * - 支持「本章（含脂批）」↔「全书待办（仅未解决 待修/待查）」切换；
- * - 支持按类型筛选、跨章一键高亮跳转、原地编辑改类、解决/重开、删除与游离态重锚定。
+ * - 支持按类型筛选、跨章一键高亮跳转、原地编辑改类、标记已解决（不可撤）、删除与游离态重锚定。
  */
 export function AnnotationsTab() {
   // 浅比较避免 `?? []` 每次返回新数组导致快照永不相等（无限重渲染）。
@@ -42,7 +41,7 @@ export function AnnotationsTab() {
   const annTypeFilter = useJournalStore((s) => s.annTypeFilter);
   const setAnnScope = useJournalStore((s) => s.setAnnScope);
   const setAnnTypeFilter = useJournalStore((s) => s.setAnnTypeFilter);
-  const toggleAnnotationResolved = useJournalStore((s) => s.toggleAnnotationResolved);
+  const resolveAnnotation = useJournalStore((s) => s.resolveAnnotation);
   const updateAnnotation = useJournalStore((s) => s.updateAnnotation);
   const rebindAnnotationAnchor = useJournalStore((s) => s.rebindAnnotationAnchor);
   const deleteAnnotation = useJournalStore((s) => s.deleteAnnotation);
@@ -236,24 +235,15 @@ export function AnnotationsTab() {
                   </div>
 
                   <div className="flex shrink-0 items-center gap-0.5">
-                    {ann.type !== 'note' ? (
+                    {ann.type !== 'note' && !ann.resolved ? (
                       <button
                         type="button"
-                        onClick={() => void toggleAnnotationResolved(ann.id)}
-                        title={ann.resolved ? '重新打开' : '标记已解决'}
-                        aria-label={ann.resolved ? '重新打开批注' : '标记批注已解决'}
-                        className={cn(
-                          'flex size-6 items-center justify-center rounded transition-colors',
-                          ann.resolved
-                            ? 'text-[var(--sync-ok)] hover:bg-[var(--hover)]'
-                            : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                        )}
+                        onClick={() => void resolveAnnotation(ann.id)}
+                        title="标记已解决"
+                        aria-label="标记批注已解决"
+                        className="flex size-6 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
                       >
-                        {ann.resolved ? (
-                          <RotateCcw className="size-3" aria-hidden />
-                        ) : (
-                          <Check className="size-3.5" aria-hidden />
-                        )}
+                        <Check className="size-3.5" aria-hidden />
                       </button>
                     ) : null}
                     <button

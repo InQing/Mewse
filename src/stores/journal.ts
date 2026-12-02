@@ -166,11 +166,12 @@ interface JournalState {
     content: string;
     anchor: TextAnchor;
   }) => Promise<AnnotationItem>;
+  /** 仅更新类型与正文；解决状态为不可逆终态，需走 `resolveAnnotation`。 */
   updateAnnotation: (
     id: string,
-    patch: { type?: AnnotationType; content?: string; resolved?: boolean },
+    patch: { type?: AnnotationType; content?: string },
   ) => Promise<void>;
-  toggleAnnotationResolved: (id: string) => Promise<void>;
+  resolveAnnotation: (id: string) => Promise<void>;
   rebindAnnotationAnchor: (id: string, anchor: TextAnchor) => Promise<void>;
   deleteAnnotation: (id: string) => Promise<void>;
 
@@ -570,8 +571,8 @@ export const useJournalStore = create<JournalState>((set, get) => {
       const nextAnnotations = base.annotations.map((ann) => {
         if (ann.id !== id) return ann;
         const nextType = patch.type ?? ann.type;
-        const nextResolved =
-          nextType === 'note' ? false : patch.resolved !== undefined ? patch.resolved : ann.resolved;
+        // 脂批不参与解决流程；行动型批注保留既有状态（解决为终态，只能经 resolveAnnotation 单向置位）。
+        const nextResolved = nextType === 'note' ? false : ann.resolved;
         return {
           ...ann,
           type: nextType,
@@ -587,13 +588,15 @@ export const useJournalStore = create<JournalState>((set, get) => {
       await persistAnnotations(nextAnnotations);
     },
 
-    toggleAnnotationResolved: async (id) => {
+    resolveAnnotation: async (id) => {
       const base = get().data ?? emptyJournalData();
+      const target = base.annotations.find((ann) => ann.id === id);
+      // 已解决是终态，脂批无需解决：这两种情况直接返回，杜绝任何“重开”回流。
+      if (!target || target.type === 'note' || target.resolved) return;
       const now = Date.now();
-      const nextAnnotations = base.annotations.map((ann) => {
-        if (ann.id !== id || ann.type === 'note') return ann;
-        return { ...ann, resolved: !ann.resolved, updatedAt: now };
-      });
+      const nextAnnotations = base.annotations.map((ann) =>
+        ann.id === id ? { ...ann, resolved: true, updatedAt: now } : ann,
+      );
       set((s) => ({
         data: { ...base, annotations: nextAnnotations },
         markRevision: s.markRevision + 1,

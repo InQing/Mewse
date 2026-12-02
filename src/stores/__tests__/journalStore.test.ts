@@ -135,6 +135,45 @@ describe('useJournalStore 手账领域逻辑', () => {
     expect(useJournalStore.getState().getChapterPendingBlockingAnnotations('doc-1')).toHaveLength(1);
   });
 
+  it('批注「解决」为不可逆终态：重复解决与编辑均不能回流为未解决', async () => {
+    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
+    const text = '窗外起雾，旧钟敲响第三声。';
+    const anchor = createAnchorFromPlainRange('doc-ch-1', text, 'range', 5, 8);
+    const ann = await useJournalStore.getState().addAnnotation({
+      docId: 'doc-ch-1',
+      type: 'check',
+      content: '待核对前文设定',
+      anchor,
+    });
+
+    await useJournalStore.getState().resolveAnnotation(ann.id);
+    const readAnn = () => useJournalStore.getState().data!.annotations.find((a) => a.id === ann.id)!;
+    expect(readAnn().resolved).toBe(true);
+
+    // 重复解决不再产生变更；编辑内容与类型也不得把已解决改回未解决
+    await useJournalStore.getState().resolveAnnotation(ann.id);
+    expect(readAnn().resolved).toBe(true);
+    await useJournalStore.getState().updateAnnotation(ann.id, {
+      content: '已核对完毕',
+    });
+    expect(readAnn().resolved).toBe(true);
+    expect(
+      useJournalStore.getState().getChapterPendingBlockingAnnotations('doc-ch-1'),
+    ).toHaveLength(0);
+
+    // 脂批不参与解决流程
+    const note = await useJournalStore.getState().addAnnotation({
+      docId: 'doc-ch-1',
+      type: 'note',
+      content: '这句真妙',
+      anchor,
+    });
+    await useJournalStore.getState().resolveAnnotation(note.id);
+    expect(
+      useJournalStore.getState().data!.annotations.find((a) => a.id === note.id)!.resolved,
+    ).toBe(false);
+  });
+
   it('支持三类批注 CRUD、游离重锚定与伏笔回收闭环持久化', async () => {
     await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
     const text = '窗外起雾，旧钟敲响第三声。';

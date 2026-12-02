@@ -18,7 +18,8 @@ import type {
  * - Layer 3 批注：划词采用三色柔底纹（`.mewse-ann-mark`），整段批注采用左竖线（`.mewse-para-ann`）；
  * - Layer 4 伏笔：区间采用三态极轻底色与底边暗线（`.mewse-fs-mark`），锚点末尾渲染不可编辑微缩签章
  *   （`◆` 未回收 / `◇` 已回收 / `•` 纯铺垫）；
- * - 受 `showAnnotations`、`showForeshadows` 独立开关及专注模式（`focusMode`）控制。
+ * - 受 `showAnnotations`、`showForeshadows` 独立开关及专注模式（`focusMode`）控制；
+ * - 行动型批注（`待修` / `待查`）一旦解决即不生成任何装饰节点，正文不留痕迹且不可点击，历史仅保留在手账台账。
  */
 
 export interface JournalDecorationSnapshot {
@@ -80,6 +81,9 @@ export function buildJournalDecorations(
 
     for (const ann of annotations) {
       if (ann.docId !== docId || ann.anchor.orphaned) continue;
+      // 行动型批注一旦解决即不参与正文装饰：不生成任何 DOM 节点，
+      // 既无视觉残留，也不会被点击命中而弹出浮卡（历史仅保留在手账台账中）。
+      if (ann.resolved && ann.type !== 'note') continue;
       const anchor = ann.anchor;
 
       if (anchor.kind === 'paragraph') {
@@ -99,10 +103,8 @@ export function buildJournalDecorations(
           });
         } else {
           existing.allIds.push(ann.id);
-          const curScore = (ann.resolved ? 0 : 10) + ANN_PRIORITY[ann.type];
-          const prevScore =
-            (existing.primary.resolved ? 0 : 10) + ANN_PRIORITY[existing.primary.type];
-          if (curScore > prevScore) {
+          // 本分支只会收到未解决批注，故按类型优先级挑选主批注即可。
+          if (ANN_PRIORITY[ann.type] > ANN_PRIORITY[existing.primary.type]) {
             existing.primary = ann;
           }
         }

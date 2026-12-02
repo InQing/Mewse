@@ -52,7 +52,7 @@ export function AnnotationPopover({
   );
   const addAnnotation = useJournalStore((s) => s.addAnnotation);
   const updateAnnotation = useJournalStore((s) => s.updateAnnotation);
-  const toggleAnnotationResolved = useJournalStore((s) => s.toggleAnnotationResolved);
+  const resolveAnnotation = useJournalStore((s) => s.resolveAnnotation);
   const rebindAnnotationAnchor = useJournalStore((s) => s.rebindAnnotationAnchor);
   const deleteAnnotation = useJournalStore((s) => s.deleteAnnotation);
 
@@ -263,18 +263,18 @@ export function AnnotationPopover({
         )}
 
         <div className="flex items-center gap-1.5">
-          {editItem && annType !== 'note' ? (
+          {editItem && annType !== 'note' && !editItem.resolved ? (
             <Button
               variant="secondary"
               size="sm"
               onClick={() => {
-                void toggleAnnotationResolved(editItem.id);
-                toast(editItem.resolved ? '已重新打开批注' : '已标记为已解决', 'success');
+                void resolveAnnotation(editItem.id);
+                toast('已标记为已解决', 'success');
                 onClose();
               }}
             >
               <Check className="size-3.5" aria-hidden />
-              {editItem.resolved ? '重开' : '解决'}
+              解决
             </Button>
           ) : null}
           <Button variant="primary" size="sm" onClick={() => void handleSubmit()}>
