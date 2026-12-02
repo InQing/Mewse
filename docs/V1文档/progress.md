@@ -329,3 +329,21 @@
 
 **回归护栏**：新增 `src/stores/__tests__/selectorStability.test.ts`，锁定“内容相等但引用不同的集合应判等、内容变化必须判不等”的语义。
 
+### 加固：临时文件清理引入保护窗口
+
+前一条启动故障的前端修复只消除了“同一进程内两次并发挂载”这一条路径。`cleanup_temp_artifacts` 本身仍是“扫描全库、删除全部临时产物”，在多开实例、云盘同步进程并发读写等场景下依旧存在同一竞态。
+
+**加固措施**（`crates/mewse-core/src/fs/atomic.rs`）：
+- 新增常量 `TEMP_CLEANUP_GUARD = 60s`：最近 60 秒内改动过的临时产物视为“可能仍在写入”，不予清理；
+- `cleanup_temp_artifacts(root)` 默认套用该保护窗口，另提供 `cleanup_temp_artifacts_with_guard(root, guard)` 供测试构造确定时序（`Duration::ZERO` 等价于无条件清理）；
+- 元数据读取失败、或修改时间晚于当前时间（时钟回拨）的条目一律保守保留，绝不误删在途写入；
+- 崩溃残留的临时文件必然早于保护窗口，因此自愈能力不受影响。
+
+**回归护栏**：`fs::atomic` 模块新增 3 项单测——保护窗口内不删除、超龄文件仍清理、窗口常量边界，并在 `cleanup_removes_only_temp_artifacts` 中改用零窗口保持既有语义。
+
+> **环境提示**：本机 `x86_64-pc-windows-gnu` 工具链的 `cc1.exe` 运行时报 `0xC0000135`（缺少 `libgmp-10.dll` 等依赖），症状是 `cargo test`/`cargo build` 在 `collect2.exe: error: ld returned 53` 失败，且即使是最简单的 C 程序也无法编译。根因是 `C:\msys64\ucrt64\bin` 未加入 `PATH`。运行前需执行：
+>
+> ```powershell
+> $env:PATH = "C:\msys64\ucrt64\bin;C:\Users\JL1325\.cargo\bin;$env:PATH"
+> ```
+

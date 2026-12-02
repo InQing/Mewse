@@ -442,12 +442,17 @@ mod tests {
     #[test]
     fn mount_initializes_mewse_dir_and_cleans_temps() {
         let dir = crate::test_support::tempdir();
-        fs::write(dir.path().join(".残留.mewse.tmp"), b"x").unwrap();
+        let leftover = dir.path().join(".残留.mewse.tmp");
+        fs::write(&leftover, b"x").unwrap();
+        // 模拟“上次崩溃遗留”：把修改时间回拨到保护窗口之外，
+        // 否则会被 `TEMP_CLEANUP_GUARD` 判定为在途写入而保留。
+        crate::test_support::age_file(&leftover, std::time::Duration::from_secs(3600));
+
         let (mount, _state) = mount_workspace(dir.path()).unwrap();
         assert_eq!(mount.cleaned_temp_files, 1);
         assert!(dir.path().join(".mewse").is_dir());
         assert!(dir.path().join(".mewse/workspace_state.json").is_file());
-        assert!(!dir.path().join(".残留.mewse.tmp").exists());
+        assert!(!leftover.exists());
     }
 
     #[test]

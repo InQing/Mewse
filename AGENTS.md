@@ -128,4 +128,11 @@ Mewse/
 - **`src-tauri/Cargo.toml` 的 `crate-type` 只能是 `["rlib"]`**：桌面端只链接 rlib。模板默认的 `cdylib` / `staticlib` 仅供移动端使用，而本项目未启用移动端（`src-tauri/gen/` 下无 `android`、`apple`）。在 Windows GNU 目标上，`cdylib` 会让 rustc 生成十万级符号的导出表，超出 PE 导出序号 65535 上限，链接报 `export ordinal too large`，且换 lld 链接器也只是变成 `too many exported symbols`。包装链接器 / `--exclude-all-symbols` 均无法解决（`list.def` 优先级更高，且会连带破坏 proc-macro 的 DLL 导出）。若日后要恢复移动端构建，需改用 MSVC 工具链。
 - **工作区带 Windows Low 完整性标签会让桌面端启动即崩**：症状是窗口一闪而过，stderr 报 `Failed to setup app: Access is denied. (os error 5)`。因为 Windows 会把该路径下启动的进程降级为低完整性，导致无法在 `%LOCALAPPDATA%\com.mewse.app` 初始化 WebView2 数据目录。修复：`icacls "<项目根目录>" /setintegritylevel "(OI)(CI)Medium" /T /C`。
 - `encoding_rs::decode` 返回三元组 `(Cow<str>, &Encoding, bool)`，第二个是实际使用的编码而非 `bool`。
-```
+- **Windows GNU 工具链的 `cc1.exe` 需要 `C:\msys64\ucrt64\bin` 在 `PATH` 里**：缺该路径时 `cc1.exe` 找不到 `libgmp-10.dll` 等依赖，以 `0xC0000135`（STATUS_DLL_NOT_FOUND）静默退出，症状是 `cargo build`/`cargo test` 在链接阶段报 `collect2.exe: error: ld returned 53 exit code`，且**最简单的 C 程序也无法编译**（容易被误判为代码问题）。运行 Rust 构建/测试前先执行：
+  ```powershell
+  $env:PATH = "C:\msys64\ucrt64\bin;C:\Users\JL1325\.cargo\bin;$env:PATH"
+  ```
+- **Zustand selector 禁止返回新建集合**：`useStore((s) => s.data?.list ?? [])` 或 selector 内 `filter`/`map` 每次都会产生新引用，`useSyncExternalStore` 判定快照持续变化并无限重渲染，现象是整窗白屏 + 控制台 `Maximum update depth exceeded` / `The result of getSnapshot should be cached`。集合类 selector 一律包 `useShallow`（`zustand/react/shallow`），派生计算移到组件内 `useMemo`。
+- **`cleanup_temp_artifacts` 带 60 秒保护窗口**：清理只删除修改时间早于 `TEMP_CLEANUP_GUARD` 的临时产物，避免删掉其他线程/实例尚未 `rename` 的在途文件。测试构造“历史残留”时需用 `test_support::age_file` 回拨时间戳，或改用 `cleanup_temp_artifacts_with_guard(path, Duration::ZERO)`。
+- **`React.StrictMode` 下 effect 会执行两次**：启动/初始化类的一次性副作用必须做重入保护（如 `bootInFlight` 复用在途 Promise），否则并发执行可能互相破坏（例如清理流程删掉同批次在写的临时文件，导致 `rename` 报 os error 2）。
+

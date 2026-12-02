@@ -176,11 +176,30 @@ fn copy_dir_recursive(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 启动自愈：递归清除目录内残留的临时产物，返回清理数量。目录不存在时视为无需清理。
+/// 临时文件保护窗口：最近 60 秒内改动过的临时产物视为「可能仍在使用」，不予清理。
+///
+/// `atomic_write` 的写入到 `rename` 之间通常只有毫秒级间隔，但当书库位于云盘同步目录、
+/// 磁盘繁忙或存在多个 Mewse 实例时，该间隔可能被拉长。若此时另一个挂载流程执行全量清扫，
+/// 就会删掉对方尚未 `rename` 的临时文件，导致其 `rename` 报 os error 2（文件不存在）。
+/// 保留保护窗口可让清理只处理真正残留的历史产物，而不干扰在途写入。
+pub const TEMP_CLEANUP_GUARD: Duration = Duration::from_secs(60);
+
+/// 启动自愈：递归清除目录内残留的临时产物，返回清理数量。
+///
+/// 仅清理「最后修改时间早于 [`TEMP_CLEANUP_GUARD`]」的临时文件；无法读取元数据的条目
+/// 保守跳过，避免误删在途写入。目录不存在时视为无需清理。
 pub fn cleanup_temp_artifacts(root: &Path) -> Result<usize> {
+    cleanup_temp_artifacts_with_guard(root, TEMP_CLEANUP_GUARD)
+}
+
+/// 带自定义保护窗口的清理入口（测试与特殊场景使用）。
+///
+/// `guard` 为零时退化为「无条件清理全部临时产物」，仅供测试构造确定时序。
+pub fn cleanup_temp_artifacts_with_guard(root: &Path, guard: Duration) -> Result<usize> {
     if !root.exists() {
         return Ok(0);
     }
+    let now = std::time::SystemTime::now();
     let mut removed = 0usize;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -193,12 +212,32 @@ pub fn cleanup_temp_artifacts(root: &Path) -> Result<usize> {
             let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
             if is_dir {
                 stack.push(path);
-            } else if is_temp_artifact(&path) && fs::remove_file(&path).is_ok() {
+            } else if is_temp_artifact(&path)
+                && is_stale_temp(&entry, now, guard)
+                && fs::remove_file(&path).is_ok()
+            {
                 removed += 1;
             }
         }
     }
     Ok(removed)
+}
+
+/// 判断临时文件是否已越过保护窗口（足够“陈旧”才可安全删除）。
+///
+/// 元数据缺失或时间戳异常（时钟回拨、未来时间）一律视为受保护。
+fn is_stale_temp(entry: &fs::DirEntry, now: std::time::SystemTime, guard: Duration) -> bool {
+    if guard.is_zero() {
+        return true;
+    }
+    let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else {
+        return false;
+    };
+    match now.duration_since(modified) {
+        Ok(age) => age >= guard,
+        // 修改时间晚于当前时间：时钟不可靠，保守保留。
+        Err(_) => false,
+    }
 }
 
 #[cfg(test)]
@@ -260,9 +299,46 @@ mod tests {
         fs::create_dir_all(&nested).unwrap();
         fs::write(nested.join(".001_第一章.txt.deadbeef.mewse.tmp"), b"x").unwrap();
         fs::write(nested.join("001_第一章.txt"), "正文".as_bytes()).unwrap();
-        let removed = cleanup_temp_artifacts(dir.path()).unwrap();
+        // 零保护窗口：模拟这些临时文件已是历史残留。
+        let removed = cleanup_temp_artifacts_with_guard(dir.path(), Duration::ZERO).unwrap();
         assert_eq!(removed, 1);
         assert!(nested.join("001_第一章.txt").exists());
+    }
+
+    #[test]
+    fn cleanup_keeps_fresh_temp_files_within_guard_window() {
+        // 回归护栏：刚写好的临时文件可能属于另一个线程/实例的在途写入，绝不能被清扫。
+        // 这正是「原子替换目标文件失败 os error 2」的触发路径。
+        let dir = crate::test_support::tempdir();
+        let nested = dir.path().join("vol/01");
+        fs::create_dir_all(&nested).unwrap();
+        let fresh = nested.join(".001_第一章.txt.fresh0001.mewse.tmp");
+        fs::write(&fresh, b"in-flight").unwrap();
+
+        let removed = cleanup_temp_artifacts(dir.path()).unwrap();
+        assert_eq!(removed, 0, "保护窗口内的临时文件不得被删除");
+        assert!(fresh.exists(), "在途写入的临时文件必须保留");
+    }
+
+    #[test]
+    fn cleanup_removes_temp_files_older_than_guard_window() {
+        let dir = crate::test_support::tempdir();
+        let nested = dir.path().join("vol/01");
+        fs::create_dir_all(&nested).unwrap();
+        let stale = nested.join(".001_第一章.txt.stale001.mewse.tmp");
+        fs::write(&stale, b"leftover").unwrap();
+
+        // 零窗口等价于「该文件已足够陈旧」，用于验证超龄文件仍会被清理。
+        let removed = cleanup_temp_artifacts_with_guard(dir.path(), Duration::ZERO).unwrap();
+        assert_eq!(removed, 1);
+        assert!(!stale.exists());
+    }
+
+    #[test]
+    fn cleanup_guard_window_matches_expected_boundaries() {
+        // 保护窗口必须明确大于「写入→rename」的正常耗时，又不能过长导致残留长期堆积。
+        assert_eq!(TEMP_CLEANUP_GUARD, Duration::from_secs(60));
+        assert!(!TEMP_CLEANUP_GUARD.is_zero());
     }
 
     #[test]

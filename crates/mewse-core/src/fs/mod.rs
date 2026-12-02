@@ -6,8 +6,8 @@ pub mod encoding;
 pub mod naming;
 
 pub use atomic::{
-    atomic_write, cleanup_temp_artifacts, is_temp_artifact, rename_path_robust, tmp_path_for,
-    TMP_SUFFIX,
+    atomic_write, cleanup_temp_artifacts, cleanup_temp_artifacts_with_guard, is_temp_artifact,
+    rename_path_robust, tmp_path_for, TEMP_CLEANUP_GUARD, TMP_SUFFIX,
 };
 pub use echo_guard::{normalize_watch_path, EchoGuard, DEFAULT_ECHO_WINDOW};
 pub use encoding::{
