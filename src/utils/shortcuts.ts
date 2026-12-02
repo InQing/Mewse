@@ -11,7 +11,8 @@ export type ShortcutAction =
   | 'globalSearch'
   | 'split'
   | 'focus'
-  | 'studio';
+  | 'studio'
+  | 'journal';
 
 /** 判断当前宿主是否为 macOS（含测试注入平台覆盖）。 */
 export function isMacPlatform(platformOverride?: string): boolean {
@@ -42,6 +43,8 @@ export function formatShortcut(action: ShortcutAction, isMac: boolean = isMacPla
       return isMac ? '⌃⌘F / F11' : 'F11';
     case 'studio':
       return isMac ? '⌘⇧D' : 'Ctrl + Shift + D';
+    case 'journal':
+      return isMac ? '⌘⇧J' : 'Ctrl + Shift + J';
   }
 }
 
@@ -58,6 +61,22 @@ export function isStudioShortcut(event: {
     event.shiftKey &&
     !event.altKey &&
     event.key.toLowerCase() === 'd'
+  );
+}
+
+/** 判断键盘事件是否命中手账开关快捷键（`Ctrl/Cmd + Shift + J`）。 */
+export function isJournalShortcut(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'j'
   );
 }
 

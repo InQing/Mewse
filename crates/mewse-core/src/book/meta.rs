@@ -20,6 +20,8 @@ pub const META_DIR_NAME: &str = "_meta";
 pub const TRASH_DIR_NAME: &str = "_trash";
 /// V2 世界书预留目录名。
 pub const WORLDBOOK_DIR_NAME: &str = "_worldbook";
+/// V2 阶段二「手账与修稿辅助」隔离目录名。
+pub const JOURNAL_DIR_NAME: &str = "_journal";
 /// 固定置顶的草稿箱目录名。
 pub const DRAFTS_DIR_NAME: &str = "00_灵感与草稿箱";
 /// 作品元数据文件名。
@@ -261,6 +263,10 @@ impl BookLayout {
         self.root.join(WORLDBOOK_DIR_NAME)
     }
 
+    pub fn journal_dir(&self) -> PathBuf {
+        self.root.join(JOURNAL_DIR_NAME)
+    }
+
     pub fn drafts_dir(&self) -> PathBuf {
         self.root.join(DRAFTS_DIR_NAME)
     }
@@ -307,6 +313,7 @@ pub fn is_reserved_entry(name: &str) -> bool {
         || name == META_DIR_NAME
         || name == TRASH_DIR_NAME
         || name == WORLDBOOK_DIR_NAME
+        || name == JOURNAL_DIR_NAME
         || name.starts_with('.')
 }
 

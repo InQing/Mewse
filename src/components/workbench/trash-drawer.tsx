@@ -294,7 +294,7 @@ export function TrashDrawer() {
                   }
                   className="rounded-md border border-[var(--line-strong)] px-3 py-2 text-left text-[13px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
                 >
-                  移入灵感与草稿箱
+                  移入草稿箱
                 </button>
               )}
             </div>

@@ -132,6 +132,8 @@ fn m3_three_layer_separation_search_and_export_lifecycle() {
         preset: PublishPreset::default(),
         include_title_in_pure: true,
         target_path: pure_path.display().to_string(),
+        author_note: None,
+        include_author_note: false,
     })
     .unwrap();
     assert_eq!(
@@ -152,6 +154,8 @@ fn m3_three_layer_separation_search_and_export_lifecycle() {
         },
         include_title_in_pure: true,
         target_path: publish_path.display().to_string(),
+        author_note: None,
+        include_author_note: false,
     })
     .unwrap();
     assert_eq!(

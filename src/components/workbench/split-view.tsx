@@ -268,7 +268,7 @@ function SplitPaneHeader({
 function describeLocation(tree: import('@/types/ipc').BookTree, docId: string) {
   const draft = tree.drafts.find((doc) => doc.docId === docId);
   if (draft) {
-    return { parentLabel: '灵感与草稿箱', orderLabel: `草稿 ${String(draft.order).padStart(3, '0')}` };
+    return { parentLabel: '草稿箱', orderLabel: `草稿 ${String(draft.order).padStart(3, '0')}` };
   }
   for (const volume of tree.volumes) {
     const chapter = volume.chapters.find((doc) => doc.docId === docId);

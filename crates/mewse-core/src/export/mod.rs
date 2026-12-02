@@ -46,6 +46,10 @@ pub struct ExportChapterInput {
     #[serde(default = "default_true")]
     pub include_title_in_pure: bool,
     pub target_path: String,
+    #[serde(default)]
+    pub author_note: Option<String>,
+    #[serde(default)]
+    pub include_author_note: bool,
 }
 
 fn default_true() -> bool {
@@ -170,6 +174,18 @@ pub fn format_for_pure(title: &str, content: &str, include_title: bool) -> Strin
     format!("{clean_title}\n\n{normalized}")
 }
 
+/// 在导出文本末尾附加「作者的话」（仅用于用户主动勾选的独立导出副本，绝不污染原稿与正文字数）。
+pub fn append_author_note(body: &str, author_note: &str) -> String {
+    let note = normalize_newlines(author_note).trim().to_string();
+    if note.is_empty() {
+        return body.to_string();
+    }
+    if body.is_empty() {
+        return format!("作者的话：\n{note}");
+    }
+    format!("{body}\n\n---\n作者的话：\n{note}")
+}
+
 /// 导出单章为外部独立 `.txt` 文件（使用原子写入，绝不修改书库原稿）。
 pub fn export_chapter_to_file(input: &ExportChapterInput) -> Result<ExportChapterResult> {
     let raw_target = input.target_path.trim();
@@ -178,14 +194,22 @@ pub fn export_chapter_to_file(input: &ExportChapterInput) -> Result<ExportChapte
     }
     let mode = ExportMode::parse_lossy(&input.mode)?;
     let target = ensure_txt_extension(Path::new(raw_target));
-    let formatted = match mode {
+    let body_formatted = match mode {
         ExportMode::Pure => {
             format_for_pure(&input.title, &input.content, input.include_title_in_pure)
         }
         ExportMode::Publish => format_for_publish(&input.title, &input.content, &input.preset),
     };
-    atomic_write(&target, formatted.as_bytes())?;
-    let word_count = count_words(&formatted);
+    let word_count = count_words(&body_formatted);
+    let final_output = if input.include_author_note {
+        match input.author_note.as_deref() {
+            Some(note) => append_author_note(&body_formatted, note),
+            None => body_formatted,
+        }
+    } else {
+        body_formatted
+    };
+    atomic_write(&target, final_output.as_bytes())?;
     let notice = match mode {
         ExportMode::Pure => "已导出纯净原稿，书库中的原始文件未改动".to_string(),
         ExportMode::Publish => "已按发布格式导出 .txt，书库中的原始文件未改动".to_string(),
@@ -263,11 +287,52 @@ mod tests {
             preset: PublishPreset::default(),
             include_title_in_pure: true,
             target_path: target.display().to_string(),
+            author_note: None,
+            include_author_note: false,
         })
         .unwrap();
         assert!(res.target_path.ends_with(".txt"));
         let bytes = std::fs::read(&res.target_path).unwrap();
         assert!(!bytes.starts_with(&[0xEF, 0xBB, 0xBF]));
         assert_eq!(String::from_utf8(bytes).unwrap(), "　　第一段\n　　第二段");
+    }
+
+    #[test]
+    fn export_optional_author_note_keeps_word_count_isolated() {
+        let dir = crate::test_support::tempdir();
+        let target_without = dir.path().join("无作话.txt");
+        let res_without = export_chapter_to_file(&ExportChapterInput {
+            title: "第一章".into(),
+            content: "正文一二三。".into(),
+            mode: "pure".into(),
+            preset: PublishPreset::default(),
+            include_title_in_pure: false,
+            target_path: target_without.display().to_string(),
+            author_note: Some("这里是二十字作话测试文本内容。".into()),
+            include_author_note: false,
+        })
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&target_without).unwrap(),
+            "正文一二三。"
+        );
+
+        let target_with = dir.path().join("含作话.txt");
+        let res_with = export_chapter_to_file(&ExportChapterInput {
+            title: "第一章".into(),
+            content: "正文一二三。".into(),
+            mode: "pure".into(),
+            preset: PublishPreset::default(),
+            include_title_in_pure: false,
+            target_path: target_with.display().to_string(),
+            author_note: Some("这里是二十字作话测试文本内容。".into()),
+            include_author_note: true,
+        })
+        .unwrap();
+        assert_eq!(res_with.word_count, res_without.word_count);
+        assert_eq!(
+            std::fs::read_to_string(&target_with).unwrap(),
+            "正文一二三。\n\n---\n作者的话：\n这里是二十字作话测试文本内容。"
+        );
     }
 }

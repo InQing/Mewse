@@ -18,7 +18,9 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{new_debouncer, DebounceEventResult, Debouncer, RecommendedCache};
 use serde::{Deserialize, Serialize};
 
-use crate::book::meta::{BookLayout, DocNode, META_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME};
+use crate::book::meta::{
+    BookLayout, DocNode, JOURNAL_DIR_NAME, META_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
+};
 use crate::book::tree::{new_id, split_order_prefix, BookTree, BookTreeStore, NodeParent};
 use crate::config::workspace::MEWSE_DIR_NAME;
 use crate::doc::{content_sha256, SaveCoordinator, SaveDocumentInput};
@@ -1097,6 +1099,7 @@ fn should_ignore_path(book_root: &Path, path: &Path) -> bool {
         if name == META_DIR_NAME
             || name == TRASH_DIR_NAME
             || name == WORLDBOOK_DIR_NAME
+            || name == JOURNAL_DIR_NAME
             || name == MEWSE_DIR_NAME
             || name.starts_with('.')
         {

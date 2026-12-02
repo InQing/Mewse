@@ -24,6 +24,7 @@ import {
   showCloseFlushFailureModal,
   useDocumentSessionStore,
 } from '@/stores/document-session';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -61,6 +62,7 @@ export default function App() {
 
       const result = await sessionStore.flushAllDirty();
       await useStudioStore.getState().flushAllPending();
+      await useJournalStore.getState().flushAllPending();
       if (result.allSaved) {
         await confirmAppClose();
         return;

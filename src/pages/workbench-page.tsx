@@ -12,6 +12,7 @@ import {
   History,
   Import,
   Loader2,
+  NotebookPen,
   PanelLeftOpen,
   Plus,
   Search,
@@ -22,6 +23,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { JournalPanel } from '@/components/journal/journal-panel';
 import { StudioDockOverlay, StudioDragGhost } from '@/components/studio/studio-dock-overlay';
 import { StudioPanel } from '@/components/studio/studio-panel';
 import { WorkbenchSyncIndicator } from '@/components/sync/sync-popover';
@@ -46,13 +48,16 @@ import {
 } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookStatus, BookSummary, StudioDockPreviewEvent } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
+import { evaluateJournalSpace } from '@/utils/journalLayout';
 import {
   formatShortcut,
   isFocusModeShortcut,
+  isJournalShortcut,
   isReplaceShortcut,
   isStudioShortcut,
 } from '@/utils/shortcuts';
@@ -95,8 +100,18 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const toggleStudioOpen = useStudioStore((state) => state.toggleOpen);
   const setStudioMode = useStudioStore((state) => state.setMode);
   const setStudioDockWidthPct = useStudioStore((state) => state.setDockWidthPct);
+  const journalPrefs = useJournalStore((state) => state.prefs);
+  const journalOpen = journalPrefs.open;
+  const setJournalOpen = useJournalStore((state) => state.setOpen);
+  const setJournalWidth = useJournalStore((state) => state.setWidth);
+  const journalPendingCount = useJournalStore((state) => {
+    const anns = state.data?.annotations ?? [];
+    return anns.filter((a) => !a.resolved && a.type !== 'note').length;
+  });
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
+  const [journalNarrowNotice, setJournalNarrowNotice] = useState<string | null>(null);
   const [studioResizing, setStudioResizing] = useState(false);
+  const [journalResizing, setJournalResizing] = useState(false);
   const [remoteDockPreview, setRemoteDockPreview] = useState<StudioDockPreviewEvent | null>(null);
   const [localDockPreview, setLocalDockPreview] = useState<StudioDockPreviewEvent | null>(null);
   const [localDragging, setLocalDragging] = useState(false);
@@ -366,6 +381,79 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     await toggleSplit();
   };
 
+  const tryToggleJournal = useCallback(() => {
+    const wb = useWorkbenchStore.getState();
+    if (wb.focusMode) return;
+    const jState = useJournalStore.getState();
+    if (jState.prefs.open) {
+      setJournalOpen(false);
+      setJournalNarrowNotice(null);
+      return;
+    }
+    const sState = useStudioStore.getState();
+    const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+    const evalRes = evaluateJournalSpace({
+      viewportWidth: vw,
+      sidebarCollapsed: wb.sidebarCollapsed,
+      journalWidth: jState.prefs.width,
+      studioDocked: sState.open && sState.prefs.mode === 'docked',
+      studioDockWidthPct: sState.prefs.dockWidthPct,
+      splitOpen: wb.splitOpen,
+    });
+    if (evalRes.blocked) {
+      toast(evalRes.reason ?? '窗口较窄，无法展开手账', 'info');
+      return;
+    }
+    if (evalRes.autoCollapseSidebar && !wb.sidebarCollapsed) {
+      wb.setSidebarCollapsed(true);
+      toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
+    }
+    setJournalNarrowNotice(null);
+    setJournalOpen(true);
+  }, [setJournalOpen]);
+
+  const tryToggleJournalRef = useRef(tryToggleJournal);
+  tryToggleJournalRef.current = tryToggleJournal;
+
+  // 监测窗口尺寸与分屏变化，保护手账展开时不挤压主写作区低于可读宽度。
+  useEffect(() => {
+    const checkSpace = () => {
+      if (focusMode || !journalOpen) {
+        setJournalNarrowNotice(null);
+        return;
+      }
+      const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+      const evalRes = evaluateJournalSpace({
+        viewportWidth: vw,
+        sidebarCollapsed,
+        journalWidth: journalPrefs.width,
+        studioDocked: studioOpen && studioPrefs.mode === 'docked',
+        studioDockWidthPct: studioPrefs.dockWidthPct,
+        splitOpen,
+      });
+      if (evalRes.autoCollapseSidebar && !sidebarCollapsed) {
+        useWorkbenchStore.getState().setSidebarCollapsed(true);
+      }
+      if (evalRes.blocked) {
+        setJournalNarrowNotice('当前主写作区较窄，建议收起一侧面板或将设定台切为悬浮窗。');
+      } else {
+        setJournalNarrowNotice(null);
+      }
+    };
+    checkSpace();
+    window.addEventListener('resize', checkSpace);
+    return () => window.removeEventListener('resize', checkSpace);
+  }, [
+    focusMode,
+    journalOpen,
+    journalPrefs.width,
+    sidebarCollapsed,
+    studioOpen,
+    studioPrefs.mode,
+    studioPrefs.dockWidthPct,
+    splitOpen,
+  ]);
+
   // 工作台全局快捷键捕获栈与窗口失焦刷盘。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -406,6 +494,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
           void useStudioStore.getState().toggleOpen();
+        }
+        return;
+      }
+
+      // 手账一键唤起/收起：Ctrl/Cmd + Shift + J（专注模式下禁用）。
+      if (isJournalShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode) {
+          tryToggleJournalRef.current();
         }
         return;
       }
@@ -479,7 +576,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     if (draft) {
       return {
         doc: draft,
-        parentLabel: '灵感与草稿箱',
+        parentLabel: '草稿箱',
         orderLabel: `草稿 ${String(draft.order).padStart(3, '0')}`,
       };
     }
@@ -530,7 +627,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)]" data-focus-mode={focusMode ? 'true' : 'false'}>
+    <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+      }}
+      className="flex h-dvh flex-col overflow-hidden bg-[var(--paper)]"
+      data-focus-mode={focusMode ? 'true' : 'false'}
+    >
       {focusMode ? (
         <FocusTopBar
           hasActiveDoc={Boolean(activeLocation)}
@@ -626,6 +729,30 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             <span>设定台</span>
           </button>
 
+          {/* V2 阶段二唯一顶栏总入口：手账（含未解决待修/待查轻量状态点，严格排除脂批） */}
+          <button
+            type="button"
+            onClick={() => tryToggleJournal()}
+            title={`手账（${formatShortcut('journal')}）`}
+            aria-label="手账"
+            aria-pressed={journalOpen}
+            className={cn(
+              'relative flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              journalOpen
+                ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
+                : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+            )}
+          >
+            <NotebookPen className="size-3.5" aria-hidden />
+            <span>手账</span>
+            {journalPendingCount > 0 ? (
+              <span
+                aria-label="有未处理的待修或待查批注"
+                className="size-1.5 rounded-full bg-[var(--p-action)]"
+              />
+            ) : null}
+          </button>
+
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
           <ThemeSwitcher />
@@ -674,6 +801,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           >
             知道了
           </button>
+        </div>
+      ) : null}
+
+      {journalNarrowNotice && !focusMode ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--line)] bg-[var(--warn-bg)] px-4 py-1.5 text-[12px] text-[var(--warn-ink)]"
+        >
+          {journalNarrowNotice}
         </div>
       ) : null}
 
@@ -933,6 +1069,60 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             />
           ) : null}
         </main>
+
+        {/* V2 阶段二：右侧推挤式可折叠「手账」边栏（专注模式自动隐退，退出精准还原） */}
+        {!focusMode && journalOpen ? (
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="调节手账面板宽度"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setJournalResizing(true);
+                const startX = e.clientX;
+                const startWidth = useJournalStore.getState().prefs.width;
+                const onMove = (ev: MouseEvent) => {
+                  const nextW = startWidth + (startX - ev.clientX);
+                  setJournalWidth(nextW, false);
+                };
+                const onUp = () => {
+                  setJournalResizing(false);
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                  setJournalWidth(useJournalStore.getState().prefs.width, true);
+                };
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+              }}
+              className="group relative flex w-[9px] shrink-0 cursor-col-resize items-center justify-center bg-transparent"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'pointer-events-none h-full w-px transition-colors duration-150',
+                  journalResizing
+                    ? 'bg-[var(--p-action)]'
+                    : 'bg-[var(--line)] group-hover:bg-[var(--p-action)]',
+                )}
+              />
+              <span
+                aria-hidden
+                className={cn(
+                  'pointer-events-none absolute h-7 w-[3px] rounded-full bg-[var(--p-action)] transition-opacity duration-150',
+                  journalResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-85',
+                )}
+              />
+            </div>
+            <aside
+              aria-label="手账"
+              style={{ width: `${journalPrefs.width}px` }}
+              className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--sidebar)]"
+            >
+              <JournalPanel onClose={() => setJournalOpen(false)} />
+            </aside>
+          </>
+        ) : null}
       </div>
 
       {focusMode ? null : (

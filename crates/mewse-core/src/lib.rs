@@ -13,6 +13,7 @@ pub mod error;
 pub mod export;
 pub mod fonts;
 pub mod fs;
+pub mod journal;
 pub mod search;
 pub mod snapshot;
 pub mod stats;

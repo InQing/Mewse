@@ -89,3 +89,13 @@ export function formatForPure(title: string, content: string, includeTitle: bool
   }
   return `${cleanTitle}\n\n${normalized}`;
 }
+
+/**
+ * 在已格式化的章节文本末尾附加「作者的话」（与 Rust 端 `append_author_note` 保持逐字一致）。
+ */
+export function appendAuthorNote(body: string, authorNote: string): string {
+  const note = authorNote.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!note) return body;
+  if (!body) return `作者的话：\n${note}`;
+  return `${body}\n\n---\n作者的话：\n${note}`;
+}

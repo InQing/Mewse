@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::meta::{
     is_reserved_entry, BookLayout, BookMeta, BookStatus, Cover, DocNode, DRAFTS_DIR_NAME,
-    META_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
+    JOURNAL_DIR_NAME, META_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
 };
 use crate::config::workspace::{ensure_mewse_dir, WorkspaceState};
 use crate::error::{io_err, MewseError, Result};
@@ -406,11 +406,12 @@ pub fn current_time_ms() -> i64 {
 }
 
 /// 保留目录常量重导出，便于 IPC 层做展示过滤。
-pub const RESERVED_DIRS: [&str; 4] = [
+pub const RESERVED_DIRS: [&str; 5] = [
     DRAFTS_DIR_NAME,
     META_DIR_NAME,
     TRASH_DIR_NAME,
     WORLDBOOK_DIR_NAME,
+    JOURNAL_DIR_NAME,
 ];
 
 #[cfg(test)]

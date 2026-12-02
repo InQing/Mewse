@@ -138,6 +138,16 @@ export interface StudioPrefs {
   entityHighlight: boolean;
 }
 
+export type JournalTab = 'annotations' | 'foreshadows' | 'notes' | 'check';
+
+export interface JournalPrefs {
+  open: boolean;
+  width: number;
+  activeTab: JournalTab;
+  showAnnotations: boolean;
+  showForeshadows: boolean;
+}
+
 export interface AppConfig {
   schemaVersion: number;
   deviceId: string;
@@ -149,6 +159,7 @@ export interface AppConfig {
   publishPreset: PublishPreset;
   window: WindowState;
   studioPrefs?: StudioPrefs;
+  journalPrefs?: JournalPrefs;
 }
 
 /* ------------------------------------------------------------------ *
@@ -609,6 +620,8 @@ export interface ExportChapterInput {
   preset: PublishPreset;
   includeTitleInPure: boolean;
   targetPath: string;
+  authorNote?: string | null;
+  includeAuthorNote?: boolean;
 }
 
 export interface ExportChapterResult {
@@ -1101,3 +1114,86 @@ export interface StudioDragEndResult {
 }
 
 export type StudioResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/* ------------------------------------------------------------------ *
+ * V2 阶段二：手账与修稿辅助（批注 / 伏笔 / 灵感 / 作话 / 体检忽略词）
+ * ------------------------------------------------------------------ */
+
+export interface TextAnchor {
+  docId: string;
+  kind: 'range' | 'paragraph';
+  quote: string;
+  prefix: string;
+  suffix: string;
+  start: number;
+  end: number;
+  orphaned: boolean;
+}
+
+export type AnnotationType = 'fix' | 'check' | 'note';
+
+export interface AnnotationItem {
+  id: string;
+  docId: string;
+  type: AnnotationType;
+  content: string;
+  anchor: TextAnchor;
+  resolved: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ForeshadowStatus = 'open' | 'resolved' | 'setup';
+export type ForeshadowAnchorRole = 'plant' | 'hint' | 'payoff';
+
+export interface ForeshadowAnchor {
+  id: string;
+  role: ForeshadowAnchorRole;
+  note: string;
+  anchor: TextAnchor;
+  createdAt: number;
+}
+
+export interface ForeshadowItem {
+  id: string;
+  title: string;
+  truth: string;
+  status: ForeshadowStatus;
+  arcTag: string;
+  notes: string;
+  anchors: ForeshadowAnchor[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface NoteItem {
+  id: string;
+  text: string;
+  tags: string[];
+  pinned: boolean;
+  used: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ChapterJournalMeta {
+  schemaVersion: number;
+  docId: string;
+  authorNote: string | null;
+  chapterSummary: string | null;
+  updatedAt: number;
+}
+
+export interface CheckPrefs {
+  schemaVersion: number;
+  ignoredWords: string[];
+}
+
+export interface JournalData {
+  schemaVersion: number;
+  annotations: AnnotationItem[];
+  foreshadows: ForeshadowItem[];
+  notes: NoteItem[];
+  chapters: Record<string, ChapterJournalMeta>;
+  checkPrefs: CheckPrefs;
+}

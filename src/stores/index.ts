@@ -24,8 +24,9 @@ import {
   updateTheme,
   updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
-import { useSyncStore } from '@/stores/sync';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
+import { useSyncStore } from '@/stores/sync';
 import type {
   AppConfig,
   BookStatus,
@@ -172,6 +173,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     get().applyThemeToDom(theme);
     applyTypographyToDom(typography, get().systemFonts);
     useStudioStore.getState().applyPrefsFromConfig(config.studioPrefs);
+    useJournalStore.getState().applyPrefsFromConfig(config.journalPrefs);
     set({ config, theme, typography, publishPreset });
   },
 

@@ -1,8 +1,8 @@
 import {
   ChevronDown,
   ChevronRight,
+  FilePenLine,
   FolderOpen,
-  Lightbulb,
   MoreHorizontal,
   Plus,
   Trash2,
@@ -23,7 +23,7 @@ import type { DocNode, TreeVolume } from '@/types/ipc';
 
 /**
  * 左侧三段式目录树（UI 设计 §4.3）：
- * 1. 灵感与草稿箱（固定置顶）；2. 卷 → 章两级正文树；3. 回收站（固定置底）。
+ * 1. 草稿箱（固定置顶）；2. 卷 → 章两级正文树；3. 回收站（固定置底）。
  *
  * 不展示数量角标；当前文档以柔和高亮底色 + 轻量指示点标记。
  * 新建、重命名、移动、删除通过明确的添加入口与上下文菜单完成，拖拽只作为效率增强。
@@ -91,7 +91,7 @@ export function WorkbenchTree() {
       volumeId,
       volumeTitle:
         parentType === 'drafts'
-          ? '灵感与草稿箱'
+          ? '草稿箱'
           : (tree.volumes.find((volume) => volume.volumeId === volumeId)?.title ?? '新章节'),
     });
   };
@@ -124,7 +124,7 @@ export function WorkbenchTree() {
 
       {/* 中段：草稿箱 + 卷章树，可滚动 */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {/* 灵感与草稿箱（固定置顶） */}
+        {/* 草稿箱（固定置顶） */}
         <section
           className={cn(
             'mb-1 rounded-md transition-colors',
@@ -142,8 +142,8 @@ export function WorkbenchTree() {
           }}
         >
           <SectionHeader
-            icon={<Lightbulb className="size-3.5" aria-hidden />}
-            title="灵感与草稿箱"
+            icon={<FilePenLine className="size-3.5" aria-hidden />}
+            title="草稿箱"
             collapsed={draftsCollapsed}
             onToggle={toggleDrafts}
             onAdd={() => requestDocTitle('drafts', null)}

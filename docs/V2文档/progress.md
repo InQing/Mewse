@@ -9,7 +9,7 @@
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
 | 阶段一：设定台（Studio） | 世界书 · 人物卡与关系网 · 大纲与多时间线 · 正文轻联动 · 三端流转与云同步 | **已完成并验收** | 2026-12-01 |
-| 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **S2-1 原型已验收放行（待启动 S2-2）** | — |
+| 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **S2-2 已完成并验证（待启动 S2-3）** | — |
 
 ---
 
@@ -76,8 +76,8 @@
 | 步骤 | 阶段名称 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
 | **S2-1** | UI 原型改造与视觉定稿 | **已完成并经用户确认放行** | 2026-12-02 |
-| **S2-2** | 数据底座、右键菜单、「手账」容器、「作者的话」与「草稿箱/灵感」 | **待开始** | — |
-| **S2-3** | 正文软锚定引擎、轻量化批注（含脂批）与伏笔同线串联 | 未开始 | — |
+| **S2-2** | 数据底座、右键菜单、「手账」容器、「作者的话」与「草稿箱/灵感」 | **已完成并验证** | 2026-12-02 |
+| **S2-3** | 正文软锚定引擎、轻量化批注（含脂批）与伏笔同线串联 | **待开始** | — |
 | **S2-4** | 纯本地写作体检、设定联动反查、云端双向同步与封版验收 | 未开始 | — |
 
 ### S2-1：UI 原型改造与视觉定稿（已完成）
@@ -92,3 +92,32 @@
 ### S2-1 验证结果
 
 - **无头 Chrome 逐屏与全主题回归自检**：21 项核心交互与状态断言全部 `[PASS]`，**0 控制台报错、0 运行时异常**；已人工逐图复查全部 6 套护眼主题及「灵感」页签、右键菜单、伏笔足迹链、体检高亮、设定改名预览弹窗截图，经用户确认放行并完成提交（`07a2350`）。
+
+### S2-2：数据底座、专属右键菜单、「手账」容器、「作者的话」与「草稿箱/灵感」（已完成）
+
+- **Rust 内核底座与全局配置**（`crates/mewse-core`）
+  - 新增 `crates/mewse-core/src/journal/`（`types.rs`、`store.rs`、`mod.rs`）：实现按 `(workspaceRoot, bookId)` 串行加锁的 `JournalCoordinator`、`_journal/` 目录惰性读取（旧作品零磁盘污染）、`fs::atomic_write` + `EchoGuard` 原子落盘、`validate_journal_id` 路径穿越校验，覆盖 `annotations.json`、`foreshadows.json`、`notes.json`、`chapters/<docId>.json`（承载 `authorNote` 并预留 V3 `chapterSummary` 槽位）及 `check_prefs.json`。
+  - 在 `book/meta.rs`、`book/mod.rs`、`book/library.rs`、`watcher/mod.rs` 注册并隔离 `JOURNAL_DIR_NAME`（`_journal`），保持 `DRAFTS_DIR_NAME`（`00_灵感与草稿箱`）物理向后兼容。
+  - 在 `config/app.rs` 扩展 `JournalPrefs`（`open`、`width` 钳位 `[280, 480]`、`activeTab`、`showAnnotations`、`showForeshadows`），兼容旧版 `app_config.json` 字段缺失。
+  - 在 `export/mod.rs` 扩展 `ExportChapterInput` 与 `append_author_note` 支持导出副本可选附带「作者的话」，并严格保证回执 `word_count` 只统计纯正文。
+- **Tauri IPC 与前端状态契约**（`src-tauri/src/journal_ipc.rs`、`lib.rs`、`src/types/ipc.ts`、`src/services/ipc.ts`、`src/services/demo.ts`、`src/stores/journal.ts`）
+  - 注册 7 个手账与偏好 IPC 命令，对齐前端强类型契约与浏览器预览模式 `localStorage` 持久化；在 `useJournalStore` 中实现 350ms 防抖写盘、结构操作即时落盘与切章/关书/关窗强刷盘。
+  - 将 S2-1 定稿的 6 套护眼主题专属阶段二色板完整同步至 `src/styles/tokens.css`。
+- **专属主题右键菜单与划词浮条下线**（`src/components/workbench/editor-context-menu.tsx`、`editor-pane.tsx`、`workbench-page.tsx`）
+  - 下线阶段一自动弹出的 `BubbleMenuSlot` 划词气泡；全面接管编辑器与工作台右键事件，屏蔽原生白色菜单（保留 `F12`）。
+  - 自绘主题适配右键菜单支持「命中设定词顶部快捷项 / 有选区创作+编辑组 / 无选区光标处创作+编辑组 / 专注模式基础编辑组」，右键纯文本粘贴复用 `purifyPastedLines` + `buildPastedSlice`，场景分割线复用 `sceneDivider` schema。
+- **右侧「手账」容器、「作者的话」与「草稿箱/灵感」闭环**（`src/components/journal/`、`src/components/workbench/author-note-card.tsx`、`export-chapter-modal.tsx`、`src/utils/journalLayout.ts`）
+  - 顶栏紧邻「设定台」新增「手账」入口（快捷键 `Ctrl/Cmd + Shift + J`，含排除 `脂批` 的未解决待办状态点）；右侧推挤式可调宽边栏接入 `evaluateJournalSpace` 窄窗口自动折叠目录与最小主画布防挤压守卫，支持 `F11`/`Esc` 专注模式精准隐退与还原。
+  - 交付「灵感」页签闭环（回车速记带中文 IME 防误触、`#标签` 提取筛选、置顶排序、勾选已使用自动归拢折叠与删除）。
+  - 交付零占位章末「作者的话」卡片与导出联动（「单独复制作者的话」及默认不勾选的可选附带导出），并将 UI 层「灵感与草稿箱」统一更名聚焦为「草稿箱」。
+
+### S2-2 验证结果
+
+1. **Rust 格式化、静态检查与测试**
+   - `cargo fmt --all -- --check`：通过
+   - `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+   - `cargo test -p mewse-core`：全部通过（177 个单元测试 + `m1_lifecycle` 4、`m2_workbench` 3、`m3_editor_pipeline` 1、`m5_stress_and_wps` 2、`m5_sync_and_watcher` 3、`v2_studio` 1 均全绿）
+2. **前端类型、构建与单元测试**
+   - `pnpm typecheck`：通过
+   - `pnpm build`：通过（2372 modules transformed）
+   - `pnpm test`：19 个测试文件、89 项测试全部通过（新增 `journalStore.test.ts`、`journalLayout.test.ts` 及 `publishFormat.test.ts` 作话用例）

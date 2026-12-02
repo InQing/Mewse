@@ -1,7 +1,13 @@
 import type { Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { EditorContent } from '@tiptap/react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { AuthorNoteCard } from '@/components/workbench/author-note-card';
+import {
+  EditorContextMenu,
+  type EditorContextMenuState,
+} from '@/components/workbench/editor-context-menu';
 import {
   createMewseEditor,
   refreshEntityDecorations,
@@ -17,14 +23,15 @@ import {
   syncWholeDocument,
   type SessionSyncPayload,
 } from '@/editor/extensions/sessionSync';
-import { BubbleMenuSlot } from '@/editor/extensions/slots/bubble-menu-slot';
-import type { BubbleMenuAction } from '@/editor/extensions/slots/types';
+import { buildPastedSlice, purifyPastedLines } from '@/editor/serializer';
 import { EntityHoverCard, type EntityHoverState } from '@/components/workbench/entity-hover-card';
 import { IncrementalWordCounter } from '@/editor/wordCount';
 import { toast, useSettingsStore } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore, type EntityDictionaryItem } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
+import { isMacPlatform } from '@/utils/shortcuts';
 
 /**
  * 单个写作画布（M4 由 M3 的 `ChapterEditor` 泛化而来）。
@@ -84,9 +91,14 @@ export function EditorPane({
   const focusMode = useWorkbenchStore((state) => state.focusMode);
   const entityHighlightEnabled = useStudioStore((state) => state.prefs.entityHighlight);
   const dictionaryVersion = useStudioStore((state) => state.dictionaryVersion);
+  const tree = useWorkbenchStore((state) => state.tree);
+  const isChapter = Boolean(
+    tree?.volumes.some((vol) => vol.chapters.some((ch) => ch.docId === docId)),
+  );
 
   const [editor, setEditor] = useState<Editor | null>(null);
   const [entityHover, setEntityHover] = useState<EntityHoverState | null>(null);
+  const [contextMenu, setContextMenu] = useState<EditorContextMenuState | null>(null);
   const hoverShowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -263,42 +275,6 @@ export function EditorPane({
     };
   }, []);
 
-  const bubbleActions = useMemo<BubbleMenuAction[]>(
-    () => [
-      {
-        id: 'add-world',
-        label: '收录至世界书',
-        onSelect: (selectedText: string) => {
-          void (async () => {
-            const studio = useStudioStore.getState();
-            await studio.openAt({ tab: 'world' });
-            const createdId = await studio.createWorldEntry(selectedText);
-            if (createdId) {
-              await studio.openAt({ tab: 'world', entryId: createdId });
-            }
-            toast(`已收录「${selectedText}」至世界书`, 'success');
-          })();
-        },
-      },
-      {
-        id: 'add-character',
-        label: '新建人物卡',
-        onSelect: (selectedText: string) => {
-          void (async () => {
-            const studio = useStudioStore.getState();
-            await studio.openAt({ tab: 'character', charSub: 'profiles' });
-            const createdId = await studio.createCharacter(selectedText);
-            if (createdId) {
-              await studio.openAt({ tab: 'character', charSub: 'profiles', charId: createdId });
-            }
-            toast(`已新建人物卡「${selectedText}」`, 'success');
-          })();
-        },
-      },
-    ],
-    [],
-  );
-
   const handleOpenHoverDetail = (info: EntityDictionaryItem) => {
     setEntityHover(null);
     const studio = useStudioStore.getState();
@@ -307,6 +283,120 @@ export function EditorPane({
     } else {
       void studio.openAt({ tab: 'character', charSub: 'profiles', charId: info.id });
     }
+  };
+
+  const writeClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {
+      // 回落到 execCommand
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleEditorContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setEntityHover(null);
+    if (!editor || editor.isDestroyed) return;
+
+    const { from, to, empty } = editor.state.selection;
+    const selectedText = empty ? '' : editor.state.doc.textBetween(from, to, '\n');
+
+    let hitEntity: EntityDictionaryItem | null = null;
+    if (entityHighlightEnabled && !focusMode) {
+      const hitEl = (event.target as HTMLElement | null)?.closest('.mewse-entity-hit') as HTMLElement | null;
+      const kind = hitEl?.dataset.entityKind;
+      const entityId = hitEl?.dataset.entityId;
+      if (kind && entityId) {
+        hitEntity =
+          useStudioStore
+            .getState()
+            .getEntityDictionary()
+            .find((item) => item.kind === kind && item.id === entityId) ?? null;
+      }
+    }
+
+    setContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      hasSelection: !empty && selectedText.trim().length > 0,
+      selectedText,
+      isChapter,
+      hasAuthorNote: useJournalStore.getState().hasAuthorNote(docId),
+      focusMode,
+      hitEntity,
+    });
+  };
+
+  const handleContextInsertDivider = () => {
+    if (!editor || editor.isDestroyed) return;
+    const { state, view } = editor;
+    const dividerType = state.schema.nodes.sceneDivider;
+    const paragraphType = state.schema.nodes.paragraph;
+    if (!dividerType || !paragraphType) return;
+
+    const { $from } = state.selection;
+    const blockEnd = $from.parent.type.name === 'paragraph' ? $from.after($from.depth) : state.selection.to;
+    const tr = state.tr.insert(blockEnd, [dividerType.create(), paragraphType.create()]);
+    const nextCursorPos = Math.min(blockEnd + 2, tr.doc.content.size);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(nextCursorPos)));
+    view.dispatch(tr.scrollIntoView());
+    editor.commands.focus();
+  };
+
+  const handleContextCut = () => {
+    if (!editor || editor.isDestroyed) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    const text = editor.state.doc.textBetween(from, to, '\n');
+    void writeClipboard(text);
+    editor.chain().focus().deleteSelection().run();
+  };
+
+  const handleContextCopy = () => {
+    if (!editor || editor.isDestroyed) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    const text = editor.state.doc.textBetween(from, to, '\n');
+    void writeClipboard(text);
+  };
+
+  const handleContextPaste = () => {
+    if (!editor || editor.isDestroyed) return;
+    const hint = isMacPlatform() ? '⌘V' : 'Ctrl+V';
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      toast(`当前环境不支持右键读取剪贴板，请使用 ${hint} 粘贴`, 'info');
+      return;
+    }
+    void navigator.clipboard
+      .readText()
+      .then((raw) => {
+        if (!raw || !editor || editor.isDestroyed) return;
+        const lines = purifyPastedLines(raw);
+        const slice = buildPastedSlice(lines, editor.state.schema);
+        if (!slice) return;
+        const tr = editor.state.tr.replaceSelection(slice).scrollIntoView();
+        editor.view.dispatch(tr);
+        editor.commands.focus();
+      })
+      .catch(() => {
+        toast(`剪贴板权限受限，请使用 ${hint} 粘贴`, 'info');
+      });
   };
 
   const handleEditorMouseOver = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -484,12 +574,55 @@ export function EditorPane({
           ) : null}
         </div>
 
-        <div onMouseOver={handleEditorMouseOver} onMouseOut={handleEditorMouseOut}>
+        <div
+          onMouseOver={handleEditorMouseOver}
+          onMouseOut={handleEditorMouseOut}
+          onContextMenu={handleEditorContextMenu}
+        >
           <EditorContent editor={editor} />
         </div>
 
-        {/* V2 正文选中一键收录至世界书 / 新建人物卡 */}
-        <BubbleMenuSlot editor={editor} actions={bubbleActions} disabled={focusMode} />
+        {/* 专属主题右键菜单（全面替代原生菜单与自动划词浮条） */}
+        <EditorContextMenu
+          menu={contextMenu}
+          onClose={() => setContextMenu(null)}
+          onViewEntity={handleOpenHoverDetail}
+          onAddAnnotation={() => toast('批注与正文软锚定将在下一阶段（S2-3）开放', 'info')}
+          onAddForeshadow={() => toast('伏笔挂接与足迹链将在下一阶段（S2-3）开放', 'info')}
+          onAddToWorld={(term) => {
+            void (async () => {
+              const studio = useStudioStore.getState();
+              await studio.openAt({ tab: 'world' });
+              const createdId = await studio.createWorldEntry(term);
+              if (createdId) {
+                await studio.openAt({ tab: 'world', entryId: createdId });
+              }
+              toast(`已收录「${term}」至世界书`, 'success');
+            })();
+          }}
+          onAddCharacter={(term) => {
+            void (async () => {
+              const studio = useStudioStore.getState();
+              await studio.openAt({ tab: 'character', charSub: 'profiles' });
+              const createdId = await studio.createCharacter(term);
+              if (createdId) {
+                await studio.openAt({ tab: 'character', charSub: 'profiles', charId: createdId });
+              }
+              toast(`已新建人物卡「${term}」`, 'success');
+            })();
+          }}
+          onInsertAuthorNote={() => {
+            if (!isChapter) return;
+            void useJournalStore.getState().insertAuthorNote(docId);
+          }}
+          onInsertDivider={handleContextInsertDivider}
+          onCut={handleContextCut}
+          onCopy={handleContextCopy}
+          onPaste={handleContextPaste}
+          onSelectAll={() => {
+            editor?.chain().focus().selectAll().run();
+          }}
+        />
 
         {/* 正文词条悬停速览浮卡 */}
         <EntityHoverCard
@@ -503,6 +636,9 @@ export function EditorPane({
           }}
           onOpenDetail={handleOpenHoverDetail}
         />
+
+        {/* V2-S2-FR-5.1：零占位章末「作者的话」（仅主写栏正文卷章节且已插入时渲染） */}
+        <AuthorNoteCard docId={docId} visible={pane === 'main' && isChapter} />
 
         <div className="mt-14 flex items-center justify-center gap-2 opacity-45" aria-hidden>
           <span className="size-1 rounded-full bg-[var(--muted)]" />

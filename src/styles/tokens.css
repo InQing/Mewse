@@ -79,6 +79,30 @@
   --shadow: 0 16px 56px #3a2a1816, 0 2px 12px #3a2a180a;
   --shadow-card: 0 8px 24px #3a2a180d;
 
+  /* —— 阶段二：旧日书店专属色板（暖棉纸 × 焦糖麦金 / 松烟青黛 / 宣纸朱砂；烟梅伏笔）—— */
+  --ann-fix-bg: rgba(182, 122, 48, 0.16);
+  --ann-fix-border: #a86b24;
+  --ann-fix-ink: #804d16;
+  --ann-check-bg: rgba(74, 114, 116, 0.14);
+  --ann-check-border: #487376;
+  --ann-check-ink: #35585b;
+  --ann-note-bg: rgba(168, 86, 68, 0.13);
+  --ann-note-border: #a45443;
+  --ann-note-ink: #823c2e;
+  --fs-open-bg: rgba(136, 94, 82, 0.11);
+  --fs-open-line: rgba(156, 86, 56, 0.62);
+  --fs-open-ink: #9c5638;
+  --fs-resolved-bg: #ebe5da;
+  --fs-resolved-ink: #8b7f70;
+  --fs-setup-bg: rgba(120, 107, 92, 0.12);
+  --fs-setup-line: rgba(120, 107, 92, 0.48);
+  --fs-setup-ink: #726455;
+  --check-hit-bg: rgba(182, 122, 48, 0.22);
+  --check-hit-border: rgba(156, 86, 56, 0.48);
+  --warn-bg: #f6ead6;
+  --warn-border: #d9b583;
+  --warn-ink: #7d4c17;
+
   /* —— 正文排版（由设置面板实时覆盖）—— */
   --font-size: 19px;
   --line-height: 2;
@@ -133,6 +157,30 @@ html[data-theme='white'] {
   --indicator-glow: none;
   --shadow: 0 16px 56px #182c4814, 0 2px 12px #182c480a;
   --shadow-card: 0 8px 24px #182c480b;
+
+  /* —— 晴日明窗专属色板（清透纯白 × 晴空淡麦 / 湖水绀青 / 雾霭堇紫；青碧伏笔）—— */
+  --ann-fix-bg: rgba(194, 138, 56, 0.14);
+  --ann-fix-border: #b47c2a;
+  --ann-fix-ink: #875917;
+  --ann-check-bg: rgba(47, 93, 140, 0.12);
+  --ann-check-border: #2f5d8c;
+  --ann-check-ink: #244b74;
+  --ann-note-bg: rgba(128, 92, 152, 0.12);
+  --ann-note-border: #7d5996;
+  --ann-note-ink: #64437a;
+  --fs-open-bg: rgba(48, 122, 118, 0.10);
+  --fs-open-line: rgba(42, 116, 112, 0.58);
+  --fs-open-ink: #2a7470;
+  --fs-resolved-bg: #edf1f5;
+  --fs-resolved-ink: #7f8d9c;
+  --fs-setup-bg: rgba(100, 116, 139, 0.11);
+  --fs-setup-line: rgba(100, 116, 139, 0.46);
+  --fs-setup-ink: #5a6a7e;
+  --check-hit-bg: rgba(47, 93, 140, 0.17);
+  --check-hit-border: rgba(47, 93, 140, 0.45);
+  --warn-bg: #f4f6fb;
+  --warn-border: #bfd0e4;
+  --warn-ink: #29537d;
 }
 
 /* —— 日间 3：林荫小道（公园树荫长椅与深青松绿）—— */
@@ -180,6 +228,30 @@ html[data-theme='green'] {
   --indicator-glow: none;
   --shadow: 0 16px 56px #1d352414, 0 2px 12px #1d35240a;
   --shadow-card: 0 8px 24px #1d35240b;
+
+  /* —— 林荫小道专属色板（树荫浅翠 × 林隙暖叶金 / 溪涧松青 / 柔陶苔莓；深翠伏笔）—— */
+  --ann-fix-bg: rgba(164, 136, 54, 0.16);
+  --ann-fix-border: #927728;
+  --ann-fix-ink: #6b5617;
+  --ann-check-bg: rgba(47, 107, 85, 0.14);
+  --ann-check-border: #2f6b55;
+  --ann-check-ink: #225442;
+  --ann-note-bg: rgba(146, 96, 86, 0.14);
+  --ann-note-border: #8d5c52;
+  --ann-note-ink: #72453c;
+  --fs-open-bg: rgba(54, 114, 98, 0.12);
+  --fs-open-line: rgba(47, 107, 85, 0.62);
+  --fs-open-ink: #2f6b55;
+  --fs-resolved-bg: #e4eae2;
+  --fs-resolved-ink: #7a8d7e;
+  --fs-setup-bg: rgba(92, 112, 97, 0.12);
+  --fs-setup-line: rgba(92, 112, 97, 0.48);
+  --fs-setup-ink: #546859;
+  --check-hit-bg: rgba(47, 107, 85, 0.19);
+  --check-hit-border: rgba(47, 107, 85, 0.46);
+  --warn-bg: #e7f0e4;
+  --warn-border: #afc7ab;
+  --warn-ink: #275845;
 }
 
 /* —— 夜间 1：冷月海港（澄澈深海夜色与冷月银蓝）—— */
@@ -227,6 +299,30 @@ html[data-theme='dark'] {
   --indicator-glow: 0 0 6px rgba(120, 169, 219, 0.58);
   --shadow: 0 18px 60px #06091070, 0 2px 14px #06091045;
   --shadow-card: 0 10px 28px #06091048;
+
+  /* —— 冷月海港专属色板（深海夜色 × 雾港沙金 / 冰海月蓝 / 暗夜藕荷；潮汐青碧伏笔）—— */
+  --ann-fix-bg: rgba(198, 162, 104, 0.16);
+  --ann-fix-border: #c9a66b;
+  --ann-fix-ink: #dfbe87;
+  --ann-check-bg: rgba(104, 158, 214, 0.17);
+  --ann-check-border: #6ea4dc;
+  --ann-check-ink: #9cc4ec;
+  --ann-note-bg: rgba(152, 134, 198, 0.17);
+  --ann-note-border: #9a89c7;
+  --ann-note-ink: #bfb0e6;
+  --fs-open-bg: rgba(96, 166, 168, 0.14);
+  --fs-open-line: rgba(114, 184, 186, 0.62);
+  --fs-open-ink: #84c5c7;
+  --fs-resolved-bg: #202833;
+  --fs-resolved-ink: #71849c;
+  --fs-setup-bg: rgba(132, 150, 173, 0.14);
+  --fs-setup-line: rgba(132, 150, 173, 0.46);
+  --fs-setup-ink: #94a6be;
+  --check-hit-bg: rgba(120, 169, 219, 0.22);
+  --check-hit-border: rgba(120, 169, 219, 0.56);
+  --warn-bg: #202a38;
+  --warn-border: #486382;
+  --warn-ink: #a8cef0;
 }
 
 /* —— 夜间 2：琥珀书房（深胡桃暖炭与温润琥珀台灯）—— */
@@ -274,6 +370,30 @@ html[data-theme='rain'] {
   --indicator-glow: 0 0 7px rgba(214, 158, 84, 0.6);
   --shadow: 0 18px 60px #0b080578, 0 2px 14px #0b08054c;
   --shadow-card: 0 10px 28px #0b080550;
+
+  /* —— 琥珀书房专属色板（深胡桃炭 × 温润琥珀 / 古铜苔青 / 红茶陶土；暖铜蜜褐伏笔）—— */
+  --ann-fix-bg: rgba(214, 158, 84, 0.18);
+  --ann-fix-border: #d69e54;
+  --ann-fix-ink: #e7bc7e;
+  --ann-check-bg: rgba(118, 164, 138, 0.16);
+  --ann-check-border: #7aa68d;
+  --ann-check-ink: #a0c7b0;
+  --ann-note-bg: rgba(198, 118, 96, 0.17);
+  --ann-note-border: #c97b65;
+  --ann-note-ink: #e29f8d;
+  --fs-open-bg: rgba(196, 138, 76, 0.14);
+  --fs-open-line: rgba(214, 158, 84, 0.62);
+  --fs-open-ink: #dfb06c;
+  --fs-resolved-bg: #2c2722;
+  --fs-resolved-ink: #897f72;
+  --fs-setup-bg: rgba(159, 149, 136, 0.14);
+  --fs-setup-line: rgba(159, 149, 136, 0.46);
+  --fs-setup-ink: #b0a596;
+  --check-hit-bg: rgba(214, 158, 84, 0.24);
+  --check-hit-border: rgba(214, 158, 84, 0.56);
+  --warn-bg: #2f2619;
+  --warn-border: #725932;
+  --warn-ink: #e8be7d;
 }
 
 /* —— 夜间 3：午夜剧场（深烟紫丝绒幕布与柔雾丁香）—— */
@@ -321,6 +441,30 @@ html[data-theme='theater'] {
   --indicator-glow: 0 0 7px rgba(178, 145, 207, 0.58);
   --shadow: 0 18px 60px #09060f78, 0 2px 14px #09060f4a;
   --shadow-card: 0 10px 28px #09060f50;
+
+  /* —— 午夜剧场专属色板（深烟紫丝绒 × 柔光香槟金 / 暮幕烟蓝 / 丝绒暮梅；丁香伏笔）—— */
+  --ann-fix-bg: rgba(208, 168, 114, 0.17);
+  --ann-fix-border: #d0a872;
+  --ann-fix-ink: #e5c393;
+  --ann-check-bg: rgba(136, 160, 208, 0.17);
+  --ann-check-border: #88a0d0;
+  --ann-check-ink: #b0c3eb;
+  --ann-note-bg: rgba(196, 126, 164, 0.17);
+  --ann-note-border: #c47ea4;
+  --ann-note-ink: #dfa5c5;
+  --fs-open-bg: rgba(178, 145, 207, 0.15);
+  --fs-open-line: rgba(178, 145, 207, 0.66);
+  --fs-open-ink: #c5a6df;
+  --fs-resolved-bg: #2b2636;
+  --fs-resolved-ink: #847896;
+  --fs-setup-bg: rgba(153, 142, 168, 0.14);
+  --fs-setup-line: rgba(153, 142, 168, 0.46);
+  --fs-setup-ink: #aea2be;
+  --check-hit-bg: rgba(178, 145, 207, 0.24);
+  --check-hit-border: rgba(178, 145, 207, 0.56);
+  --warn-bg: #2b2333;
+  --warn-border: #66527c;
+  --warn-ink: #cfb7e6;
 }
 
 /* ==========================================================================

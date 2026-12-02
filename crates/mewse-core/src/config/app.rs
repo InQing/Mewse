@@ -226,6 +226,56 @@ impl StudioPrefs {
     }
 }
 
+fn default_journal_width() -> u32 {
+    348
+}
+
+fn default_journal_tab() -> String {
+    "annotations".to_string()
+}
+
+/// V2 阶段二「手账」右侧面板偏好与正文视觉装饰开关（Level 1 本机持久化）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct JournalPrefs {
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default = "default_journal_width")]
+    pub width: u32,
+    #[serde(default = "default_journal_tab")]
+    pub active_tab: String,
+    #[serde(default = "default_true")]
+    pub show_annotations: bool,
+    #[serde(default = "default_true")]
+    pub show_foreshadows: bool,
+}
+
+impl Default for JournalPrefs {
+    fn default() -> Self {
+        Self {
+            open: false,
+            width: default_journal_width(),
+            active_tab: default_journal_tab(),
+            show_annotations: true,
+            show_foreshadows: true,
+        }
+    }
+}
+
+impl JournalPrefs {
+    /// 钳位手账偏好至安全区间，非法页签回落到默认值。
+    pub fn normalized(mut self) -> Self {
+        self.width = self.width.clamp(280, 480);
+        if !matches!(
+            self.active_tab.as_str(),
+            "annotations" | "foreshadows" | "notes" | "check"
+        ) {
+            self.active_tab = default_journal_tab();
+        }
+        self
+    }
+}
+
 /// Level 1 全局配置。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -247,6 +297,8 @@ pub struct AppConfig {
     pub window: WindowState,
     #[serde(default)]
     pub studio_prefs: StudioPrefs,
+    #[serde(default)]
+    pub journal_prefs: JournalPrefs,
 }
 
 /// 允许的场景分割线发布输出样式。
@@ -296,6 +348,7 @@ impl AppConfig {
             publish_preset: PublishPreset::default(),
             window: WindowState::default(),
             studio_prefs: StudioPrefs::default(),
+            journal_prefs: JournalPrefs::default(),
         }
     }
 
@@ -313,6 +366,7 @@ impl AppConfig {
                 if !THEME_IDS.contains(&config.theme.as_str()) {
                     config.theme = default_theme();
                 }
+                config.journal_prefs = config.journal_prefs.normalized();
                 Ok(Some(config))
             }
             Err(err) => {
@@ -386,6 +440,11 @@ impl AppConfig {
     /// 更新设定台窗口与视图偏好。
     pub fn set_studio_prefs(&mut self, prefs: StudioPrefs) {
         self.studio_prefs = prefs.normalized();
+    }
+
+    /// 更新手账右侧边栏与正文装饰偏好。
+    pub fn set_journal_prefs(&mut self, prefs: JournalPrefs) {
+        self.journal_prefs = prefs.normalized();
     }
 }
 
@@ -579,5 +638,34 @@ mod tests {
         assert_eq!(config.studio_prefs.dock_width_pct, 72);
         assert_eq!(config.studio_prefs.float_w, 540);
         assert_eq!(config.studio_prefs.float_h, 2160);
+    }
+
+    #[test]
+    fn journal_prefs_default_and_clamp_legacy_config() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+        )
+        .unwrap();
+        let mut config = AppConfig::load(&path).unwrap().unwrap();
+        assert!(!config.journal_prefs.open);
+        assert_eq!(config.journal_prefs.width, 348);
+        assert_eq!(config.journal_prefs.active_tab, "annotations");
+        assert!(config.journal_prefs.show_annotations);
+        assert!(config.journal_prefs.show_foreshadows);
+
+        config.set_journal_prefs(JournalPrefs {
+            open: true,
+            width: 999,
+            active_tab: "bad-tab".into(),
+            show_annotations: false,
+            show_foreshadows: true,
+        });
+        assert!(config.journal_prefs.open);
+        assert_eq!(config.journal_prefs.width, 480);
+        assert_eq!(config.journal_prefs.active_tab, "annotations");
+        assert!(!config.journal_prefs.show_annotations);
     }
 }

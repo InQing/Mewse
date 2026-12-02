@@ -2,6 +2,7 @@
 
 mod editor_ipc;
 mod ipc;
+mod journal_ipc;
 mod snapshot_ipc;
 mod studio_ipc;
 mod sync_ipc;
@@ -17,6 +18,7 @@ use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
 use mewse_core::fs::echo_guard::normalize_watch_path;
+use mewse_core::journal::JournalCoordinator;
 use mewse_core::studio::StudioCoordinator;
 use mewse_core::sync::{build_cached_overview, SyncCoordinator, SyncOverview};
 use mewse_core::watcher::{ActiveBookWatcher, WatcherFsEventKind};
@@ -68,6 +70,7 @@ pub struct AppState {
     save_coordinator: Arc<SaveCoordinator>,
     sync_coordinator: Arc<SyncCoordinator>,
     studio_coordinator: Arc<StudioCoordinator>,
+    journal_coordinator: Arc<JournalCoordinator>,
     studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
     pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
     studio_close_allowed: Arc<AtomicBool>,
@@ -88,6 +91,7 @@ impl AppState {
             save_coordinator: Arc::new(SaveCoordinator::new()),
             sync_coordinator: Arc::new(SyncCoordinator::new()),
             studio_coordinator: Arc::new(StudioCoordinator::new()),
+            journal_coordinator: Arc::new(JournalCoordinator::new()),
             studio_window_ctx: Mutex::new(None),
             pending_studio_nav: Mutex::new(None),
             studio_close_allowed: Arc::new(AtomicBool::new(false)),
@@ -133,6 +137,10 @@ impl AppState {
 
     pub fn studio_coordinator(&self) -> Arc<StudioCoordinator> {
         self.studio_coordinator.clone()
+    }
+
+    pub fn journal_coordinator(&self) -> Arc<JournalCoordinator> {
+        self.journal_coordinator.clone()
     }
 
     pub fn studio_window_context(&self) -> Option<studio_ipc::StudioWindowContext> {
@@ -532,6 +540,13 @@ pub fn run() {
             studio_ipc::end_studio_window_drag_cmd,
             studio_ipc::start_studio_resize_cmd,
             studio_ipc::toggle_studio_maximize_cmd,
+            journal_ipc::load_journal_data_cmd,
+            journal_ipc::save_journal_annotations_cmd,
+            journal_ipc::save_journal_foreshadows_cmd,
+            journal_ipc::save_journal_notes_cmd,
+            journal_ipc::save_chapter_journal_meta_cmd,
+            journal_ipc::save_journal_check_prefs_cmd,
+            journal_ipc::update_journal_prefs_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

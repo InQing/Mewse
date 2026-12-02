@@ -1,0 +1,151 @@
+//! V2 阶段二「手账（Journal）」IPC 命令层。
+//!
+//! 职责边界：
+//! - 所有磁盘读写经 `JournalCoordinator` 下沉到 `mewse-core`；
+//! - 每次写盘均附带 `EchoGuard` 记录，避免 File Watcher 误判；
+//! - 偏好配置 `JournalPrefs` 持久化到 Level 1 `app_config.json`。
+
+use std::path::PathBuf;
+
+use mewse_core::book::library::current_time_ms;
+use mewse_core::config::app::{AppConfig, JournalPrefs};
+use mewse_core::error::MewseError;
+use mewse_core::journal::{AnnotationItem, CheckPrefs, ForeshadowItem, JournalData, NoteItem};
+
+use crate::ipc::IpcResult;
+use crate::AppState;
+
+fn join_err(err: tauri::Error) -> MewseError {
+    MewseError::internal_io(format!("后台任务执行失败：{err}"))
+}
+
+/// 读取作品级手账全部数据（旧作品无 `_journal/` 时返回默认空结构）。
+#[tauri::command]
+pub async fn load_journal_data_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    tauri::async_runtime::spawn_blocking(move || journal_coord.load(&root, &book_id))
+        .await
+        .map_err(join_err)?
+}
+
+/// 保存全书批注台账。
+#[tauri::command]
+pub async fn save_journal_annotations_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    annotations: Vec<AnnotationItem>,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        journal_coord.save_annotations(&root, &book_id, annotations, Some(&echo))
+    })
+    .await
+    .map_err(join_err)??;
+    Ok(outcome.data)
+}
+
+/// 保存全书伏笔台账。
+#[tauri::command]
+pub async fn save_journal_foreshadows_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    foreshadows: Vec<ForeshadowItem>,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        journal_coord.save_foreshadows(&root, &book_id, foreshadows, Some(&echo))
+    })
+    .await
+    .map_err(join_err)??;
+    Ok(outcome.data)
+}
+
+/// 保存作品级「灵感」列表。
+#[tauri::command]
+pub async fn save_journal_notes_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    notes: Vec<NoteItem>,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        journal_coord.save_notes(&root, &book_id, notes, Some(&echo))
+    })
+    .await
+    .map_err(join_err)??;
+    Ok(outcome.data)
+}
+
+/// 保存单章扩展元数据（承载「作者的话」，并完整保留 V3 `chapterSummary` 预留槽位）。
+#[tauri::command]
+pub async fn save_chapter_journal_meta_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    doc_id: String,
+    author_note: Option<String>,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        journal_coord.save_chapter_meta(
+            &root,
+            &book_id,
+            &doc_id,
+            author_note,
+            None,
+            current_time_ms(),
+            Some(&echo),
+        )
+    })
+    .await
+    .map_err(join_err)??;
+    Ok(outcome.data)
+}
+
+/// 保存作品级体检忽略词表。
+#[tauri::command]
+pub async fn save_journal_check_prefs_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    check_prefs: CheckPrefs,
+) -> IpcResult<JournalData> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        journal_coord.save_check_prefs(&root, &book_id, check_prefs, Some(&echo))
+    })
+    .await
+    .map_err(join_err)??;
+    Ok(outcome.data)
+}
+
+/// 持久化手账右侧面板与正文标记视觉开关偏好。
+#[tauri::command]
+pub async fn update_journal_prefs_cmd(
+    state: tauri::State<'_, AppState>,
+    prefs: JournalPrefs,
+) -> IpcResult<AppConfig> {
+    let mut config = state.config();
+    config.set_journal_prefs(prefs);
+    config.save(&state.config_path())?;
+    state.set_config(config.clone());
+    Ok(config)
+}

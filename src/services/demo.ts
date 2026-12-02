@@ -15,6 +15,8 @@ import type {
   HeatmapDay,
   HeatmapResult,
   ImportPreview,
+  JournalData,
+  JournalPrefs,
   SnapshotKind,
   SnapshotMeta,
   SyncOverview,
@@ -71,6 +73,13 @@ export const DEMO_CONFIG: AppConfig = {
     charSub: 'profiles',
     plotSub: 'outline',
     entityHighlight: true,
+  },
+  journalPrefs: {
+    open: false,
+    width: 348,
+    activeTab: 'notes',
+    showAnnotations: true,
+    showForeshadows: true,
   },
 };
 
@@ -265,7 +274,7 @@ export function demoTrash(): TrashListing {
         kind: 'draft',
         title: '废弃的开头',
         originalParentId: null,
-        originalParentTitle: '灵感与草稿箱',
+        originalParentTitle: '草稿箱',
         deletedAt: now - day * 40,
         expireAt: now + day * 140,
         wordCount: 460,
@@ -275,7 +284,7 @@ export function demoTrash(): TrashListing {
         remainingDays: 140,
         parentAvailable: false,
         parentInTrash: false,
-        location: '灵感与草稿箱',
+        location: '草稿箱',
       },
     ],
   };
@@ -685,6 +694,65 @@ export function demoStudioData(bookId: string): StudioData {
           },
         ],
       },
+    },
+  };
+}
+
+export const DEFAULT_DEMO_JOURNAL_PREFS: JournalPrefs = {
+  open: false,
+  width: 348,
+  activeTab: 'notes',
+  showAnnotations: true,
+  showForeshadows: true,
+};
+
+export function demoJournalData(bookId: string): JournalData {
+  if (bookId !== 'book-demo01') {
+    return {
+      schemaVersion: 1,
+      annotations: [],
+      foreshadows: [],
+      notes: [],
+      chapters: {},
+      checkPrefs: { schemaVersion: 1, ignoredWords: [] },
+    };
+  }
+  return {
+    schemaVersion: 1,
+    annotations: [],
+    foreshadows: [],
+    notes: [
+      {
+        id: 'note-demo-1',
+        text: '加一段雨棚滴水声压低情绪，比直接写沈舟紧张更自然',
+        tags: ['细节', '氛围'],
+        pinned: true,
+        used: false,
+        createdAt: now - minute * 25,
+        updatedAt: now - minute * 25,
+      },
+      {
+        id: 'note-demo-2',
+        text: '林素当年撕掉的那页日记其实夹在旧船票里',
+        tags: ['暗线'],
+        pinned: false,
+        used: false,
+        createdAt: now - hour,
+        updatedAt: now - hour,
+      },
+    ],
+    chapters: {
+      'doc-ch-5': {
+        schemaVersion: 1,
+        docId: 'doc-ch-5',
+        authorNote: '这一章雾港的气压低得像要下雨，下一章船鸣的秘密就会露出一角。',
+        chapterSummary: null,
+        updatedAt: now - minute * 10,
+      },
+    },
+    checkPrefs: {
+      schemaVersion: 1,
+      ignoredWords: [],
     },
   };
 }

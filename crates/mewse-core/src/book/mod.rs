@@ -17,8 +17,8 @@ pub use library::{
 pub use meta::{
     create_chapter_file, is_reserved_entry, BookLayout, BookMeta, BookStatus, Cover, DocNode,
     VolumeNode, BOOK_FILE_NAME, BOOK_SCHEMA_VERSION, CHAPTER_SUFFIX, DAILY_STATS_FILE_NAME,
-    DRAFTS_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME, TRASH_RETENTION_DAYS,
-    WORLDBOOK_DIR_NAME,
+    DRAFTS_DIR_NAME, JOURNAL_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME,
+    TRASH_RETENTION_DAYS, WORLDBOOK_DIR_NAME,
 };
 pub use trash::{
     empty_trash, list_trash, open_book_tree, preview_trash_item, purge_trash_items,

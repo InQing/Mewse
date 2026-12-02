@@ -28,6 +28,7 @@ import {
 } from '@/services/ipc';
 import { toast, useAppStore, useUiStore } from '@/stores';
 import { registerDocSavedListener, useDocumentSessionStore } from '@/stores/document-session';
+import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import type {
@@ -280,8 +281,9 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       if (first) await get().setActiveDoc(first);
       syncOpenDocsToWatcher(get());
 
-      // 加载作品级设定台数据（不阻塞正文打开）。
+      // 加载作品级设定台与手账数据（不阻塞正文打开）。
       void useStudioStore.getState().loadForBook(workspacePath(), bookId, tree.title);
+      void useJournalStore.getState().loadForBook(workspacePath(), bookId);
 
       // 若已关联云备份目录且开启打开检测，进入作品时自动做一次轻量一致检查。
       const sync = useSyncStore.getState();
@@ -325,6 +327,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     }
     const result = force ? { allSaved: true, failed: [] } : await sessionStore.flushAllDirty();
     await useStudioStore.getState().flushAllPending();
+    await useJournalStore.getState().flushAllPending();
     if (!result.allSaved) {
       const firstFail = result.failed[0];
       useUiStore.getState().openModal({
@@ -344,6 +347,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     void stopBookWatcher().catch(() => {});
     void setWatcherOpenDocs([]).catch(() => {});
     useStudioStore.getState().clearBook();
+    useJournalStore.getState().clearBook();
     useDocumentSessionStore.getState().clearBookSessions();
     useUiStore.getState().setDrawer('none');
     useUiStore.getState().closeFindPanel();
@@ -391,6 +395,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       await sessionStore.commitPendingTitle(previousDocId, async (id, title) => {
         await get().rename({ nodeType: 'doc', nodeId: id, title, silentToast: true });
       });
+      await useJournalStore.getState().flushAllPending();
       const flush = await sessionStore.flushBeforeSwitch(previousDocId);
       if (!flush.ok) {
         useUiStore.getState().openModal({

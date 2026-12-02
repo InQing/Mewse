@@ -9,6 +9,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 
 import { countTextWords } from '@/editor/wordCount';
 import type {
+  AnnotationItem,
   AppConfig,
   ApplyCloudUpdatesResult,
   BookMeta,
@@ -19,6 +20,7 @@ import type {
   BootstrapResult,
   CharacterGraph,
   CharacterItem,
+  CheckPrefs,
   CloudWorkspaceImportResult,
   CloudWorkspaceInspect,
   CreateBookInput,
@@ -37,13 +39,17 @@ import type {
   ExternalResolutionResult,
   FlushResult,
   FontInfo,
+  ForeshadowItem,
   HeatmapResult,
   ImportPreview,
   ImportPreviewInput,
   ImportReport,
+  JournalData,
+  JournalPrefs,
   MissingItem,
   MissingResolutionAction,
   MoveNodeInput,
+  NoteItem,
   PathProbeResult,
   PlotBeat,
   PlotTimelines,
@@ -206,7 +212,7 @@ function findPreviewNode(
 ): { node: DocNode; parentType: 'drafts' | 'volume'; volumeId: string | null; location: string } | null {
   const draft = tree.drafts.find((item) => item.docId === docId);
   if (draft) {
-    return { node: draft, parentType: 'drafts', volumeId: null, location: '灵感与草稿箱' };
+    return { node: draft, parentType: 'drafts', volumeId: null, location: '草稿箱' };
   }
   for (const volume of tree.volumes) {
     const chapter = volume.chapters.find((item) => item.docId === docId);
@@ -270,8 +276,16 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
   switch (command) {
     case 'bootstrap_app': {
       const base = demoBootstrap();
+      let journalPrefs = base.config.journalPrefs;
+      try {
+        const raw = localStorage.getItem('mewse:preview-journal-prefs');
+        if (raw) journalPrefs = JSON.parse(raw) as JournalPrefs;
+      } catch {
+        // ignore
+      }
       return {
         ...base,
+        config: { ...base.config, journalPrefs },
         workspace: firstLaunch ? null : base.workspace,
         isFirstLaunch: firstLaunch,
       } as T;
@@ -468,7 +482,7 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
           node,
           parentType: 'drafts' as const,
           volumeId: null,
-          locationLabel: '灵感与草稿箱',
+          locationLabel: '草稿箱',
         })),
         ...previewState.tree.volumes.flatMap((v) =>
           v.chapters.map((node) => ({
@@ -871,8 +885,92 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
         data: loadPreviewStudioData('book-demo01', demo.demoStudioData),
         pendingNavigate: null,
       } as T;
+    case 'load_journal_data_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      return loadPreviewJournalData(bookId, demo.demoJournalData) as T;
+    }
+    case 'save_journal_annotations_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      data.annotations = structuredClone(args?.annotations as AnnotationItem[]);
+      savePreviewJournalData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_journal_foreshadows_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      data.foreshadows = structuredClone(args?.foreshadows as ForeshadowItem[]);
+      savePreviewJournalData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_journal_notes_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      data.notes = structuredClone(args?.notes as NoteItem[]);
+      savePreviewJournalData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_chapter_journal_meta_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const docId = String(args?.docId ?? '');
+      const authorNote = (args?.authorNote as string | null | undefined) ?? null;
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      const existing = data.chapters[docId];
+      const summary = existing?.chapterSummary ?? null;
+      if (authorNote === null && summary === null) {
+        delete data.chapters[docId];
+      } else {
+        data.chapters[docId] = {
+          schemaVersion: 1,
+          docId,
+          authorNote,
+          chapterSummary: summary,
+          updatedAt: Date.now(),
+        };
+      }
+      savePreviewJournalData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'save_journal_check_prefs_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      data.checkPrefs = structuredClone(args?.checkPrefs as CheckPrefs);
+      savePreviewJournalData(bookId, data);
+      return structuredClone(data) as T;
+    }
+    case 'update_journal_prefs_cmd': {
+      const prefs = structuredClone(args?.prefs as JournalPrefs);
+      DEMO_CONFIG.journalPrefs = prefs;
+      try {
+        localStorage.setItem('mewse:preview-journal-prefs', JSON.stringify(prefs));
+      } catch {
+        // ignore
+      }
+      return { ...DEMO_CONFIG, journalPrefs: prefs } as T;
+    }
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
+  }
+}
+
+function loadPreviewJournalData(
+  bookId: string,
+  fallbackFactory: (id: string) => JournalData,
+): JournalData {
+  try {
+    const raw = localStorage.getItem(`mewse:preview-journal:${bookId}`);
+    if (raw) return JSON.parse(raw) as JournalData;
+  } catch {
+    // ignore
+  }
+  return structuredClone(fallbackFactory(bookId));
+}
+
+function savePreviewJournalData(bookId: string, data: JournalData): void {
+  try {
+    localStorage.setItem(`mewse:preview-journal:${bookId}`, JSON.stringify(data));
+  } catch {
+    // ignore
   }
 }
 
@@ -1619,3 +1717,47 @@ export async function listenThemeChanged(
     handler(event.payload);
   });
 }
+
+/* ------------------------- V2 阶段二：手账（Journal） ------------------------- */
+
+export const loadJournalData = (workspacePath: string, bookId: string): Promise<JournalData> =>
+  call('load_journal_data_cmd', { workspacePath, bookId });
+
+export const saveJournalAnnotations = (
+  workspacePath: string,
+  bookId: string,
+  annotations: AnnotationItem[],
+): Promise<JournalData> =>
+  call('save_journal_annotations_cmd', { workspacePath, bookId, annotations });
+
+export const saveJournalForeshadows = (
+  workspacePath: string,
+  bookId: string,
+  foreshadows: ForeshadowItem[],
+): Promise<JournalData> =>
+  call('save_journal_foreshadows_cmd', { workspacePath, bookId, foreshadows });
+
+export const saveJournalNotes = (
+  workspacePath: string,
+  bookId: string,
+  notes: NoteItem[],
+): Promise<JournalData> =>
+  call('save_journal_notes_cmd', { workspacePath, bookId, notes });
+
+export const saveChapterJournalMeta = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  authorNote: string | null,
+): Promise<JournalData> =>
+  call('save_chapter_journal_meta_cmd', { workspacePath, bookId, docId, authorNote });
+
+export const saveJournalCheckPrefs = (
+  workspacePath: string,
+  bookId: string,
+  checkPrefs: CheckPrefs,
+): Promise<JournalData> =>
+  call('save_journal_check_prefs_cmd', { workspacePath, bookId, checkPrefs });
+
+export const updateJournalPrefs = (prefs: JournalPrefs): Promise<AppConfig> =>
+  call('update_journal_prefs_cmd', { prefs });

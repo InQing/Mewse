@@ -1,4 +1,4 @@
-import { AlertTriangle, FileText, Upload } from 'lucide-react';
+import { AlertTriangle, Copy, FileText, Upload } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -19,10 +19,11 @@ import {
 } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
+import { useJournalStore } from '@/stores/journal';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { ExportMode } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
-import { formatForPublish, formatForPure } from '@/utils/publishFormat';
+import { appendAuthorNote, formatForPublish, formatForPure } from '@/utils/publishFormat';
 
 /**
  * 导出本章双模式弹窗（需求 FR-6.3、UI 设计 §5.6）。
@@ -32,6 +33,7 @@ import { formatForPublish, formatForPure } from '@/utils/publishFormat';
  * - 仅导出独立副本，绝不改动书库中的原始文件。
  */
 export function ExportChapterModal({
+  docId,
   title,
   content,
   onClose,
@@ -42,8 +44,32 @@ export function ExportChapterModal({
   onClose: () => void;
 }) {
   const publishPreset = useSettingsStore((state) => state.publishPreset);
+  const authorNote = useJournalStore((state) => state.getAuthorNote(docId));
+  const hasAuthorNote = Boolean(authorNote && authorNote.trim().length > 0);
   const [includeTitleInPure, setIncludeTitleInPure] = useState(true);
+  const [includeAuthorNote, setIncludeAuthorNote] = useState(false);
   const [exporting, setExporting] = useState<ExportMode | null>(null);
+
+  const handleCopyAuthorNoteOnly = async () => {
+    const clean = authorNote?.trim();
+    if (!clean) return;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(clean);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = clean;
+        ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      toast('已单独复制作者的话', 'success');
+    } catch {
+      toast('复制作者的话失败', 'warning');
+    }
+  };
 
   const handleExport = async (mode: ExportMode) => {
     const safeTitle = previewSafeName(title) || '未命名章节';
@@ -67,14 +93,20 @@ export function ExportChapterModal({
         preset: publishPreset,
         includeTitleInPure,
         targetPath,
+        authorNote: hasAuthorNote ? authorNote : null,
+        includeAuthorNote: hasAuthorNote && includeAuthorNote,
       });
 
       // 非 Tauri 浏览器预览模式触发 Blob 下载，便于在浏览器内完整体验导出结果。
       if (!isTauriRuntime() && typeof document !== 'undefined') {
-        const formatted =
+        const bodyFormatted =
           mode === 'pure'
             ? formatForPure(title, content, includeTitleInPure)
             : formatForPublish(title, content, publishPreset);
+        const formatted =
+          hasAuthorNote && includeAuthorNote && authorNote
+            ? appendAuthorNote(bodyFormatted, authorNote)
+            : bodyFormatted;
         const blob = new Blob([formatted], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -104,6 +136,28 @@ export function ExportChapterModal({
         </ModalHeader>
 
         <div className="space-y-3">
+          {hasAuthorNote ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--ink)]">
+                <input
+                  type="checkbox"
+                  checked={includeAuthorNote}
+                  onChange={(event) => setIncludeAuthorNote(event.target.checked)}
+                  className="size-3.5 accent-[var(--p-action)]"
+                />
+                <span>导出文本末尾附带「作者的话」</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleCopyAuthorNoteOnly()}
+                className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-[11.5px] font-medium text-[var(--p-action)] transition-colors hover:bg-[var(--hover)]"
+              >
+                <Copy className="size-3" aria-hidden />
+                单独复制作话
+              </button>
+            </div>
+          ) : null}
+
           <div className="rounded-lg border border-[var(--line)] bg-[var(--card)] p-4 transition-colors hover:border-[var(--p-action)]">
             <button
               type="button"

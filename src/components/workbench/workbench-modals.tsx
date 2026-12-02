@@ -456,8 +456,8 @@ export function ImportPreviewModal({
                     <span className="truncate">
                       {volumeChoice
                         ? (volumeOptions.find((v) => v.volumeId === volumeChoice)?.title ??
-                          '灵感与草稿箱')
-                        : '灵感与草稿箱'}
+                          '草稿箱')
+                        : '草稿箱'}
                     </span>
                     <ChevronDown className="size-4 shrink-0 text-[var(--muted)]" aria-hidden />
                   </button>
@@ -473,7 +473,7 @@ export function ImportPreviewModal({
                       volumeChoice === null && 'bg-[var(--active)] font-medium',
                     )}
                   >
-                    <span className="truncate">灵感与草稿箱</span>
+                    <span className="truncate">草稿箱</span>
                     {volumeChoice === null ? (
                       <Check className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
                     ) : null}
