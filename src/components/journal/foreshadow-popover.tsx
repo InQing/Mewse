@@ -1,6 +1,7 @@
 import { AlertTriangle, ExternalLink, Link2, Search, Unlink, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -55,7 +56,10 @@ export function ForeshadowPopover({
   currentSelectionAnchor: TextAnchor | null;
   onClose: () => void;
 }) {
-  const foreshadows = useJournalStore((s) => s.data?.foreshadows ?? []);
+  // 浅比较避免 `?? []` 每次返回新数组导致快照永不相等（无限重渲染）。
+  const foreshadows = useJournalStore(
+    useShallow((s) => s.data?.foreshadows ?? []),
+  );
   const createForeshadow = useJournalStore((s) => s.createForeshadow);
   const attachForeshadowAnchor = useJournalStore((s) => s.attachForeshadowAnchor);
   const updateForeshadow = useJournalStore((s) => s.updateForeshadow);

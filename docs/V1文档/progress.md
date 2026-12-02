@@ -1,7 +1,7 @@
 # Mewse（喵织梦）V1 开发进度跟踪
 
 - **当前总体状态**：V1 全部里程碑（M1–M5）已完成并通过验收；已完成 V1.1 第一轮前端美化（主题色系统重塑）
-- **最近更新时间**：2026-11-30
+- **最近更新时间**：2026-12-02
 - **配套计划**：[`开发计划.md`](开发计划.md)
 
 ---
@@ -301,3 +301,31 @@
 | `pnpm typecheck` / `pnpm build` | TypeScript strict 零错误、Vite 生产构建通过 |
 | `pnpm test` | Vitest 13 文件 72 项单测全部通过（`format.test.ts` 同步校验 6 主题、分组与 6 封面契约） |
 | `pnpm ui-check` / `pnpm ui-check:m4` / `pnpm ui-check:m5` | 无头 Chrome 逐屏验证引导页、6 封面选择器、6 套主题书架与工作台画布、双栏/专注/快照/热力图与云同步浮层全绿通过并完成人工截图审阅 |
+
+---
+
+## 缺陷修复记录
+
+### 启动失败：`原子替换目标文件失败：os error 2`
+
+**现象**：冷启动停留在「启动时遇到问题 / 读写失败：原子替换目标文件失败：The system cannot find the file specified. (os error 2)」，偶发、可重试恢复。
+
+**根因**：`src/main.tsx` 启用了 `React.StrictMode`，开发环境下挂载 effect 会执行两次，`useAppStore.boot()` 因此被并发调用两次。两次 `bootstrap()` 分别在独立线程上执行 `mount_workspace()`，而该函数会调用 `cleanup_temp_artifacts(root)` 递归清扫书库内全部 `.mewse.tmp`。时序上 A 线程写好自己的临时文件后、尚未 `rename` 时，B 线程的清理将其当作残留垃圾删除，A 线程随即 `rename` 失败并报 os error 2。生产构建不触发 StrictMode 双调用，故表现为“时好时坏”。
+
+**修复**：
+- `src/stores/index.ts`：新增模块级 `bootInFlight` 在途句柄，`boot()` 复用在途 Promise，保证引导只执行一次；
+- `src/components/layout/error-boundary.tsx`（新增）：补齐渲染异常兜底，避免任意组件抛错导致整窗白屏；
+- `src/App.tsx`：书架、工作台、引导页统一挂载 `ErrorBoundary`，并将 `ModalHost` / `Toaster` 提升为共享浮层；`WorkbenchRoute` 在作品缺失时回到书架，消除路由与界面不一致导致的空白。
+
+### 点击作品后整窗白屏：`Maximum update depth exceeded`
+
+**现象**：书架正常，点击作品进入工作台后窗口变为纯底色白屏，无任何提示。
+
+**根因**：多处 Zustand selector 直接返回新建集合，典型写法 `useJournalStore((s) => s.data?.annotations ?? [])`。`?? []` 每次调用都创建新数组字面量，`useSyncExternalStore` 按引用比较，判定快照持续变化并立即重渲染，形成无限循环。控制台同时报 `The result of getSnapshot should be cached to avoid an infinite loop`，最终由 React 抛出 `Maximum update depth exceeded` 并卸载整棵组件树。
+
+**影响范围**（6 处）：`annotation-popover.tsx`、`annotations-tab.tsx`、`notes-tab.tsx`、`foreshadows-tab.tsx`、`foreshadow-popover.tsx`，以及 `workbench-page.tsx` 中在 selector 内 `filter` 生成新数组的 `journalPendingCount`。
+
+**修复**：上述集合类 selector 统一包裹 `zustand/react/shallow` 的 `useShallow` 做浅比较；`workbench-page.tsx` 改为先取稳定列表、再用 `useMemo` 计算待办计数。
+
+**回归护栏**：新增 `src/stores/__tests__/selectorStability.test.ts`，锁定“内容相等但引用不同的集合应判等、内容变化必须判不等”的语义。
+

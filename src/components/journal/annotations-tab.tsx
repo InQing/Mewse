@@ -8,6 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
 import { createAnchorFromEditorSelection } from '@/editor/softAnchor';
@@ -33,7 +34,10 @@ const TYPE_META: Record<AnnotationType, { label: string; badgeClass: string }> =
  * - 支持按类型筛选、跨章一键高亮跳转、原地编辑改类、解决/重开、删除与游离态重锚定。
  */
 export function AnnotationsTab() {
-  const annotations = useJournalStore((s) => s.data?.annotations ?? []);
+  // 浅比较避免 `?? []` 每次返回新数组导致快照永不相等（无限重渲染）。
+  const annotations = useJournalStore(
+    useShallow((s) => s.data?.annotations ?? []),
+  );
   const annScope = useJournalStore((s) => s.annScope);
   const annTypeFilter = useJournalStore((s) => s.annTypeFilter);
   const setAnnScope = useJournalStore((s) => s.setAnnScope);

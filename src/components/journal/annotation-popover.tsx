@@ -1,6 +1,7 @@
 import { AlertTriangle, Check, Link2, Trash2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -43,7 +44,12 @@ export function AnnotationPopover({
   currentSelectionAnchor: TextAnchor | null;
   onClose: () => void;
 }) {
-  const annotations = useJournalStore((s) => s.data?.annotations ?? []);
+  // `?? []` 每次调用都会新建数组，Zustand 按引用比较会判定“快照已变”，
+  // 进而触发 useSyncExternalStore 无限重渲染（Maximum update depth exceeded）。
+  // 因此用浅比较让「内容相等」的数组保持稳定引用。
+  const annotations = useJournalStore(
+    useShallow((s) => s.data?.annotations ?? []),
+  );
   const addAnnotation = useJournalStore((s) => s.addAnnotation);
   const updateAnnotation = useJournalStore((s) => s.updateAnnotation);
   const toggleAnnotationResolved = useJournalStore((s) => s.toggleAnnotationResolved);

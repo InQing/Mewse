@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
+import { ErrorBoundary } from '@/components/layout/error-boundary';
 import { ModalHost } from '@/components/modals/modal-host';
 import { Toaster } from '@/components/ui/toaster';
 import { LibraryPage } from '@/pages/library-page';
@@ -208,20 +209,27 @@ export default function App() {
   if (route === 'onboarding') {
     return (
       <>
-        <OnboardingPage />
+        <ErrorBoundary scope="引导">
+          <OnboardingPage />
+        </ErrorBoundary>
         <ModalHost />
         <Toaster />
       </>
     );
   }
 
-  if (route === 'workbench' && activeBookId) {
-    return <WorkbenchRoute bookId={activeBookId} />;
-  }
+  const content =
+    route === 'workbench' && activeBookId ? (
+      <WorkbenchRoute bookId={activeBookId} />
+    ) : (
+      <LibraryPage />
+    );
 
   return (
     <>
-      <LibraryPage />
+      <ErrorBoundary scope={route === 'workbench' ? '工作台' : '书架'}>
+        {content}
+      </ErrorBoundary>
       <ModalHost />
       <Toaster />
     </>
@@ -233,28 +241,33 @@ function WorkbenchRoute({ bookId }: { bookId: string }) {
   const books = useAppStore((state) => state.workspace?.books);
   const book = books?.find((item) => item.bookId === bookId);
   const openBook = useWorkbenchStore((state) => state.openBook);
+  const enterLibrary = useAppStore((state) => state.enterLibrary);
+  const refreshWorkspace = useAppStore((state) => state.refreshWorkspace);
 
   useEffect(() => {
     if (bookId) void openBook(bookId);
   }, [bookId, openBook]);
 
-  if (!book) {
-    return (
-      <>
-        <LibraryPage />
-        <ModalHost />
-        <Toaster />
-      </>
-    );
-  }
+  // 书架快照可能落后于磁盘（例如刚导入的作品）：先刷新一次，仍找不到才退回书架。
+  // 用 ref 记录已尝试过的 bookId，避免 refreshWorkspace 改变 books 引用后反复触发。
+  const refreshedForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (book || refreshedForRef.current === bookId) return;
+    refreshedForRef.current = bookId;
+    let cancelled = false;
+    void refreshWorkspace().then(() => {
+      if (cancelled) return;
+      const latest = useAppStore.getState().workspace?.books;
+      if (!latest?.some((item) => item.bookId === bookId)) enterLibrary();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [book, bookId, enterLibrary, refreshWorkspace]);
 
-  return (
-    <>
-      <WorkbenchPage book={book} />
-      <ModalHost />
-      <Toaster />
-    </>
-  );
+  if (!book) return null;
+
+  return <WorkbenchPage book={book} />;
 }
 
 /** 冷启动占位：只在极短时间内可见，避免白屏闪烁。 */

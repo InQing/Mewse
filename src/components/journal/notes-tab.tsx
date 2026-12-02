@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronRight, Pin, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { cn } from '@/lib/utils';
 import { useJournalStore } from '@/stores/journal';
@@ -12,7 +13,10 @@ import type { NoteItem } from '@/types/ipc';
  * - 勾选「已使用」后自动归拢折叠至底部「已使用」区。
  */
 export function NotesTab() {
-  const notes = useJournalStore((s) => s.data?.notes ?? []);
+  // 浅比较避免 `?? []` 每次返回新数组导致快照永不相等（无限重渲染）。
+  const notes = useJournalStore(
+    useShallow((s) => s.data?.notes ?? []),
+  );
   const noteTagFilter = useJournalStore((s) => s.noteTagFilter);
   const noteUsedExpanded = useJournalStore((s) => s.noteUsedExpanded);
   const setNoteTagFilter = useJournalStore((s) => s.setNoteTagFilter);

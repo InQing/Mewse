@@ -11,6 +11,7 @@ import {
   Unlink,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
 import { createAnchorFromEditorSelection } from '@/editor/softAnchor';
@@ -50,7 +51,10 @@ const ROLE_META: Record<ForeshadowAnchorRole, { label: string; pillClass: string
  * - 拆章/并章/调序后足迹链顺序与未回收跨章提示自动随目录刷新。
  */
 export function ForeshadowsTab() {
-  const foreshadows = useJournalStore((s) => s.data?.foreshadows ?? []);
+  // 浅比较避免 `?? []` 每次返回新数组导致快照永不相等（无限重渲染）。
+  const foreshadows = useJournalStore(
+    useShallow((s) => s.data?.foreshadows ?? []),
+  );
   const fsStatusFilter = useJournalStore((s) => s.fsStatusFilter);
   const fsGroupByArc = useJournalStore((s) => s.fsGroupByArc);
   const fsSearch = useJournalStore((s) => s.fsSearch);

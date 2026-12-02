@@ -443,6 +443,16 @@ export function toast(message: string, tone: ToastTone = 'info', action?: ToastA
 
 export type AppRoute = 'booting' | 'onboarding' | 'library' | 'workbench' | 'error';
 
+/**
+ * 启动引导的单次执行句柄。
+ *
+ * React 严格模式会重复触发挂载 effect，若不加保护会并发执行两次 `bootstrap`：
+ * 两个线程同时挂载同一书库，清理残留临时文件（`cleanup_temp_artifacts`）时会误删
+ * 另一线程刚写好、尚未 `rename` 的 `.mewse.tmp`，导致 `rename` 报 os error 2。
+ * 因此这里复用同一个在途 Promise，保证引导只执行一次。
+ */
+let bootInFlight: Promise<void> | null = null;
+
 interface AppState {
   route: AppRoute;
   bootError: string | null;
@@ -465,23 +475,29 @@ export const useAppStore = create<AppState>((set, get) => ({
   busy: false,
 
   boot: async () => {
+    if (bootInFlight) return bootInFlight;
     set({ route: 'booting', bootError: null });
-    try {
-      const result = await bootstrapApp();
-      useSettingsStore.getState().setInitialConfig(result.config);
-      void useSettingsStore.getState().loadSystemFonts();
-      if (result.workspace) {
-        set({ workspace: result.workspace, route: 'library' });
-        const checkOnOpen = result.workspaceState?.syncTarget?.checkOnOpen ?? true;
-        void useSyncStore
-          .getState()
-          .onWorkspaceMounted(result.workspace.workspacePath, checkOnOpen);
-      } else {
-        set({ workspace: null, route: 'onboarding' });
+    bootInFlight = (async () => {
+      try {
+        const result = await bootstrapApp();
+        useSettingsStore.getState().setInitialConfig(result.config);
+        void useSettingsStore.getState().loadSystemFonts();
+        if (result.workspace) {
+          set({ workspace: result.workspace, route: 'library' });
+          const checkOnOpen = result.workspaceState?.syncTarget?.checkOnOpen ?? true;
+          void useSyncStore
+            .getState()
+            .onWorkspaceMounted(result.workspace.workspacePath, checkOnOpen);
+        } else {
+          set({ workspace: null, route: 'onboarding' });
+        }
+      } catch (error) {
+        set({ route: 'error', bootError: describeError(error) });
+      } finally {
+        bootInFlight = null;
       }
-    } catch (error) {
-      set({ route: 'error', bootError: describeError(error) });
-    }
+    })();
+    return bootInFlight;
   },
 
   chooseWorkspace: async (path) => {

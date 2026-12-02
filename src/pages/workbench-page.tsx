@@ -20,7 +20,8 @@ import {
   Type,
   Upload,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
@@ -106,10 +107,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const journalOpen = journalPrefs.open;
   const setJournalOpen = useJournalStore((state) => state.setOpen);
   const setJournalWidth = useJournalStore((state) => state.setWidth);
-  const journalPendingCount = useJournalStore((state) => {
-    const anns = state.data?.annotations ?? [];
-    return anns.filter((a) => !a.resolved && a.type !== 'note').length;
-  });
+  // selector 内 filter 每次都会返回新数组，必须做浅/深度无关的稳定取值：
+  // 这里改为直接取原始列表，计数放到 useMemo 中计算，避免快照永不相等导致的无限重渲染。
+  const journalAnnotations = useJournalStore(
+    useShallow((state) => state.data?.annotations ?? []),
+  );
+  const journalPendingCount = useMemo(
+    () => journalAnnotations.filter((a) => !a.resolved && a.type !== 'note').length,
+    [journalAnnotations],
+  );
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
   const [journalNarrowNotice, setJournalNarrowNotice] = useState<string | null>(null);
   const [studioResizing, setStudioResizing] = useState(false);
