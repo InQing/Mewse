@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mewse 喵织梦 · V2 设定台原型</title>
+  <title>Mewse 喵织梦 · V2 阶段二原型（手账与修稿辅助）</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -12,10 +12,12 @@
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
       <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5"/></symbol>
+      <symbol id="i-journal" viewBox="0 0 24 24"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v20H7.5A2.5 2.5 0 0 1 5 19.5Z"/><path d="M5 17.5A2.5 2.5 0 0 1 7.5 15H19"/><path d="M9.5 7h5.5M9.5 10.5h4"/></symbol>
       <symbol id="i-palette" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 0 0 0 20 1.7 1.7 0 0 0 1.7-1.7c0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1a1.7 1.7 0 0 1 1.7-1.7H16a6 6 0 0 0 6-6c0-4.4-4.5-8.4-10-8.4Z"/></symbol>
       <symbol id="i-focus" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/></symbol>
       <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+      <symbol id="i-draft" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M14 3v5h5"/><path d="M8 13h8M8 16.5h5"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -42,6 +44,18 @@
       <symbol id="i-timeline" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h14"/><circle cx="17" cy="12" r="2"/></symbol>
       <symbol id="i-dock-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="m8 10-2 2 2 2m8-4 2 2-2 2"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><circle cx="12" cy="16.5" r="0.6" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2Z"/></symbol>
+      <symbol id="i-diamond" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12Z"/></symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+      <symbol id="i-replace" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></symbol>
+      <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
+      <symbol id="i-separator" viewBox="0 0 24 24"><path d="M3 12h18M7 7l5-3 5 3M7 17l5 3 5-3"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
     </defs>
   </svg>
 
@@ -66,11 +80,24 @@
           type="button"
           class="tool-button studio-trigger"
           id="studioToggleBtn"
-          aria-pressed="true"
+          aria-pressed="false"
           title="设定台（Ctrl + Shift + D）"
         >
           <svg class="icon small" aria-hidden="true"><use href="#i-compass"/></svg>
           <span>设定台</span>
+        </button>
+
+        <!-- V2 阶段二唯一总入口：手账（含未解决待修/待查轻量状态点，不含脂批） -->
+        <button
+          type="button"
+          class="tool-button journal-trigger"
+          id="journalToggleBtn"
+          aria-pressed="true"
+          title="手账（Ctrl + Shift + J）"
+        >
+          <svg class="icon small" aria-hidden="true"><use href="#i-journal"/></svg>
+          <span>手账</span>
+          <span class="journal-pending-dot" id="journalPendingDot" hidden aria-label="有未处理的待修或待查批注"></span>
         </button>
 
         <span class="topbar-divider" aria-hidden="true"></span>
@@ -106,7 +133,7 @@
 
     <!-- 工作台主体 -->
     <div class="workbench" id="workbench">
-      <!-- 左侧极简静态目录（衬托真实创作环境） -->
+      <!-- 左侧目录：草稿箱 + 作品卷章树 -->
       <aside class="sidebar" id="sidebar" aria-label="作品目录">
         <div class="sidebar-head">
           <span>作品目录</span>
@@ -121,16 +148,22 @@
           </button>
         </div>
         <div class="sidebar-body">
+          <!-- V2-S2-FR-6.1：原「灵感与草稿箱」更名聚焦为「草稿箱」 -->
+          <div class="tree-group draft-group">
+            <div class="tree-group-title">
+              <svg class="icon small"><use href="#i-draft"/></svg>
+              <span>草稿箱</span>
+              <span class="tree-group-count" id="draftCountBadge">2</span>
+            </div>
+            <div id="draftTreeList"></div>
+          </div>
+
           <div class="tree-group">
             <div class="tree-group-title">
               <svg class="icon small"><use href="#i-folder"/></svg>
               <span>第一卷 · 归港</span>
             </div>
-            <button type="button" class="tree-item" data-chapter="1"><svg class="icon small"><use href="#i-file"/></svg><span>001 雨夜来客</span></button>
-            <button type="button" class="tree-item" data-chapter="2"><svg class="icon small"><use href="#i-file"/></svg><span>002 旧灯塔</span></button>
-            <button type="button" class="tree-item" data-chapter="3"><svg class="icon small"><use href="#i-file"/></svg><span>003 没有地址的信</span></button>
-            <button type="button" class="tree-item" data-chapter="4"><svg class="icon small"><use href="#i-file"/></svg><span>004 潮汐表</span></button>
-            <button type="button" class="tree-item active" data-chapter="5" aria-current="page"><svg class="icon small"><use href="#i-file"/></svg><span>005 雾中的船鸣</span></button>
+            <div id="chapterTreeList"></div>
           </div>
         </div>
       </aside>
@@ -151,19 +184,40 @@
         <!-- 正文写作区 -->
         <article class="editor-pane" id="editorPane" aria-label="正文编辑区">
           <div class="editor-topline">
-            <span class="chapter-location">第一卷 · 归港 <span class="sep">/</span> 第五章</span>
+            <span class="chapter-location" id="chapterLocation">第一卷 · 归港 <span class="sep">/</span> 第五章</span>
             <div class="editor-topline-actions">
-              <button
-                type="button"
-                class="quiet-toggle active"
-                id="entityHighlightToggle"
-                aria-pressed="true"
-                title="正文词条识别与悬停速览"
-              >
-                <svg class="icon small" aria-hidden="true"><use href="#i-eye"/></svg>
-                <span>词条识别</span>
+              <!-- 正文视觉标记独立开关收口浮层 -->
+              <div class="marks-switcher" id="marksSwitcher">
+                <button
+                  type="button"
+                  class="quiet-toggle active"
+                  id="marksToggleBtn"
+                  aria-expanded="false"
+                  aria-haspopup="true"
+                  title="正文视觉标记开关"
+                >
+                  <svg class="icon small" aria-hidden="true"><use href="#i-eye"/></svg>
+                  <span>标记显示</span>
+                </button>
+                <div class="marks-popover" id="marksPopover" role="menu" aria-label="正文视觉标记开关" hidden></div>
+              </div>
+
+              <button type="button" class="quiet-toggle" id="copyChapterBtn" title="复制本章正文">
+                <svg class="icon small" aria-hidden="true"><use href="#i-copy"/></svg>
+                <span>复制</span>
+              </button>
+
+              <button type="button" class="quiet-toggle" id="exportChapterBtn" title="导出本章">
+                <svg class="icon small" aria-hidden="true"><use href="#i-download"/></svg>
+                <span>导出</span>
               </button>
             </div>
+          </div>
+
+          <!-- 窄屏或过挤空间提示条（仅在极限空间下展示） -->
+          <div class="narrow-guard-banner" id="narrowGuardBanner" hidden>
+            <svg class="icon small" aria-hidden="true"><use href="#i-alert"/></svg>
+            <span id="narrowGuardText"></span>
           </div>
 
           <div class="writing-scroll" id="writingScroll">
@@ -177,12 +231,15 @@
                 autocomplete="off"
               >
               <div class="chapter-subtitle">
-                <span>第五章</span>
+                <span id="chapterOrderLabel">第五章</span>
                 <span class="dot">·</span>
-                <span id="chapterWordStat">正文 348 字</span>
+                <span id="chapterWordStat">正文 0 字</span>
               </div>
 
-              <!-- 正文编辑器：支持直接编辑、选区一键收录、自动识别渲染 -->
+              <!-- 体检高频词联动高亮导航条（点击体检词后按需出现） -->
+              <div class="check-highlight-bar" id="checkHighlightBar" hidden></div>
+
+              <!-- 正文编辑器：支持四层正交视觉标记与专属右键菜单 -->
               <div
                 class="editor-content"
                 id="editorContent"
@@ -192,6 +249,9 @@
                 aria-label="章节正文"
                 spellcheck="false"
               ></div>
+
+              <!-- V2-S2-FR-5.1：零占位章末「作者的话」宿主（未插入时严格 hidden） -->
+              <section class="author-note-card" id="authorNoteMount" hidden aria-label="作者的话"></section>
 
               <div class="end-mark" aria-hidden="true"><span></span><i></i><span></span></div>
             </div>
@@ -217,6 +277,56 @@
           <span class="dock-drop-badge" id="dockDropBadge"></span>
         </div>
       </section>
+
+      <!-- 右侧「手账」拖动调宽条 -->
+      <div
+        class="journal-resizer"
+        id="journalResizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="调节手账面板宽度"
+        tabindex="0"
+      ></div>
+
+      <!-- V2 阶段二核心：右侧推挤式常驻可折叠「手账」边栏 -->
+      <aside class="journal-pane" id="journalPane" aria-label="手账">
+        <header class="journal-header">
+          <nav class="journal-tabs" role="tablist" aria-label="手账页签">
+            <button type="button" class="journal-tab active" role="tab" aria-selected="true" data-jtab="annotations">
+              <svg class="icon small" aria-hidden="true"><use href="#i-message"/></svg>
+              <span>批注</span>
+            </button>
+            <button type="button" class="journal-tab" role="tab" aria-selected="false" data-jtab="foreshadows">
+              <svg class="icon small" aria-hidden="true"><use href="#i-diamond"/></svg>
+              <span>伏笔</span>
+            </button>
+            <button type="button" class="journal-tab" role="tab" aria-selected="false" data-jtab="notes">
+              <svg class="icon small" aria-hidden="true"><use href="#i-zap"/></svg>
+              <span>灵感</span>
+            </button>
+            <button type="button" class="journal-tab" role="tab" aria-selected="false" data-jtab="check">
+              <svg class="icon small" aria-hidden="true"><use href="#i-activity"/></svg>
+              <span>体检</span>
+            </button>
+          </nav>
+          <button
+            type="button"
+            class="icon-btn small"
+            id="closeJournalBtn"
+            title="收起手账"
+            aria-label="收起手账"
+          >
+            <svg class="icon small"><use href="#i-close"/></svg>
+          </button>
+        </header>
+
+        <div class="journal-body">
+          <section class="journal-panel active" id="journalPanel-annotations" role="tabpanel"></section>
+          <section class="journal-panel" id="journalPanel-foreshadows" role="tabpanel" hidden></section>
+          <section class="journal-panel" id="journalPanel-notes" role="tabpanel" hidden></section>
+          <section class="journal-panel" id="journalPanel-check" role="tabpanel" hidden></section>
+        </div>
+      </aside>
     </div>
 
     <!-- 专注模式右上角退出浮标 -->
@@ -227,7 +337,7 @@
     </button>
   </main>
 
-  <!-- 悬浮窗模式槽位 -->
+  <!-- 悬浮窗模式槽位（设定台独立窗与手账互不遮挡共存） -->
   <div class="studio-floating-layer" id="studioFloatingLayer"></div>
 
   <!-- =====================================================================
@@ -240,6 +350,7 @@
     aria-label="设定台"
     data-mode="floating"
     data-pinned="false"
+    hidden
   >
     <!-- 设定台标题与三态控制栏 -->
     <header class="studio-header" id="studioHeader">
@@ -482,17 +593,41 @@
   <!-- 正文词条悬停速览浮卡 -->
   <div class="entity-hover-card" id="entityHoverCard" role="tooltip" hidden></div>
 
-  <!-- 正文选中一键收录菜单 -->
-  <div class="selection-quick-bar" id="selectionQuickBar" hidden>
-    <button type="button" class="quick-bar-btn" id="quickAddWorldBtn">
-      <svg class="icon small" aria-hidden="true"><use href="#i-book"/></svg>
-      <span>收录至世界书</span>
-    </button>
-    <span class="quick-bar-sep" aria-hidden="true"></span>
-    <button type="button" class="quick-bar-btn" id="quickAddCharBtn">
-      <svg class="icon small" aria-hidden="true"><use href="#i-users"/></svg>
-      <span>新建人物卡</span>
-    </button>
+  <!-- V2 阶段二：专属主题语境右键菜单（彻底替代浏览器原生右键及旧划词浮条） -->
+  <div class="context-menu" id="contextMenu" role="menu" aria-label="正文右键菜单" hidden></div>
+
+  <!-- 原位批注轻浮卡 -->
+  <div class="inline-popover" id="annotationPopover" role="dialog" aria-label="批注浮卡" hidden></div>
+
+  <!-- 原位伏笔轻浮卡 -->
+  <div class="inline-popover" id="foreshadowPopover" role="dialog" aria-label="伏笔浮卡" hidden></div>
+
+  <!-- 导出本章弹窗（含防社死提醒与作话开关） -->
+  <div class="modal-backdrop" id="exportModalBackdrop" hidden>
+    <div class="modal-dialog export-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+      <div class="modal-head">
+        <h3 id="exportModalTitle">导出本章</h3>
+        <button type="button" class="icon-btn small" id="exportModalCloseBtn" aria-label="关闭弹窗">
+          <svg class="icon small"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="exportModalBody"></div>
+      <div class="modal-foot" id="exportModalFoot"></div>
+    </div>
+  </div>
+
+  <!-- 设定改名批量替换预览弹窗 -->
+  <div class="modal-backdrop" id="renameModalBackdrop" hidden>
+    <div class="modal-dialog rename-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+      <div class="modal-head">
+        <h3 id="renameModalTitle">全书改名预览与替换</h3>
+        <button type="button" class="icon-btn small" id="renameModalCloseBtn" aria-label="关闭弹窗">
+          <svg class="icon small"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="renameModalBody"></div>
+      <div class="modal-foot" id="renameModalFoot"></div>
+    </div>
   </div>
 
   <!-- 二次确认直删弹窗 -->
