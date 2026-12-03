@@ -341,6 +341,53 @@
 
 **回归护栏**：`fs::atomic` 模块新增 3 项单测——保护窗口内不删除、超龄文件仍清理、窗口常量边界，并在 `cleanup_removes_only_temp_artifacts` 中改用零窗口保持既有语义。
 
+## 启动性能优化记录
+
+### 优化：消除冷启动白屏
+
+**现象**：应用启动后存在约四至五秒的白屏，之后才显示书库界面。
+
+**分层归因**（实测）：
+
+| 阶段 | 成本 | 可优化性 |
+| :--- | :--- | :--- |
+| WebView2 引擎初始化 | 约 300–800ms | 不可消除，属运行时固有成本 |
+| 前端资源加载与解析 | dev 模式为秒级；生产构建约 100–300ms | dev 侧为开发期特性，生产侧可优化首帧表现 |
+| `bootstrap_app` IPC 与书库扫描 | 实测数毫秒（测试书库 28 文件 / 24KB） | 当前非瓶颈 |
+
+**关键结论**：dev 模式秒级白屏源于 Vite 不做打包——114 个源码模块与 41 个预打包依赖（合计 3.83MB）需逐个 HTTP 请求并现场编译。生产构建下前端为单个 JS bundle（1.13MB，经 `tauri-codegen` 编译期 brotli 压缩后约 330KB gzip）并内嵌进二进制，走进程内自定义协议读取，无网络往返。**该延迟仅存在于开发期，不影响发布版本。**
+
+**生产构建后仍存在的白屏窗口**：WebView2 初始化阶段，以及「HTML 已解析 → React 首帧」空档。原 `index.html` 的 `#root` 为空、`<body>` 无背景色，且主题 CSS 由 `main.tsx` 以 ES 模块方式导入，JS 未执行前不存在任何主题样式；对深色主题用户表现为「纯白 → 突然变黑」的刺眼跳变。
+
+**修复措施**（三层，均与 bundle 体积无关）：
+
+1. **`index.html` 内联兜底背景**：在 `<head>` 内联 `<style>`，为六套主题各声明根元素 `background-color`，HTML 解析即生效。仅作用于 `html` 根元素——根元素背景按规范自动传播至整个画布，无需为 `body` 设背景。该样式块属未分层样式，优先级高于 `@layer base`，因此**不得在其中添加任何基础重置**（否则会覆盖 `tokens.css` 的全局重置）。
+2. **首帧主题直达**：`applyThemeToDom` 将当前主题写入 `localStorage['mewse:theme']`；`index.html` 的 `<head>` 内联同步脚本在任何样式表与 bundle 加载前读取并设置 `data-theme`，非法或缺失值回落 `paper`。深色主题用户首帧即为深色。
+3. **原生窗口底色**：`setup()` 中读取 `app_config.json` 的 `theme`，经 `theme_background_color` 映射为 RGB 后调用 `set_background_color`，覆盖 WebView 尚未绘制的内容空白期。此处刻意不写死 `tauri.conf.json` 的静态 `backgroundColor`——配置是静态的，而主题可由用户切换，静态色会在深色主题下先闪浅色。
+
+三处色值与 `styles/tokens.css` 各主题 `--bg` 严格一致：`paper #f6f1e7`、`white #f4f6f9`、`green #ecf2ea`、`dark #151b23`、`rain #1d1a16`、`theater #1b1822`。
+
+**验证**：`pnpm typecheck` 与 `pnpm build` 通过（`dist/index.html` 由 551B 增至 1.60kB）；`cargo check -p mewse` 与 `cargo fmt --all --check` 通过。`cargo clippy` 因运行中的 `mewse.exe` 占用 `target/` 目录（os error 32）未能执行，需关闭应用后复验。
+
+### 优化：打包版残留白屏的二次定位
+
+**现象**：上述三层措施打包安装后，实测仍有约 0.5s 白屏。
+
+**根因**：`Window::set_background_color` 只作用于**窗口层**，不覆盖 WebView2 自身的白色背景。而 Tauri 的窗口创建发生在用户 `setup` 回调**之前**（`tauri/src/app.rs:2691-2692` 遍历 `app.windows` 创建窗口，`:2697` 才调用用户 setup），因此原实现属于事后补救，WebView2 初始化阶段的白色已先行呈现。
+
+对比两个 API 的作用域（`tauri/src/webview/webview_window.rs`）：
+
+- `WebviewWindowBuilder::background_color`（:1248-1250）：同时设置 `window_builder` 与 `webview_builder`；
+- `Window::set_background_color`（:1906-1912）：仅设置窗口层。
+
+**修复**：将 `tauri.conf.json` 中主窗口设为 `create: false`，改由 `setup()` 内用 `WebviewWindowBuilder::from_config(...).background_color(color).build()` 手动创建，使底色在窗口与 webview 诞生之初即生效。窗口不做延迟显示。
+
+**已否决的方案**：曾尝试 `visible: false` + `on_page_load(Started)` 时 `show()`。实测该回调触发时窗口尺寸仅为 4×4 像素（布局尚未建立），`show()` 反而打乱正常显示时序；若改用 `Finished` 事件则窗口要等到页面加载完成才出现，启动手感变差。两者均不采用。
+
+**另注**：产物路径为 workspace 根目录下的 `target/release/`（非 `src-tauri/target/release/`），因本项目为 Cargo workspace。安装包位于 `target/release/bundle/nsis/`。
+
+---
+
 > **环境提示**：本机 `x86_64-pc-windows-gnu` 工具链的 `cc1.exe` 运行时报 `0xC0000135`（缺少 `libgmp-10.dll` 等依赖），症状是 `cargo test`/`cargo build` 在 `collect2.exe: error: ld returned 53` 失败，且即使是最简单的 C 程序也无法编译。根因是 `C:\msys64\ucrt64\bin` 未加入 `PATH`。运行前需执行：
 >
 > ```powershell
