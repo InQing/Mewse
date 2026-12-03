@@ -63,6 +63,23 @@ fn resolve_app_data_dir() -> PathBuf {
     PathBuf::from(".").join(APP_IDENTIFIER)
 }
 
+/// 主题标识到窗口背景色的映射。
+///
+/// 与前端 `styles/tokens.css` 中各主题的 `--bg` 保持一致，用于在 WebView
+/// 尚未绘制任何内容时让原生窗口就呈现正确的底色，消除冷启动白屏。
+fn theme_background_color(theme: &str) -> tauri::window::Color {
+    let (r, g, b) = match theme {
+        "white" => (0xf4, 0xf6, 0xf9),
+        "green" => (0xec, 0xf2, 0xea),
+        "dark" => (0x15, 0x1b, 0x23),
+        "rain" => (0x1d, 0x1a, 0x16),
+        "theater" => (0x1b, 0x18, 0x22),
+        // paper 与任何未知取值都回落到默认主题底色。
+        _ => (0xf6, 0xf1, 0xe7),
+    };
+    tauri::window::Color(r, g, b, 255)
+}
+
 /// 应用级共享状态：AppData 目录、内存最新配置快照、保存/同步/设定协调器、File Watcher 与窗口关闭守卫标志。
 pub struct AppState {
     app_data_dir: PathBuf,
@@ -415,6 +432,27 @@ pub fn run() {
                 mewse_core::config::app::default_device_label(),
             )
             .unwrap_or_else(|_| (AppConfig::fresh("Mewse"), true));
+
+            // 主窗口由 `tauri.conf.json` 的 `create: false` 交由这里手动创建。
+            //
+            // 这样做的唯一目的是能在创建时通过 builder 指定 `background_color`：
+            // 该值会同时写入窗口层与 webview 层，使 WebView2 在尚未绘制任何内容时
+            // 也呈现主题底色，而不是它默认的白底。窗口随后立即显示，不做延迟，
+            // 以保持「点击即出窗口」的启动手感。
+            if let Some(window_config) = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|window| window.label == "main")
+                .cloned()
+            {
+                let color = theme_background_color(&config.theme);
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &window_config)?
+                    .background_color(color)
+                    .build()?;
+            }
+
             app.manage(AppState::new(app_data_dir, config));
             Ok(())
         })

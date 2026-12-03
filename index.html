@@ -6,6 +6,52 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f6f1e7" />
     <title>Mewse 喵织梦</title>
+    <script>
+      // 首帧主题直达：在样式表与 JS 加载之前，用上次缓存的主题点亮文档，
+      // 避免深色主题用户先看到一瞬浅色底再跳到深色。
+      // 缓存由 useSettingsStore.applyThemeToDom 写入；缺失或非法时回落 paper。
+      (function () {
+        try {
+          var cached = localStorage.getItem('mewse:theme');
+          var valid = ['paper', 'white', 'green', 'dark', 'rain', 'theater'];
+          if (cached && valid.indexOf(cached) !== -1) {
+            document.documentElement.dataset.theme = cached;
+          }
+        } catch (error) {
+          // localStorage 不可用（隐私模式等）时保持 paper，不影响启动。
+        }
+      })();
+    </script>
+    <style>
+      /*
+       * 首帧兜底：HTML 解析即生效，不依赖外部样式表或脚本。
+       * 覆盖「文档已解析 → React 首帧」这段空档，避免露出浏览器默认白底。
+       * 色值与 styles/tokens.css 中各主题的 --bg 保持一致。
+       *
+       * 只作用于根元素：按 CSS 规范，根元素背景会自动传播到整个画布，
+       * 无需再给 body 设背景或重置 margin/height。这里也不得添加任何
+       * 基础重置——本样式块属于未分层样式，优先级高于 @layer base，
+       * 会覆盖 tokens.css 中的全局重置。
+       */
+      html {
+        background-color: #f6f1e7;
+      }
+      html[data-theme='white'] {
+        background-color: #f4f6f9;
+      }
+      html[data-theme='green'] {
+        background-color: #ecf2ea;
+      }
+      html[data-theme='dark'] {
+        background-color: #151b23;
+      }
+      html[data-theme='rain'] {
+        background-color: #1d1a16;
+      }
+      html[data-theme='theater'] {
+        background-color: #1b1822;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

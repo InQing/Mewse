@@ -21,7 +21,8 @@
         "fullscreen": false,
         "center": true,
         "theme": null,
-        "generalAutofillEnabled": false
+        "generalAutofillEnabled": false,
+        "create": false
       }
     ],
     "security": {

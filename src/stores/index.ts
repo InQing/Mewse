@@ -140,6 +140,21 @@ const THEME_META_COLORS: Record<ThemeId, string> = {
   theater: '#1b1822',
 };
 
+/**
+ * 首帧主题缓存键：`index.html` 的 `<head>` 内联脚本会同步读取它，
+ * 在样式表与 JS 加载之前把 `data-theme` 设成上次使用的主题，避免深色主题闪白。
+ * 键名与 `index.html` 中的读取逻辑必须保持一致。
+ */
+const THEME_CACHE_KEY = 'mewse:theme';
+
+function cacheTheme(theme: ThemeId): void {
+  try {
+    window.localStorage.setItem(THEME_CACHE_KEY, theme);
+  } catch {
+    // localStorage 不可用（隐私模式 / 配额不足）时静默跳过，仅影响首帧观感。
+  }
+}
+
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   config: null,
   theme: 'paper',
@@ -162,6 +177,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       }, 240);
     }
     root.dataset.theme = theme;
+    cacheTheme(theme);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_META_COLORS[theme]);
   },
