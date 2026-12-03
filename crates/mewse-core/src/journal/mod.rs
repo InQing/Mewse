@@ -1,5 +1,6 @@
 //! 手账与修稿辅助（Journal）协调器与公开 API（V2 阶段二：批注、伏笔、灵感、作话与体检忽略词）。
 
+pub mod check;
 pub mod store;
 pub mod types;
 
@@ -10,6 +11,12 @@ use std::sync::{Arc, Mutex};
 use crate::error::Result;
 use crate::fs::echo_guard::EchoGuard;
 
+pub use check::{
+    build_check_report, build_domain_terms, count_dialogue_chars, extract_frequent_phrases,
+    locate_word_occurrences, ChapterTrendPoint, CheckChapterMetrics, CheckReport,
+    CheckTextOverride, FrequentPhrase, LongParagraphItem, CHECK_SCOPE_BOOK, CHECK_SCOPE_CHAPTER,
+    PHRASE_TOP_N,
+};
 pub use store::{
     load_journal_data, save_annotations, save_chapter_meta, save_check_prefs, save_foreshadows,
     save_notes, validate_journal_id,

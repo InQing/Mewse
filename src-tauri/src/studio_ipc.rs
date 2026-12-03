@@ -12,8 +12,9 @@ use mewse_core::config::app::{AppConfig, StudioPrefs};
 use mewse_core::error::MewseError;
 use mewse_core::studio::{
     hit_test_dock_zone, CharacterGraph, CharacterItem, DeleteCategoryStrategy, DockHitTestInput,
-    PlotBeat, PlotTimelines, StudioData, StudioDockPreviewPayload, StudioDockZone,
-    StudioMutationOutcome, WorldCategory, WorldEntry,
+    OccurrenceReport, PlotBeat, PlotTimelines, RenameApplyResult, RenameSelection, StudioData,
+    StudioDockPreviewPayload, StudioDockZone, StudioMutationOutcome, WorldCategory, WorldEntry,
+    OCCURRENCE_DISPLAY_LIMIT,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -440,6 +441,89 @@ pub async fn save_plot_timelines_cmd(
         window.label(),
         outcome,
     ))
+}
+
+/// 全书设定出场反查（只读）：按卷章顺序扫描主名称与全部别名。
+///
+/// `dirty_overrides` 携带前端尚未落盘的内存正文，保证刚写的段落立即可查。
+#[tauri::command]
+pub async fn scan_studio_occurrences_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    name: String,
+    aliases: Vec<String>,
+    dirty_overrides: Option<Vec<StudioTextOverride>>,
+) -> IpcResult<OccurrenceReport> {
+    let root = PathBuf::from(workspace_path);
+    let studio_coord = state.studio_coordinator();
+    let overrides: Vec<(String, String)> = dirty_overrides
+        .unwrap_or_default()
+        .into_iter()
+        .map(|o| (o.doc_id, o.content))
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        studio_coord.scan_occurrences(
+            &root,
+            &book_id,
+            &name,
+            &aliases,
+            &overrides,
+            OCCURRENCE_DISPLAY_LIMIT,
+        )
+    })
+    .await
+    .map_err(join_err)?
+}
+
+/// 全书安全批量改名：先逐章创建 V1 历史快照，再原子替换正文。
+///
+/// `selections` 为空时表示替换全部命中；携带时仅替换逐条勾选的项。
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn apply_studio_rename_cmd(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    name: String,
+    aliases: Vec<String>,
+    new_name: String,
+    selections: Option<Vec<RenameSelection>>,
+) -> IpcResult<RenameApplyResult> {
+    let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let studio_coord = state.studio_coordinator();
+    let device_id = state.config().device_id;
+    let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        studio_coord.apply_rename(
+            &root,
+            &book_id,
+            &name,
+            &aliases,
+            &new_name,
+            selections.as_deref(),
+            &device_id,
+            current_time_ms(),
+            Some(&echo),
+        )
+    })
+    .await
+    .map_err(join_err)??;
+
+    // 改名后整部作品正文与快照均已变更，交由统一慢路径同步重扫比对落盘与推送。
+    schedule_slow_sync(&app, state.inner(), root_sync);
+
+    Ok(result)
+}
+
+/// 前端尚未落盘的内存正文覆盖项（供反查实时准确）。
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudioTextOverride {
+    pub doc_id: String,
+    pub content: String,
 }
 
 /// 持久化设定台窗口与视图偏好，并同步至其他窗口。

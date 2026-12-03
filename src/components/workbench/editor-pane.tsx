@@ -185,6 +185,8 @@ export function EditorPane({
           revision: j.markRevision,
           annotations: j.data?.annotations ?? [],
           foreshadows: j.data?.foreshadows ?? [],
+          // 体检高频词高亮：专注模式自动退避，避免打断沉浸写作。
+          checkWord: isFocus ? null : j.activeCheckWord,
         };
       },
       typewriterScroll: () => useSettingsStore.getState().typography.typewriterScroll,
@@ -326,6 +328,12 @@ export function EditorPane({
       setContextMenu(null);
     }
   }, [editor, docId, showAnnotations, showForeshadows, focusMode, journalRevision]);
+
+  // 体检高频词选择变化时无痕重刷正文高亮（不产生 Dirty、不进入撤销历史）。
+  const activeCheckWord = useJournalStore((state) => state.activeCheckWord);
+  useEffect(() => {
+    refreshJournalDecorations(editor);
+  }, [editor, activeCheckWord]);
 
   // 手账数据异步加载完成后，对当前打开文档执行一次锚点重吸附校准。
   useEffect(() => {

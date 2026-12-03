@@ -2,6 +2,7 @@
 
 pub mod dock;
 pub mod frontmatter;
+pub mod occurrence;
 pub mod store;
 pub mod types;
 
@@ -15,6 +16,11 @@ use crate::fs::echo_guard::EchoGuard;
 pub use dock::{
     hit_test_dock_zone, DockHitTestInput, StudioDockPreviewPayload, StudioDockZone,
     DOCK_OUTER_TOLERANCE_PX, SIDEBAR_EXPANDED_EXTRA_WIDTH, STUDIO_DOCK_MIN_STAGE_WIDTH,
+};
+pub use occurrence::{
+    apply_book_rename, build_match_terms, scan_occurrences, ChapterOccurrenceCount,
+    ChapterRenameDetail, OccurrenceHit, OccurrenceReport, OccurrenceSnippet, RenameApplyResult,
+    RenameSelection, RenameUpdatedDoc, OCCURRENCE_DISPLAY_LIMIT,
 };
 pub use store::{
     delete_character, delete_world_category, delete_world_entry, load_studio_data,
@@ -180,6 +186,58 @@ impl StudioCoordinator {
     ) -> Result<StudioMutationOutcome> {
         self.with_book_lock(book_id, || {
             save_plot_timelines(workspace_root, book_id, timelines, echo)
+        })
+    }
+
+    /// 全书出场反查：与设定台写入共用同一把作品锁，保证扫描期间设定数据不被并发改写。
+    #[allow(clippy::too_many_arguments)]
+    pub fn scan_occurrences(
+        &self,
+        workspace_root: &Path,
+        book_id: &str,
+        name: &str,
+        aliases: &[String],
+        overrides: &[(String, String)],
+        display_limit: usize,
+    ) -> Result<OccurrenceReport> {
+        self.with_book_lock(book_id, || {
+            scan_occurrences(
+                workspace_root,
+                book_id,
+                name,
+                aliases,
+                overrides,
+                display_limit,
+            )
+        })
+    }
+
+    /// 全书安全批量改名：先逐章留存 `pre_revert` 历史快照，再原子替换正文。
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_rename(
+        &self,
+        workspace_root: &Path,
+        book_id: &str,
+        name: &str,
+        aliases: &[String],
+        new_name: &str,
+        selections: Option<&[RenameSelection]>,
+        device_id: &str,
+        now_ms: i64,
+        echo: Option<&Arc<EchoGuard>>,
+    ) -> Result<RenameApplyResult> {
+        self.with_book_lock(book_id, || {
+            apply_book_rename(
+                workspace_root,
+                book_id,
+                name,
+                aliases,
+                new_name,
+                selections,
+                device_id,
+                now_ms,
+                echo.map(|e| e.as_ref()),
+            )
         })
     }
 }

@@ -1,6 +1,7 @@
 import { Activity, Diamond, MessageSquare, Sparkles, X } from 'lucide-react';
 
 import { AnnotationsTab } from '@/components/journal/annotations-tab';
+import { CheckTab } from '@/components/journal/check-tab';
 import { ForeshadowsTab } from '@/components/journal/foreshadows-tab';
 import { NotesTab } from '@/components/journal/notes-tab';
 import { cn } from '@/lib/utils';
@@ -75,24 +76,9 @@ export function JournalPanel({ onClose }: { onClose: () => void }) {
         ) : activeTab === 'notes' ? (
           <NotesTab />
         ) : (
-          <JournalTabPlaceholder title="写作体检" icon={Activity} />
+          <CheckTab />
         )}
       </div>
-    </div>
-  );
-}
-
-function JournalTabPlaceholder({
-  title,
-  icon: Icon,
-}: {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-[var(--r-md)] border border-dashed border-[var(--line)] px-4 text-center">
-      <Icon className="size-5 text-[var(--muted)]/75" aria-hidden />
-      <span className="text-[12.5px] font-medium text-[var(--muted)]">{title}</span>
     </div>
   );
 }

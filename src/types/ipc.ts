@@ -1197,3 +1197,139 @@ export interface JournalData {
   chapters: Record<string, ChapterJournalMeta>;
   checkPrefs: CheckPrefs;
 }
+
+/* ------------------------- V2 阶段二：写作体检（Check） ------------------------- */
+
+/** 体检统计范围：`chapter` 当前单章 / `book` 全书活动正文。 */
+export type CheckScope = 'chapter' | 'book';
+
+/** 前端尚未落盘的内存正文覆盖项。 */
+export interface CheckTextOverride {
+  docId: string;
+  content: string;
+}
+
+/** 超长段落定位条目（`paragraphIndex` 为文档内段落序号，含空行与分割线）。 */
+export interface LongParagraphItem {
+  paragraphIndex: number;
+  length: number;
+  preview: string;
+}
+
+/** 单章纯本地节奏指标。 */
+export interface CheckChapterMetrics {
+  docId: string;
+  title: string;
+  locationLabel: string;
+  wordCount: number;
+  paragraphCount: number;
+  dialoguePercent: number;
+  averageParagraphLength: number;
+  maxParagraphLength: number;
+  longParagraphs: LongParagraphItem[];
+}
+
+/** 近期章节字数波动序列中的单点。 */
+export interface ChapterTrendPoint {
+  docId: string;
+  title: string;
+  shortLabel: string;
+  wordCount: number;
+  active: boolean;
+}
+
+/** 高频词条目。 */
+export interface FrequentPhrase {
+  word: string;
+  count: number;
+}
+
+/** 完整体检报告。 */
+export interface CheckReport {
+  scope: CheckScope;
+  docCount: number;
+  metrics: CheckChapterMetrics;
+  chapters: CheckChapterMetrics[];
+  trend: ChapterTrendPoint[];
+  phrases: FrequentPhrase[];
+  ignoredWords: string[];
+  /** 因命中设定台专名而被剔除的词条数量。 */
+  excludedDomainTerms: number;
+}
+
+/* ---------------------- V2 阶段二：设定出场反查与改名 ---------------------- */
+
+/** 命中上下文三段切片。 */
+export interface OccurrenceSnippet {
+  before: string;
+  matched: string;
+  after: string;
+}
+
+/** 全书命中的单条记录。 */
+export interface OccurrenceHit {
+  hitId: string;
+  docId: string;
+  docTitle: string;
+  locationLabel: string;
+  docIndex: number;
+  term: string;
+  ordinal: number;
+  paragraphIndex: number;
+  charOffset: number;
+  utf16Offset: number;
+  utf16Len: number;
+  snippet: OccurrenceSnippet;
+}
+
+/** 单章命中统计。 */
+export interface ChapterOccurrenceCount {
+  docId: string;
+  docTitle: string;
+  locationLabel: string;
+  count: number;
+}
+
+/** 全书出场反查结果。 */
+export interface OccurrenceReport {
+  name: string;
+  terms: string[];
+  totalCount: number;
+  chapterCount: number;
+  chapters: ChapterOccurrenceCount[];
+  hits: OccurrenceHit[];
+  /** 因展示上限被省略的命中条数。 */
+  truncated: number;
+}
+
+/** 改名预览与执行共用的单条命中选择项。 */
+export interface RenameSelection {
+  docId: string;
+  paragraphIndex: number;
+  charOffset: number;
+  charLen: number;
+}
+
+/** 单章改名明细。 */
+export interface ChapterRenameDetail {
+  docId: string;
+  docTitle: string;
+  count: number;
+  snapshotId: string;
+}
+
+/** 改名后热刷新载荷。 */
+export interface RenameUpdatedDoc {
+  docId: string;
+  content: string;
+  contentHash: string;
+  wordCount: number;
+}
+
+/** 改名替换执行结果。 */
+export interface RenameApplyResult {
+  replacedCount: number;
+  affectedChapters: number;
+  perChapter: ChapterRenameDetail[];
+  updatedDocs: RenameUpdatedDoc[];
+}

@@ -10,9 +10,11 @@ import { create } from 'zustand';
 
 import { anchorsEqual, reconcileTextAnchor } from '@/editor/softAnchor';
 import {
+  buildJournalCheckReport,
   loadJournalData,
   saveChapterJournalMeta,
   saveJournalAnnotations,
+  saveJournalCheckPrefs,
   saveJournalForeshadows,
   saveJournalNotes,
   updateJournalPrefs,
@@ -21,6 +23,9 @@ import type {
   AnnotationItem,
   AnnotationType,
   ChapterJournalMeta,
+  CheckReport,
+  CheckScope,
+  CheckTextOverride,
   ForeshadowAnchor,
   ForeshadowAnchorRole,
   ForeshadowItem,
@@ -141,6 +146,15 @@ interface JournalState {
   /** 每次右键插入「作者的话」时递增，通知卡片滚动并聚焦输入框。 */
   focusAuthorNoteToken: number;
 
+  /* 体检（S2-4） */
+  checkScope: CheckScope;
+  checkReport: CheckReport | null;
+  checkLoading: boolean;
+  /** 当前选中的高频词（正文统一高亮定位）。 */
+  activeCheckWord: string | null;
+  /** 每次体检报告刷新时递增，供面板触发重新拉取。 */
+  checkRevision: number;
+
   /* 生命周期 */
   applyPrefsFromConfig: (raw?: Partial<JournalPrefs> | null) => void;
   loadForBook: (workspacePath: string, bookId: string) => Promise<void>;
@@ -235,6 +249,19 @@ interface JournalState {
   toggleNoteUsed: (id: string) => Promise<void>;
   toggleNotePinned: (id: string) => Promise<void>;
   deleteNote: (id: string) => Promise<void>;
+
+  /* 体检（S2-4） */
+  setCheckScope: (scope: CheckScope) => void;
+  /** 拉取体检报告；`overrides` 为尚未落盘的内存正文。 */
+  refreshCheckReport: (
+    activeDocId: string | null,
+    overrides?: CheckTextOverride[],
+  ) => Promise<void>;
+  setActiveCheckWord: (word: string | null) => void;
+  /** 忽略某高频词（作品级持久化）。 */
+  ignoreCheckWord: (word: string) => Promise<void>;
+  /** 恢复某个已忽略词。 */
+  restoreCheckWord: (word: string) => Promise<void>;
 }
 
 function emptyJournalData(): JournalData {
@@ -404,6 +431,12 @@ export const useJournalStore = create<JournalState>((set, get) => {
     noteUsedExpanded: false,
     focusAuthorNoteToken: 0,
 
+    checkScope: 'chapter',
+    checkReport: null,
+    checkLoading: false,
+    activeCheckWord: null,
+    checkRevision: 0,
+
     applyPrefsFromConfig: (raw) => {
       set((s) => ({
         prefs: normalizeJournalPrefs(raw),
@@ -428,6 +461,9 @@ export const useJournalStore = create<JournalState>((set, get) => {
         noteTagFilter: 'all',
         noteUsedExpanded: false,
         markRevision: s.markRevision + 1,
+        checkReport: null,
+        checkLoading: false,
+        activeCheckWord: null,
       }));
       try {
         const data = await loadJournalData(workspacePath, bookId);
@@ -465,6 +501,9 @@ export const useJournalStore = create<JournalState>((set, get) => {
         noteTagFilter: 'all',
         noteUsedExpanded: false,
         markRevision: s.markRevision + 1,
+        checkReport: null,
+        checkLoading: false,
+        activeCheckWord: null,
       }));
     },
 
@@ -1020,6 +1059,81 @@ export const useJournalStore = create<JournalState>((set, get) => {
       const nextNotes = base.notes.filter((n) => n.id !== id);
       set({ data: { ...base, notes: nextNotes } });
       await persistNotes(nextNotes);
+    },
+
+    /* ------------------------------ 体检 ------------------------------ */
+
+    setCheckScope: (scope) => {
+      if (get().checkScope === scope) return;
+      set({ checkScope: scope });
+    },
+
+    refreshCheckReport: async (activeDocId, overrides = []) => {
+      const { workspacePath, bookId, checkScope } = get();
+      if (!workspacePath || !bookId) return;
+      const targetBookId = bookId;
+      set({ checkLoading: true });
+      try {
+        const report = await buildJournalCheckReport(
+          workspacePath,
+          targetBookId,
+          checkScope,
+          activeDocId,
+          overrides,
+        );
+        if (get().bookId === targetBookId) {
+          set((s) => ({
+            checkReport: report,
+            checkLoading: false,
+            checkRevision: s.checkRevision + 1,
+            // 忽略词可能在别处被修改，同步回手账数据面板
+            data: s.data ? { ...s.data, checkPrefs: { ...s.data.checkPrefs, ignoredWords: report.ignoredWords } } : s.data,
+          }));
+        }
+      } catch {
+        if (get().bookId === targetBookId) {
+          set({ checkLoading: false });
+        }
+      }
+    },
+
+    setActiveCheckWord: (word) => set({ activeCheckWord: word }),
+
+    ignoreCheckWord: async (word) => {
+      const trimmed = word.trim();
+      if (!trimmed) return;
+      const base = get().data ?? emptyJournalData();
+      const current = base.checkPrefs.ignoredWords;
+      if (current.includes(trimmed)) return;
+      const nextPrefs = {
+        schemaVersion: base.checkPrefs.schemaVersion,
+        ignoredWords: [...current, trimmed],
+      };
+      set({ data: { ...base, checkPrefs: nextPrefs } });
+      const { workspacePath, bookId } = get();
+      if (workspacePath && bookId) {
+        const saved = await saveJournalCheckPrefs(workspacePath, bookId, nextPrefs);
+        if (get().bookId === bookId) {
+          set((s) => ({ data: s.data ? { ...s.data, checkPrefs: saved.checkPrefs } : saved }));
+        }
+      }
+      if (get().activeCheckWord === trimmed) set({ activeCheckWord: null });
+    },
+
+    restoreCheckWord: async (word) => {
+      const base = get().data ?? emptyJournalData();
+      const nextPrefs = {
+        schemaVersion: base.checkPrefs.schemaVersion,
+        ignoredWords: base.checkPrefs.ignoredWords.filter((w) => w !== word),
+      };
+      set({ data: { ...base, checkPrefs: nextPrefs } });
+      const { workspacePath, bookId } = get();
+      if (workspacePath && bookId) {
+        const saved = await saveJournalCheckPrefs(workspacePath, bookId, nextPrefs);
+        if (get().bookId === bookId) {
+          set((s) => ({ data: s.data ? { ...s.data, checkPrefs: saved.checkPrefs } : saved }));
+        }
+      }
     },
   };
 });

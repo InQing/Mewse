@@ -21,6 +21,9 @@ import type {
   CharacterGraph,
   CharacterItem,
   CheckPrefs,
+  CheckReport,
+  CheckScope,
+  CheckTextOverride,
   CloudWorkspaceImportResult,
   CloudWorkspaceInspect,
   CreateBookInput,
@@ -50,13 +53,16 @@ import type {
   MissingResolutionAction,
   MoveNodeInput,
   NoteItem,
+  OccurrenceReport,
   PathProbeResult,
   PlotBeat,
   PlotTimelines,
   PublishPreset,
   PurgeResult,
   RemoveBookResult,
+  RenameApplyResult,
   RenameNodeInput,
+  RenameSelection,
   RestoreGuidance,
   RestoreInput,
   RestoreResult,
@@ -948,6 +954,37 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       }
       return { ...DEMO_CONFIG, journalPrefs: prefs } as T;
     }
+    case 'build_journal_check_report_cmd': {
+      const bookId = String(args?.bookId ?? 'book-demo01');
+      const data = loadPreviewJournalData(bookId, demo.demoJournalData);
+      const studio = loadPreviewStudioData(bookId, demo.demoStudioData);
+      return demo.demoCheckReport(
+        (args?.scope as CheckScope) ?? 'chapter',
+        (args?.activeDocId as string | null) ?? null,
+        (args?.dirtyOverrides as CheckTextOverride[]) ?? [],
+        studio,
+        data.checkPrefs.ignoredWords,
+      ) as T;
+    }
+    case 'locate_check_word_cmd': {
+      const content = String(args?.contentOverride ?? '');
+      return demo.demoLocateWord(content, String(args?.word ?? '')) as T;
+    }
+    case 'scan_studio_occurrences_cmd': {
+      return demo.demoOccurrences(
+        String(args?.name ?? ''),
+        (args?.aliases as string[]) ?? [],
+        (args?.dirtyOverrides as CheckTextOverride[]) ?? [],
+      ) as T;
+    }
+    case 'apply_studio_rename_cmd': {
+      return demo.demoApplyRename(
+        String(args?.name ?? ''),
+        (args?.aliases as string[]) ?? [],
+        String(args?.newName ?? ''),
+        (args?.selections as RenameSelection[] | null) ?? null,
+      ) as T;
+    }
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
@@ -1761,3 +1798,61 @@ export const saveJournalCheckPrefs = (
 
 export const updateJournalPrefs = (prefs: JournalPrefs): Promise<AppConfig> =>
   call('update_journal_prefs_cmd', { prefs });
+
+/* ------------------- V2 阶段二：写作体检与设定反查（S2-4） ------------------- */
+
+export const buildJournalCheckReport = (
+  workspacePath: string,
+  bookId: string,
+  scope: CheckScope,
+  activeDocId: string | null,
+  dirtyOverrides: CheckTextOverride[],
+): Promise<CheckReport> =>
+  call('build_journal_check_report_cmd', {
+    workspacePath,
+    bookId,
+    scope,
+    activeDocId,
+    dirtyOverrides,
+  });
+
+export const locateCheckWord = (
+  workspacePath: string,
+  bookId: string,
+  docId: string,
+  word: string,
+  contentOverride?: string | null,
+): Promise<Array<[number, number, number]>> =>
+  call('locate_check_word_cmd', {
+    workspacePath,
+    bookId,
+    docId,
+    word,
+    contentOverride: contentOverride ?? null,
+  });
+
+export const scanStudioOccurrences = (
+  workspacePath: string,
+  bookId: string,
+  name: string,
+  aliases: string[],
+  dirtyOverrides: CheckTextOverride[] = [],
+): Promise<OccurrenceReport> =>
+  call('scan_studio_occurrences_cmd', { workspacePath, bookId, name, aliases, dirtyOverrides });
+
+export const applyStudioRename = (
+  workspacePath: string,
+  bookId: string,
+  name: string,
+  aliases: string[],
+  newName: string,
+  selections: RenameSelection[] | null,
+): Promise<RenameApplyResult> =>
+  call('apply_studio_rename_cmd', {
+    workspacePath,
+    bookId,
+    name,
+    aliases,
+    newName,
+    selections,
+  });

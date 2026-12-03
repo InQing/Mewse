@@ -948,6 +948,14 @@ html[data-theme='theater'] .mewse-book-cover::after {
   opacity: 1;
 }
 
+/* Layer 5：体检高频词正文定位高亮（仅视觉层，绝不写入 .txt）。 */
+.mewse-prosemirror-content .mewse-check-hit {
+  background: var(--check-hit-bg);
+  box-shadow: inset 0 0 0 1px var(--check-hit-border);
+  border-radius: 2px;
+  transition: background-color 120ms var(--ease);
+}
+
 /* 批注 & 伏笔徽标及防社死温和提示 */
 .mewse-j-badge-fix {
   background: var(--ann-fix-bg);

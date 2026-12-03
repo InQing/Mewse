@@ -29,6 +29,8 @@ export interface JournalDecorationSnapshot {
   revision: number;
   annotations: AnnotationItem[];
   foreshadows: ForeshadowItem[];
+  /** 体检高频词：非空时在本章统一高亮全部出现处（Layer 5，仅视觉层）。 */
+  checkWord?: string | null;
 }
 
 export const journalDecorationPluginKey = new PluginKey<DecorationSet>('mewseJournalHighlight');
@@ -57,7 +59,8 @@ export function buildJournalDecorations(
   snapshot: JournalDecorationSnapshot,
 ): DecorationSet {
   const { docId, showAnnotations, showForeshadows, annotations, foreshadows } = snapshot;
-  if (!docId || (!showAnnotations && !showForeshadows)) {
+  const checkWord = snapshot.checkWord?.trim() ?? '';
+  if (!docId || (!showAnnotations && !showForeshadows && !checkWord)) {
     return DecorationSet.empty;
   }
 
@@ -66,6 +69,29 @@ export function buildJournalDecorations(
 
   const docSize = doc.content.size;
   const decorations: Decoration[] = [];
+
+  // Layer 5：体检高频词统一高亮（置于最底层，绝不与批注/伏笔标记冲突）。
+  if (checkWord) {
+    for (const span of spans) {
+      if (span.isDivider || !span.text.includes(checkWord)) continue;
+      let from = 0;
+      while (from <= span.text.length - checkWord.length) {
+        const idx = span.text.indexOf(checkWord, from);
+        if (idx === -1) break;
+        const pmFrom = span.pmPos + 1 + idx;
+        const pmTo = pmFrom + checkWord.length;
+        if (pmTo <= docSize && pmFrom < pmTo) {
+          decorations.push(
+            Decoration.inline(pmFrom, pmTo, {
+              class: 'mewse-check-hit',
+              'data-check-hit': checkWord,
+            }),
+          );
+        }
+        from = idx + checkWord.length;
+      }
+    }
+  }
 
   if (showAnnotations && annotations.length > 0) {
     // 聚合同一段落上的段落级批注，优先呈现未解决且优先级最高的类别竖线
@@ -203,7 +229,7 @@ export function createJournalHighlightExtension(
         const snap = getSnapshot();
         lastRevision = snap.revision;
         lastDocId = snap.docId;
-        lastFlags = `${snap.showAnnotations}:${snap.showForeshadows}`;
+        lastFlags = `${snap.showAnnotations}:${snap.showForeshadows}:${snap.checkWord ?? ''}`;
         return buildJournalDecorations(doc, snap);
       };
 
@@ -214,7 +240,7 @@ export function createJournalHighlightExtension(
             init: (_cfg, state) => rebuild(state.doc),
             apply: (tr, prev, _oldState, newState) => {
               const snap = getSnapshot();
-              const flags = `${snap.showAnnotations}:${snap.showForeshadows}`;
+              const flags = `${snap.showAnnotations}:${snap.showForeshadows}:${snap.checkWord ?? ''}`;
               const force = Boolean(tr.getMeta(journalDecorationPluginKey));
               const metaChanged =
                 force ||

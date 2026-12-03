@@ -9,6 +9,12 @@ import type {
   BookSummary,
   BookTree,
   BootstrapResult,
+  ChapterOccurrenceCount,
+  ChapterTrendPoint,
+  CheckChapterMetrics,
+  CheckReport,
+  CheckScope,
+  CheckTextOverride,
   CloudWorkspaceInspect,
   DocNode,
   FontInfo,
@@ -17,6 +23,11 @@ import type {
   ImportPreview,
   JournalData,
   JournalPrefs,
+  LongParagraphItem,
+  OccurrenceHit,
+  OccurrenceReport,
+  RenameApplyResult,
+  RenameSelection,
   SnapshotKind,
   SnapshotMeta,
   SyncOverview,
@@ -164,6 +175,60 @@ const DEMO_TEXT = `沈舟是在第三声船鸣响起时醒来的。
 「听见过。」他说，「很多年前，母亲常说『灯亮着，船就回来』。」
 门被推开了一条缝。母亲站在那里，手里握着那条他带回来的旧围巾。`;
 
+/** 草稿箱演示正文。 */
+const DEMO_DRAFT_TEXT = '这一章还只是零散的设想，先把人物关系记下来。';
+
+/**
+ * 各章差异化演示正文。
+ *
+ * 让「体检」「全书出场反查」「改名预览」在浏览器预览态也能呈现真实数据：
+ * 每章正文均在 100 字以上，并重复出现若干与设定无关的个人口头禅，
+ * 同时含「沈舟」「旧灯塔」「船鸣」等世界书/人物词条，用于演示专名自动排除。
+ */
+const DEMO_CHAPTER_TEXT: Record<string, string> = {
+  'doc-ch-1': `沈舟是在第三声船鸣响起时醒来的。
+那声音隔着浓雾传过来，低缓，悠长，像有人在无人的水下敲响一口古老的钟。
+他坐起身，指尖还留着昨夜雨水的凉意。
+---
+
+门外传来母亲的声音。沈舟没有立刻回答。
+“你听见了吗？”
+「听见过。」他说，「很多年前，母亲常说，灯亮着，船就回来。」
+低缓，悠长的船鸣又响了一次。沈舟望着天花板，等第四声船鸣。
+他知道，低缓，悠长的船鸣从不会骗人，也不会等太久。`,
+  'doc-ch-2': `旧灯塔立在礁石尽头，低缓，悠长的船鸣从那边传过来。
+沈舟踏上台阶，鞋底沾着潮湿的苔痕。
+---
+
+风从破窗灌进来。低缓，悠长的船鸣在空塔里撞出回响，像有人在无人的水下敲响一口古老的钟。
+他伸手扶住栏杆，等第四声船鸣。
+「灯亮着，船就回来。」他低声念了一遍。
+低缓，悠长的船鸣终于停了，塔下只剩浪声与雾。`,
+  'doc-ch-3': `信封上没有地址，只有一枚模糊的邮戳。
+沈舟把信翻过来，看到母亲的名字被雨水泡得发软。
+---
+
+他坐在桌前，把信纸展开。低缓，悠长的船鸣从远处传来。
+信里说，很多年前有一艘船在雾里失踪，船上的人都姓沈。
+沈舟读到一半就停下了。他想起母亲常说，灯亮着，船就回来。
+低缓，悠长的船鸣又响起来，比上一声更近。`,
+  'doc-ch-5': `沈舟是在第三声船鸣响起时醒来的。
+那声音隔着浓雾传过来，低缓，悠长，像有人在无人的水下敲响一口古老的钟。
+他坐起身，指尖还留着昨夜雨水的凉意。窗外的雾像一张湿透的纸，把所有轮廓都洇得柔和。
+---
+
+门外传来母亲的声音。沈舟没有立刻回答。他望着天花板，等第四声船鸣。
+“你听见了吗？”
+「听见过。」他说，「很多年前，母亲常说『灯亮着，船就回来』。」
+门被推开了一条缝。母亲站在那里，手里握着那条他带回来的旧围巾。
+她的头发又白了一些，动作却还是从前的样子，先把门推开一条缝，再侧过身让他看见屋里的灯。
+
+沈舟把围巾接过来，指尖在粗羊毛上停了一会儿。
+低缓，悠长的船鸣又响了一次。这一次比刚才更近，像是有人在雾里慢慢走近。
+母亲也听见了。她没有说话，只是把手按在窗框上，看着那盏摇晃的灯塔。
+「第四声。」沈舟轻声说。他知道，真正的等待才刚刚开始。`,
+};
+
 export const DEMO_FONTS: FontInfo[] = [
   {
     id: 'serif-noto',
@@ -242,8 +307,8 @@ export const DEMO_TREE: BookTree = {
 
 /** 预览模式下的正文内容（真实运行时由 Rust 读取磁盘）。 */
 export function demoDocument(docId: string): string {
-  if (docId.startsWith('doc-draft')) return '这一章还只是零散的设想，先把人物关系记下来。';
-  return DEMO_TEXT;
+  if (docId.startsWith('doc-draft')) return DEMO_DRAFT_TEXT;
+  return DEMO_CHAPTER_TEXT[docId] ?? DEMO_TEXT;
 }
 
 export function demoTrash(): TrashListing {
@@ -856,5 +921,387 @@ export function demoJournalData(bookId: string): JournalData {
       schemaVersion: 1,
       ignoredWords: [],
     },
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 写作体检与设定反查（预览模式纯前端实现，口径与 Rust 内核 1:1）
+ * ------------------------------------------------------------------ */
+
+const CHECK_STOP_WORDS = new Set<string>([
+  '的', '地', '得', '了', '着', '过', '是', '在', '有', '和', '与', '也', '就', '都', '又',
+  '而', '却', '把', '被', '让', '给', '对', '向', '从', '往', '于', '并', '才', '还', '很',
+  '一个', '一些', '一种', '一样', '一点', '一下', '一直', '一起', '只是', '如果', '因为',
+  '所以', '可以', '已经', '没有', '什么', '怎么', '他们', '她们', '我们', '你们', '自己',
+  '这个', '那个', '这些', '那些', '这样', '那样', '于是', '但是', '然后', '而且', '或者',
+  '还是', '就是', '不是', '不过', '似乎', '仿佛', '好像', '时候', '现在', '当时', '此时',
+  '起来', '出来', '下来', '上来', '过来', '进来', '回去', '知道', '觉得', '看着', '说着',
+]);
+
+const CHECK_EDGE_AUX = new Set<string>([
+  '的', '地', '得', '了', '着', '过', '在', '和', '与', '是', '有', '被', '把', '将', '从',
+  '向', '往', '让', '给', '对', '于', '并', '而', '也', '却', '就', '都', '才', '又', '些',
+  '个', '这', '那', '之', '其', '以', '为', '会', '要', '能', '可', '很', '更', '最', '还',
+  '不', '没', '他', '她', '它', '我', '你', '们',
+]);
+
+const HAN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{2FA1F}]/u;
+
+/** 判定字符串是否全部由汉字构成（用于高频词候选合法性校验）。 */
+export function isHanWord(word: string): boolean {
+  return Array.from(word).every((ch) => HAN_RE.test(ch));
+}
+
+/** 统计单段文本中闭合对话引号包裹的字符数（与 Rust 内核口径一致）。 */
+export function countDemoDialogueChars(line: string): number {
+  if (!line.includes('“') && !line.includes('「')) return 0;
+  const chars = Array.from(line);
+  let total = 0;
+  let activeStart = -1;
+  let expectedClose: string | null = null;
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i]!;
+    if (expectedClose === null) {
+      if (ch === '“') {
+        activeStart = i;
+        expectedClose = '”';
+      } else if (ch === '「') {
+        activeStart = i;
+        expectedClose = '」';
+      }
+    } else if (ch === expectedClose) {
+      total += chars
+        .slice(activeStart, i + 1)
+        .filter((c) => !/\s/.test(c)).length;
+      activeStart = -1;
+      expectedClose = null;
+    }
+  }
+  return total;
+}
+
+interface DemoTrendDoc {
+  docId: string;
+  title: string;
+  shortLabel: string;
+  locationLabel: string;
+  content: string;
+}
+
+/** 按卷章顺序列出演示作品的全部活动文档。 */
+function demoActiveDocs(): DemoTrendDoc[] {
+  const out: DemoTrendDoc[] = [];
+  for (const draft of DEMO_TREE.drafts) {
+    out.push({
+      docId: draft.docId,
+      title: draft.title,
+      shortLabel: '草稿',
+      locationLabel: '草稿箱',
+      content: demoDocument(draft.docId),
+    });
+  }
+  for (const volume of DEMO_TREE.volumes) {
+    volume.chapters.forEach((chapter, index) => {
+      out.push({
+        docId: chapter.docId,
+        title: chapter.title,
+        shortLabel: `${String(index + 1).padStart(3, '0')}/${String(volume.chapters.length).padStart(3, '0')}`,
+        locationLabel: volume.title,
+        content: demoDocument(chapter.docId),
+      });
+    });
+  }
+  return out;
+}
+
+/** 演示模式下的体检报告（口径与 Rust `build_check_report` 保持一致）。 */
+export function demoCheckReport(
+  scope: CheckScope,
+  activeDocId: string | null,
+  overrides: CheckTextOverride[],
+  studio: StudioData | null,
+  ignoredWords: string[],
+): CheckReport {
+  const overrideMap = new Map(overrides.map((o) => [o.docId, o.content]));
+  const docs = demoActiveDocs().map((d) => ({
+    ...d,
+    content: overrideMap.get(d.docId) ?? d.content,
+  }));
+  const active = docs.find((d) => d.docId === activeDocId)?.docId ?? docs[0]?.docId ?? '';
+
+  const metricsOf = (doc: DemoTrendDoc): CheckChapterMetrics => {
+    const lines = doc.content.split('\n');
+    let total = 0;
+    let dialogue = 0;
+    let paragraphs = 0;
+    let maxLen = 0;
+    const longParas: LongParagraphItem[] = [];
+    lines.forEach((line, index) => {
+      if (line === '---') return;
+      const compact = Array.from(line).filter((c) => !/\s/.test(c)).length;
+      if (compact === 0) return;
+      paragraphs += 1;
+      total += compact;
+      if (compact > maxLen) maxLen = compact;
+      if (compact >= 100) {
+        longParas.push({
+          paragraphIndex: index,
+          length: compact,
+          preview: line.trim().slice(0, 28),
+        });
+      }
+      dialogue += countDemoDialogueChars(line);
+    });
+    return {
+      docId: doc.docId,
+      title: doc.title,
+      locationLabel: doc.locationLabel,
+      wordCount: total,
+      paragraphCount: paragraphs,
+      dialoguePercent: total === 0 ? 0 : Math.round((dialogue / total) * 100),
+      averageParagraphLength: paragraphs === 0 ? 0 : Math.round(total / paragraphs),
+      maxParagraphLength: maxLen,
+      longParagraphs: longParas,
+    };
+  };
+
+  const allMetrics = docs.map(metricsOf);
+  const scopedDocs =
+    scope === 'chapter' ? docs.filter((d) => d.docId === active) : docs;
+  const scopedMetrics =
+    scope === 'chapter'
+      ? allMetrics.filter((m) => m.docId === active)
+      : allMetrics;
+
+  const totalWords = scopedMetrics.reduce((sum, m) => sum + m.wordCount, 0);
+  const totalParas = scopedMetrics.reduce((sum, m) => sum + m.paragraphCount, 0);
+  const weightedDialogue = scopedMetrics.reduce(
+    (sum, m) => sum + (m.wordCount * m.dialoguePercent) / 100,
+    0,
+  );
+  const aggregate: CheckChapterMetrics = {
+    docId: scope === 'chapter' ? active : '',
+    title: scope === 'chapter' ? (scopedMetrics[0]?.title ?? '') : '全书',
+    locationLabel: scope === 'chapter' ? (scopedMetrics[0]?.locationLabel ?? '') : '全书',
+    wordCount: totalWords,
+    paragraphCount: totalParas,
+    dialoguePercent:
+      totalWords === 0 ? 0 : Math.round((weightedDialogue / totalWords) * 100),
+    averageParagraphLength: totalParas === 0 ? 0 : Math.round(totalWords / totalParas),
+    maxParagraphLength: Math.max(0, ...scopedMetrics.map((m) => m.maxParagraphLength)),
+    longParagraphs: scopedMetrics.flatMap((m) => m.longParagraphs),
+  };
+
+  const trend: ChapterTrendPoint[] = docs.map((doc, index) => ({
+    docId: doc.docId,
+    title: doc.title,
+    shortLabel: doc.shortLabel,
+    wordCount: allMetrics[index]?.wordCount ?? 0,
+    active: doc.docId === active,
+  }));
+
+  const ignored = new Set(ignoredWords.map((w) => w.trim()).filter(Boolean));
+  const domainTerms = new Set<string>();
+  for (const entry of studio?.world.entries ?? []) {
+    for (const term of [entry.name, ...entry.aliases]) {
+      const trimmed = term.trim();
+      if (Array.from(trimmed).length >= 2) domainTerms.add(trimmed);
+    }
+  }
+  for (const character of studio?.characters.items ?? []) {
+    for (const term of [character.name, ...character.aliases]) {
+      const trimmed = term.trim();
+      if (Array.from(trimmed).length >= 2) domainTerms.add(trimmed);
+    }
+  }
+
+  const scopedText = scopedDocs.map((d) => d.content).join('\n');
+  const counts = new Map<string, number>();
+  for (const run of scopedText.match(/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+/gu) ?? []) {
+    const chars = Array.from(run);
+    for (let len = 2; len <= 4; len += 1) {
+      for (let i = 0; i + len <= chars.length; i += 1) {
+        const gram = chars.slice(i, i + len).join('');
+        counts.set(gram, (counts.get(gram) ?? 0) + 1);
+      }
+    }
+  }
+
+  const domainList = [...domainTerms];
+  const candidates = [...counts.entries()].filter(([word, count]) => {
+    if (count < 3) return false;
+    const chars = Array.from(word);
+    if (chars.length < 2 || chars.length > 4) return false;
+    if (!isHanWord(word)) return false;
+    if (CHECK_STOP_WORDS.has(word) || ignored.has(word)) return false;
+    if (CHECK_EDGE_AUX.has(chars[0]!) || CHECK_EDGE_AUX.has(chars[chars.length - 1]!)) {
+      return false;
+    }
+    if (domainList.some((term) => word.includes(term))) return false;
+    return true;
+  });
+  const filtered = candidates.filter(([word, count]) =>
+    !candidates.some(
+      ([longer, longerCount]) =>
+        Array.from(longer).length > Array.from(word).length &&
+        longer.includes(word) &&
+        longerCount * 4 >= count * 3,
+    ),
+  );
+  filtered.sort((a, b) => {
+    if (b[1] !== a[1]) return b[1] - a[1];
+    const lenDiff = Array.from(b[0]).length - Array.from(a[0]).length;
+    return lenDiff !== 0 ? lenDiff : a[0].localeCompare(b[0]);
+  });
+
+  return {
+    scope,
+    docCount: scopedMetrics.length,
+    metrics: aggregate,
+    chapters: scopedMetrics,
+    trend,
+    phrases: filtered.slice(0, 12).map(([word, count]) => ({ word, count })),
+    ignoredWords,
+    excludedDomainTerms: domainTerms.size,
+  };
+}
+
+/** 演示模式下的高频词定位（返回 `[段落序号, UTF-16 偏移, UTF-16 长度]`）。 */
+export function demoLocateWord(
+  content: string,
+  word: string,
+): Array<[number, number, number]> {
+  const needle = word.trim();
+  if (!needle) return [];
+  const out: Array<[number, number, number]> = [];
+  content.split('\n').forEach((line, paragraphIndex) => {
+    if (line === '---') return;
+    let from = 0;
+    while (from <= line.length - needle.length) {
+      const idx = line.indexOf(needle, from);
+      if (idx === -1) break;
+      out.push([paragraphIndex, idx, needle.length]);
+      from = idx + needle.length;
+    }
+  });
+  return out;
+}
+
+/** 演示模式下的全书设定出场反查。 */
+export function demoOccurrences(
+  name: string,
+  aliases: string[],
+  overrides: CheckTextOverride[],
+  limit = 300,
+): OccurrenceReport {
+  const overrideMap = new Map(overrides.map((o) => [o.docId, o.content]));
+  const terms = Array.from(new Set([name.trim(), ...aliases.map((a) => a.trim())].filter(Boolean)))
+    .sort((a, b) => Array.from(b).length - Array.from(a).length);
+  const docs = demoActiveDocs();
+  const hits: OccurrenceHit[] = [];
+  const chapters: ChapterOccurrenceCount[] = [];
+  let total = 0;
+
+  docs.forEach((doc, docIndex) => {
+    const content = overrideMap.get(doc.docId) ?? doc.content;
+    let docHits = 0;
+    content.split('\n').forEach((line, paragraphIndex) => {
+      if (line === '---') return;
+      const chars = Array.from(line);
+      let cursor = 0;
+      while (cursor < chars.length) {
+        const matched = terms.find((term) => {
+          const termChars = Array.from(term);
+          return chars.slice(cursor, cursor + termChars.length).join('') === term;
+        });
+        if (!matched) {
+          cursor += 1;
+          continue;
+        }
+        const len = Array.from(matched).length;
+        const utf16Offset = chars.slice(0, cursor).join('').length;
+        docHits += 1;
+        total += 1;
+        if (hits.length < limit) {
+          hits.push({
+            hitId: `${doc.docId}:${cursor}`,
+            docId: doc.docId,
+            docTitle: doc.title,
+            locationLabel: doc.locationLabel,
+            docIndex,
+            term: matched,
+            ordinal: docHits,
+            paragraphIndex,
+            charOffset: cursor,
+            utf16Offset,
+            utf16Len: matched.length,
+            snippet: {
+              before:
+                (cursor > 0 ? '…' : '') + chars.slice(Math.max(0, cursor - 16), cursor).join(''),
+              matched,
+              after:
+                chars.slice(cursor + len, cursor + len + 24).join('') +
+                (cursor + len < chars.length ? '…' : ''),
+            },
+          });
+        }
+        cursor += len;
+      }
+    });
+    if (docHits > 0) {
+      chapters.push({
+        docId: doc.docId,
+        docTitle: doc.title,
+        locationLabel: doc.locationLabel,
+        count: docHits,
+      });
+    }
+  });
+
+  return {
+    name: name.trim(),
+    terms,
+    totalCount: total,
+    chapterCount: chapters.length,
+    chapters,
+    hits,
+    truncated: Math.max(0, total - hits.length),
+  };
+}
+
+/** 演示模式下的改名结果（仅内存生效，供 UI 自检走通弹窗流程）。 */
+export function demoApplyRename(
+  name: string,
+  aliases: string[],
+  newName: string,
+  selections: RenameSelection[] | null,
+): RenameApplyResult {
+  // 预览模式下不落盘，仅按勾选统计受影响范围；`newName` 用于回显新名占位。
+  const trimmedNewName = newName.trim();
+  const report = demoOccurrences(name, aliases, []);
+  const selected = selections
+    ? new Set(selections.map((s) => `${s.docId}:${s.paragraphIndex}:${s.charOffset}`))
+    : null;
+  const perChapter = new Map<string, { title: string; count: number }>();
+  let replaced = 0;
+  for (const hit of report.hits) {
+    if (!trimmedNewName) break;
+    const key = `${hit.docId}:${hit.paragraphIndex}:${hit.charOffset}`;
+    if (selected && !selected.has(key)) continue;
+    replaced += 1;
+    const entry = perChapter.get(hit.docId) ?? { title: hit.docTitle, count: 0 };
+    entry.count += 1;
+    perChapter.set(hit.docId, entry);
+  }
+  return {
+    replacedCount: replaced,
+    affectedChapters: perChapter.size,
+    perChapter: [...perChapter.entries()].map(([docId, info]) => ({
+      docId,
+      docTitle: info.title,
+      count: info.count,
+      snapshotId: `snap-demo-${docId}`,
+    })),
+    updatedDocs: [],
   };
 }

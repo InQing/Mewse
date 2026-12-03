@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChipInput } from '@/components/studio/chip-input';
 import { MarkdownEditor } from '@/components/studio/markdown-editor';
+import { StudioOccurrenceSection } from '@/components/studio/studio-occurrence';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -447,6 +448,8 @@ export function WorldTab() {
                 />
               </div>
             </div>
+
+            <StudioOccurrenceSection name={activeEntry.name} aliases={activeEntry.aliases} />
 
             <MarkdownEditor
               title="正文描述"

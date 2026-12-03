@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::book::meta::{
     is_reserved_entry, BOOK_FILE_NAME, CHAPTER_SUFFIX, DAILY_STATS_FILE_NAME, DRAFTS_DIR_NAME,
-    META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
+    JOURNAL_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
 };
 use crate::book::tree::split_order_prefix;
 use crate::config::workspace::MEWSE_DIR_NAME;
@@ -34,8 +34,10 @@ pub enum SyncEntryKind {
     Snapshot,
     /// `_trash/<trashId>/...`
     Trash,
-    /// `_worldbook/**`（V2 预留白名单）
+    /// `_worldbook/**`（V2 阶段一设定台数据）
     Worldbook,
+    /// `_journal/**`（V2 阶段二手账与修稿辅助数据）
+    Journal,
 }
 
 /// 远端/本地目录清单中的单条轻量元数据（不含字节内容，用于 `(size, mtime)` 廉价预筛）。
@@ -118,6 +120,14 @@ pub fn classify_sync_path(rel_path: &str) -> Option<SyncEntryKind> {
                 None
             }
         }
+        JOURNAL_DIR_NAME => {
+            // 仅同步 `_journal/` 下的结构化元数据文件（JSON），排除未来可能出现的临时产物。
+            if inner.len() >= 2 && is_json_name(inner[inner.len() - 1]) {
+                Some(SyncEntryKind::Journal)
+            } else {
+                None
+            }
+        }
         DRAFTS_DIR_NAME => {
             if inner.len() == 2 && is_txt_name(inner[1]) {
                 Some(SyncEntryKind::ContentTxt)
@@ -141,6 +151,10 @@ pub fn classify_sync_path(rel_path: &str) -> Option<SyncEntryKind> {
 fn is_txt_name(name: &str) -> bool {
     name.len() > CHAPTER_SUFFIX.len()
         && name[name.len() - CHAPTER_SUFFIX.len()..].eq_ignore_ascii_case(CHAPTER_SUFFIX)
+}
+
+fn is_json_name(name: &str) -> bool {
+    name.len() > 5 && name[name.len() - 5..].eq_ignore_ascii_case(".json")
 }
 
 fn is_ignored_file_name(name: &str) -> bool {
@@ -492,6 +506,17 @@ mod tests {
             classify_sync_path("雾港来信/_worldbook/characters/shenzhou.json"),
             Some(SyncEntryKind::Worldbook)
         );
+        assert_eq!(
+            classify_sync_path("雾港来信/_journal/annotations.json"),
+            Some(SyncEntryKind::Journal)
+        );
+        assert_eq!(
+            classify_sync_path("雾港来信/_journal/chapters/doc-ch01.json"),
+            Some(SyncEntryKind::Journal)
+        );
+        // 手账目录只同步 JSON 结构化元数据
+        assert_eq!(classify_sync_path("雾港来信/_journal/notes.txt"), None);
+        assert_eq!(classify_sync_path("雾港来信/_journal"), None);
 
         assert_eq!(classify_sync_path(".mewse/workspace_state.json"), None);
         assert_eq!(classify_sync_path("雾港来信/.001.mewse.tmp"), None);

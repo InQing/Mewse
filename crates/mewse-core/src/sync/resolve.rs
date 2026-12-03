@@ -193,7 +193,7 @@ pub fn resolve_sync_conflict_with_target(
     if crate::sync::target::classify_sync_path(rel_path)
         == Some(crate::sync::target::SyncEntryKind::Worldbook)
     {
-        return resolve_worldbook_conflict(
+        return resolve_metadata_conflict(
             workspace_root,
             target,
             &echo_guard,
@@ -208,6 +208,31 @@ pub fn resolve_sync_conflict_with_target(
             local_content_override,
             device_id,
             now_ms,
+            "worldbook_conflicts",
+            "worldbook",
+        );
+    }
+
+    if crate::sync::target::classify_sync_path(rel_path)
+        == Some(crate::sync::target::SyncEntryKind::Journal)
+    {
+        return resolve_metadata_conflict(
+            workspace_root,
+            target,
+            &echo_guard,
+            &mut baseline,
+            &mut queue,
+            &baseline_path,
+            &queue_path,
+            &book_id,
+            &book_folder,
+            rel_path,
+            resolution,
+            local_content_override,
+            device_id,
+            now_ms,
+            "journal_conflicts",
+            "journal",
         );
     }
 
@@ -409,9 +434,10 @@ pub fn resolve_sync_conflict_with_target(
     })
 }
 
-/// 解决设定台 `_worldbook/**` 冲突：将未采纳一方备份到 `_meta/worldbook_conflicts/` 防止丢数据。
+/// 解决作品级元数据目录（`_worldbook/**` 或 `_journal/**`）冲突：
+/// 将未采纳一方备份到 `_meta/<backup_dir>/` 防止丢数据。
 #[allow(clippy::too_many_arguments)]
-fn resolve_worldbook_conflict(
+fn resolve_metadata_conflict(
     workspace_root: &Path,
     target: &dyn SyncTarget,
     echo_guard: &Arc<EchoGuard>,
@@ -426,6 +452,8 @@ fn resolve_worldbook_conflict(
     local_content_override: Option<&str>,
     device_id: &str,
     now_ms: i64,
+    backup_dir_name: &str,
+    doc_id_prefix: &str,
 ) -> Result<SyncResolutionResult> {
     let local_text = match local_content_override {
         Some(raw) => normalize_newlines(raw),
@@ -446,7 +474,7 @@ fn resolve_worldbook_conflict(
     let conflict_backup_dir = workspace_root
         .join(book_folder)
         .join(META_DIR_NAME)
-        .join("worldbook_conflicts");
+        .join(backup_dir_name);
 
     let final_text = match resolution {
         SyncConflictResolution::KeepLocal => {
@@ -459,7 +487,7 @@ fn resolve_worldbook_conflict(
             queue.push_log(
                 now_ms,
                 SyncLogLevel::Success,
-                "设定冲突仲裁：保留本地版本，云端版本已留存备份",
+                "元数据冲突仲裁：保留本地版本，云端版本已留存备份",
             );
             local_text
         }
@@ -477,7 +505,7 @@ fn resolve_worldbook_conflict(
             queue.push_log(
                 now_ms,
                 SyncLogLevel::Success,
-                "设定冲突仲裁：采用云端版本，本地版本已留存备份",
+                "元数据冲突仲裁：采用云端版本，本地版本已留存备份",
             );
             cloud_text
         }
@@ -512,7 +540,7 @@ fn resolve_worldbook_conflict(
     Ok(SyncResolutionResult {
         overview,
         book_id: book_id.to_string(),
-        doc_id: format!("worldbook:{rel_path}"),
+        doc_id: format!("{doc_id_prefix}:{rel_path}"),
         content: final_text,
         content_hash: final_hash,
         word_count: 0,

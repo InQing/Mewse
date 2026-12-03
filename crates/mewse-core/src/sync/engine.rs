@@ -519,6 +519,26 @@ pub fn run_sync_with_target(
             &mut workspace_changed,
         )?;
 
+        // --- Phase B5: `_journal/**` 手账元数据双向同步（含直删传播与双端分叉冲突保护） ---
+        sync_journal_dir(
+            workspace_root,
+            target,
+            echo_guard,
+            &book_id,
+            &local_idx.meta.title,
+            &book_prefix,
+            &local_map,
+            &cloud_map,
+            &mut baseline,
+            &mut queue,
+            options,
+            now_ms,
+            &mut pushed_count,
+            &mut pulled_count,
+            &mut conflicts,
+            &mut workspace_changed,
+        )?;
+
         // 仅当 Phase B 确实改动过本地或云端条目时，才重扫清单供后续移动与三向对比。
         if (pushed_count, pulled_count, workspace_changed) != phase_b_before {
             local_manifest = scan_workspace_manifest(workspace_root)?;
@@ -1534,18 +1554,115 @@ fn sync_worldbook_dir(
     conflicts: &mut Vec<SyncConflictItem>,
     workspace_changed: &mut bool,
 ) -> Result<()> {
+    sync_metadata_dir(
+        workspace_root,
+        target,
+        echo_guard,
+        book_id,
+        book_title,
+        book_prefix,
+        local_map,
+        cloud_map,
+        baseline,
+        queue,
+        options,
+        now_ms,
+        pushed,
+        pulled,
+        conflicts,
+        workspace_changed,
+        SyncEntryKind::Worldbook,
+        crate::book::meta::WORLDBOOK_DIR_NAME,
+        "设定台",
+        friendly_worldbook_label,
+    )
+}
+
+/// Phase B5：`_journal/**` 手账元数据双向同步。
+///
+/// 复用与 `_worldbook/**` 完全一致的三向哈希状态机：双端一致即校准基线、
+/// 单端改动增量推送/拉取、单端缺失传播直删、双端分叉则生成冲突项
+/// 并由 [`crate::sync::resolve`] 将未采纳一方备份至 `_meta/journal_conflicts/`。
+#[allow(clippy::too_many_arguments)]
+fn sync_journal_dir(
+    workspace_root: &Path,
+    target: &dyn SyncTarget,
+    echo_guard: &Arc<EchoGuard>,
+    book_id: &str,
+    book_title: &str,
+    book_prefix: &str,
+    local_map: &HashMap<String, RemoteEntryMeta>,
+    cloud_map: &HashMap<String, RemoteEntryMeta>,
+    baseline: &mut SyncBaseline,
+    queue: &mut SyncQueue,
+    options: SyncRunOptions,
+    now_ms: i64,
+    pushed: &mut usize,
+    pulled: &mut usize,
+    conflicts: &mut Vec<SyncConflictItem>,
+    workspace_changed: &mut bool,
+) -> Result<()> {
+    sync_metadata_dir(
+        workspace_root,
+        target,
+        echo_guard,
+        book_id,
+        book_title,
+        book_prefix,
+        local_map,
+        cloud_map,
+        baseline,
+        queue,
+        options,
+        now_ms,
+        pushed,
+        pulled,
+        conflicts,
+        workspace_changed,
+        SyncEntryKind::Journal,
+        crate::book::meta::JOURNAL_DIR_NAME,
+        "手账",
+        friendly_journal_label,
+    )
+}
+
+/// 作品级元数据目录（`_worldbook/`、`_journal/`）通用的三向哈希同步实现。
+#[allow(clippy::too_many_arguments)]
+fn sync_metadata_dir(
+    workspace_root: &Path,
+    target: &dyn SyncTarget,
+    echo_guard: &Arc<EchoGuard>,
+    book_id: &str,
+    book_title: &str,
+    book_prefix: &str,
+    local_map: &HashMap<String, RemoteEntryMeta>,
+    cloud_map: &HashMap<String, RemoteEntryMeta>,
+    baseline: &mut SyncBaseline,
+    queue: &mut SyncQueue,
+    options: SyncRunOptions,
+    now_ms: i64,
+    pushed: &mut usize,
+    pulled: &mut usize,
+    conflicts: &mut Vec<SyncConflictItem>,
+    workspace_changed: &mut bool,
+    kind: SyncEntryKind,
+    dir_name: &str,
+    location_label: &str,
+    label_of: fn(&str) -> String,
+) -> Result<()> {
     use crate::sync::target::classify_sync_path;
 
+    let dir_marker = format!("/{dir_name}/");
     let mut paths: Vec<String> = local_map
         .values()
         .chain(cloud_map.values())
-        .filter(|e| e.kind == SyncEntryKind::Worldbook)
+        .filter(|e| e.kind == kind)
         .map(|e| e.rel_path.clone())
         .collect();
     for rel in baseline.entries.keys() {
         if rel.starts_with(book_prefix)
-            && rel.contains("/_worldbook/")
-            && classify_sync_path(rel) == Some(SyncEntryKind::Worldbook)
+            && rel.contains(&dir_marker)
+            && classify_sync_path(rel) == Some(kind)
         {
             paths.push(rel.clone());
         }
@@ -1725,9 +1842,13 @@ fn sync_worldbook_dir(
                         rel_path: rel.clone(),
                         book_id: book_id.to_string(),
                         book_title: book_title.to_string(),
-                        doc_id: format!("worldbook:{rel}"),
-                        title: friendly_worldbook_label(&rel),
-                        location_label: "设定台".to_string(),
+                        doc_id: if kind == SyncEntryKind::Journal {
+                            format!("journal:{rel}")
+                        } else {
+                            format!("worldbook:{rel}")
+                        },
+                        title: label_of(&rel),
+                        location_label: location_label.to_string(),
                         local_content: local_text,
                         cloud_content: cloud_text,
                         local_updated_at: lm.mtime_ms,
@@ -1769,6 +1890,27 @@ fn friendly_worldbook_label(rel: &str) -> String {
             )
         }
         other => format!("设定文件 ({other})"),
+    }
+}
+
+/// 手账元数据文件的可读标签（冲突仲裁与同步日志展示用）。
+fn friendly_journal_label(rel: &str) -> String {
+    let tail = rel
+        .split_once(&format!("/{}/", crate::book::meta::JOURNAL_DIR_NAME))
+        .map(|(_, s)| s)
+        .unwrap_or(rel);
+    match tail {
+        "annotations.json" => "全书批注台账".to_string(),
+        "foreshadows.json" => "全书伏笔台账".to_string(),
+        "notes.json" => "灵感速记".to_string(),
+        "check_prefs.json" => "体检忽略词表".to_string(),
+        other if other.starts_with("chapters/") => format!(
+            "章节手账 ({})",
+            other
+                .trim_start_matches("chapters/")
+                .trim_end_matches(".json")
+        ),
+        other => format!("手账文件 ({other})"),
     }
 }
 

@@ -547,6 +547,10 @@ pub fn run() {
             journal_ipc::save_chapter_journal_meta_cmd,
             journal_ipc::save_journal_check_prefs_cmd,
             journal_ipc::update_journal_prefs_cmd,
+            journal_ipc::build_journal_check_report_cmd,
+            journal_ipc::locate_check_word_cmd,
+            studio_ipc::scan_studio_occurrences_cmd,
+            studio_ipc::apply_studio_rename_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

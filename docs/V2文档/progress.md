@@ -9,7 +9,7 @@
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
 | 阶段一：设定台（Studio） | 世界书 · 人物卡与关系网 · 大纲与多时间线 · 正文轻联动 · 三端流转与云同步 | **已完成并验收** | 2026-12-01 |
-| 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **S2-3 已完成并验证（待启动 S2-4）** | — |
+| 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **已完成并验收** | 2026-12-03 |
 
 ---
 
@@ -78,7 +78,7 @@
 | **S2-1** | UI 原型改造与视觉定稿 | **已完成并经用户确认放行** | 2026-12-02 |
 | **S2-2** | 数据底座、右键菜单、「手账」容器、「作者的话」与「草稿箱/灵感」 | **已完成并验证** | 2026-12-02 |
 | **S2-3** | 正文软锚定引擎、轻量化批注（含脂批）与伏笔同线串联 | **已完成并验证** | 2026-12-02 |
-| **S2-4** | 纯本地写作体检、设定联动反查、云端双向同步与封版验收 | 待开始 | — |
+| **S2-4** | 纯本地写作体检、设定联动反查、云端双向同步与封版验收 | **已完成并验证** | 2026-12-03 |
 
 ### S2-1：UI 原型改造与视觉定稿（已完成）
 
@@ -152,3 +152,49 @@
    - `pnpm test`：21 个测试文件、96 项测试全部通过（新增 `softAnchor.test.ts` 覆盖偏移往返、前文增删、整段删除游离与撤销重吸附、前后文消歧与万字单章四层装饰高速输入；`foreshadowChain.test.ts` 覆盖拆章调序动态重排与跨章计数；扩展 `journalStore.test.ts` 覆盖三类批注防社死过滤与伏笔回收闭环）
 2. **Rust 核心与集成测试**
    - `cargo test -p mewse-core`：全部通过（177 个单元测试 + 14 项集成测试全绿）
+
+---
+
+### S2-4：纯本地写作体检、设定联动反查、云端双向同步与封版验收（已完成）
+
+- **纯本地写作体检统计引擎**（`crates/mewse-core/src/journal/check.rs`）
+  - 节奏指标：对话占比复用 V1 闭合中文引号口径（`“……”` / `「……」`，段末未闭合前引号整段舍弃、绝不向后渗透）、平均与最长段长、超长段落（≥100 字）定位，严格剔除空行与独占行 `---` 场景分割线，段落序号沿用原始行索引以便前端直接定位；
+  - 章节字数波动：按卷章顺序输出尾部 12 章序列，草稿箱单列 `草稿` 标签；
+  - 高频词提取：枚举 2–4 字邻接子串 → 停用词/边缘助词残片过滤 → **长词包裹去残片**（短词被更高频长词包裹且频次接近时剔除）→ 自动排除本书 `_worldbook/` 世界书词条与人物姓名/别名 → 支持作品级「忽略此词」持久化；
+  - 支持 `CheckTextOverride` 内存正文覆盖，保证边写边看即时准确；正文零写入。
+- **设定全书出场反查与快照护航批量改名**（`crates/mewse-core/src/studio/occurrence.rs`）
+  - 按卷章顺序扫描主名称与全部别名（按长度降序匹配，避免短别名切碎长词条），返回总次数、分章统计与上下文三段摘录（前后各 16/24 字），并给出段落序号与 UTF-16 偏移供跨章跳转；超过 300 条时以 `truncated` 明确告知被省略数量，绝不静默截断；
+  - 批量改名三阶段执行：只读计算每章替换结果 → **为每一部受影响章节创建 `pre_revert` 历史快照** → 逐章 `atomic_write` 落盘（任一环节失败即整体中止）；支持 `RenameSelection` 逐条勾选排除，防误伤同字普通词汇；返回最新正文供前端热刷新已打开画布。
+- **Phase B5 `_journal/**` 云双向同步**（`crates/mewse-core/src/sync/target.rs`、`engine.rs`、`resolve.rs`）
+  - 新增 `SyncEntryKind::Journal` 白名单分类（仅同步 `_journal/` 下 `.json` 结构化元数据）；
+  - 将 Phase B4 `_worldbook/**` 的三向哈希状态机抽为通用 `sync_metadata_dir`，`_worldbook` 与 `_journal` 共用：双端一致校准基线、单端改动增量推送/拉取、单端缺失传播直删、双端分叉生成冲突项；
+  - 冲突仲裁按分类分发：`_journal/**` 冲突的未采纳一方备份至 `_meta/journal_conflicts/`，`docId` 前缀为 `journal:`，`location_label` 为「手账」；
+  - 云端整库导入沿用统一白名单，自动涵盖 `_journal/**` 恢复范围；百万字空检延迟维持 553ms（预算 800ms）。
+- **Tauri IPC 与前端契约**
+  - 新增 `build_journal_check_report_cmd`、`locate_check_word_cmd`（`journal_ipc.rs`）与 `scan_studio_occurrences_cmd`、`apply_studio_rename_cmd`（`studio_ipc.rs`）并在 `lib.rs` 注册；
+  - 对齐 `src/types/ipc.ts`（`CheckScope`、`CheckReport`、`OccurrenceReport`、`RenameApplyResult` 等）、`src/services/ipc.ts`、`src/services/demo.ts`（预览模式纯前端同口径实现，含 `demoCheckReport` / `demoOccurrences` / `demoApplyRename`）。
+- **手账「体检」页签**（`src/components/journal/check-tab.tsx`、`src/stores/journal.ts`）
+  - 本章 / 全书范围切换、三大节奏指标卡、近期章节字数波动极轻柱状图（点击跨章切换）、超长段落一键定位；
+  - 高频词 Chip 列表（频次徽标 + 忽略按钮）、已忽略词恢复区；点击词语即联动正文 **Layer 5** 统一高亮；
+  - `journalHighlight.ts` 扩展 Layer 5 装饰：`checkWord` 非空时在当前章全部出现处生成 `.mewse-check-hit`，专注模式自动退避，绝不写入 `.txt`。
+- **设定台出场反查与改名预览**（`src/components/studio/studio-occurrence.tsx`）
+  - 直接嵌入世界书词条与人物卡详情（不新增顶栏入口）：折叠式「全书出场反查」展示总次数、分章 Chip 与逐条上下文，点击跨章跳转；
+  - 「全书改名替换」弹窗提供全部/叙述/对话筛选、全选当前列表、逐条取消勾选、已选计数与确认执行；执行前由内核逐章留存快照，成功后热刷新画布并提示「已在 N 章完成 M 处替换，历史快照已留存」。
+- **演示数据增强**（`src/services/demo.ts`）
+  - 为第 1/2/3/5 章补充差异化演示正文（均 ≥100 字，重复出现个人口头禅与设定专名），使预览态与无头自检可真实呈现节奏指标、高频词排除与反查/改名数据。
+
+### S2-4 验证结果
+
+1. **Rust 格式化、静态检查与测试**
+   - `cargo fmt --all -- --check`：通过
+   - `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+   - `cargo test -p mewse-core`：193 个单元测试全部通过（新增 `journal::check` 7 项、`studio::occurrence` 6 项）
+   - 集成测试全绿：`v2_journal` 5 项（`_journal` 全量往返与旧作品零污染、体检节奏与高频词过滤、反查与快照护航改名、Phase B5 推送/拉取/直删/双端分叉冲突仲裁、云端整库导入恢复手账数据），以及既有 `m1_lifecycle` 4、`m2_workbench` 3、`m3_editor_pipeline` 1、`m5_stress_and_wps` 2、`m5_sync_and_watcher` 3、`v2_studio` 1
+   - 百万字书库性能预算：`list_books=5ms`、`load_tree=12ms`、`search=48ms`、`sync_prescreen≈553ms`（预算 800ms），连续三次稳定达标
+2. **前端类型、构建与单元测试**
+   - `pnpm typecheck`：通过
+   - `pnpm build`：通过
+   - `pnpm test`：23 个测试文件、109 项测试全部通过（新增 `checkTab.test.ts` 覆盖对话识别口径、节奏指标、高频词去残片与专名排除、忽略词、UTF-16 定位与 Layer 5 正文高亮零污染）
+3. **无头 Chrome 逐屏交互自检**（`scripts/ui-check-v2-s2.mjs`）
+   - 21 项断言全部 `[PASS]`：体检四指标与波动图、高频词专名/虚词排除、点击词条正文高亮（3 处）与清除、忽略词持久化与恢复、全书范围切换、设定台出场反查展开与分章统计、改名预览 17 条命中逐条勾选、填写新名执行替换并关闭弹窗、6 套护眼主题巡检、0 控制台/运行时报错；
+   - 留存 `v2-s2-check-chapter.png`、`v2-s2-check-word-highlight.png`、`v2-s2-check-book.png`、`v2-s2-studio-occurrence.png`、`v2-s2-rename-preview.png`、`v2-s2-rename-done.png`、`v2-s2-theme-dark.png`、`v2-s2-theme-theater.png` 全套视觉截图。

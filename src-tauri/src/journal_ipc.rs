@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{AppConfig, JournalPrefs};
 use mewse_core::error::MewseError;
-use mewse_core::journal::{AnnotationItem, CheckPrefs, ForeshadowItem, JournalData, NoteItem};
+use mewse_core::journal::{
+    build_check_report, locate_word_occurrences, AnnotationItem, CheckPrefs, CheckReport,
+    CheckTextOverride, ForeshadowItem, JournalData, NoteItem,
+};
 
 use crate::ipc::IpcResult;
 use crate::AppState;
@@ -135,6 +138,80 @@ pub async fn save_journal_check_prefs_cmd(
     .await
     .map_err(join_err)??;
     Ok(outcome.data)
+}
+
+/// 纯本地写作体检报告（节奏指标 + 章节波动 + 个人高频用词）。
+///
+/// `dirty_overrides` 携带前端尚未落盘的内存正文，保证边写边看即时准确；
+/// 设定台专名（世界书词条与人物姓名/别名）与作品级忽略词表在核心层统一剔除。
+#[tauri::command]
+pub async fn build_journal_check_report_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    scope: String,
+    active_doc_id: Option<String>,
+    dirty_overrides: Option<Vec<CheckTextOverride>>,
+) -> IpcResult<CheckReport> {
+    let root = PathBuf::from(workspace_path);
+    let journal_coord = state.journal_coordinator();
+    let studio_coord = state.studio_coordinator();
+    let overrides = dirty_overrides.unwrap_or_default();
+    let bid = book_id.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = journal_coord.load(&root, &bid)?;
+        // 设定台读取失败（旧作品无 `_worldbook/`）时按无专名处理，绝不阻断体检。
+        let studio = studio_coord.load(&root, &bid).ok();
+        build_check_report(
+            &root,
+            &bid,
+            &scope,
+            active_doc_id.as_deref(),
+            &overrides,
+            studio.as_ref(),
+            &data.check_prefs.ignored_words,
+        )
+    })
+    .await
+    .map_err(join_err)?
+}
+
+/// 在当前章正文中定位高频词的全部出现位置（返回 `(段落序号, UTF-16 偏移, UTF-16 长度)`）。
+#[tauri::command]
+pub async fn locate_check_word_cmd(
+    state: tauri::State<'_, AppState>,
+    workspace_path: String,
+    book_id: String,
+    doc_id: String,
+    word: String,
+    content_override: Option<String>,
+) -> IpcResult<Vec<(usize, usize, usize)>> {
+    let root = PathBuf::from(workspace_path);
+    let _ = state.journal_coordinator();
+    tauri::async_runtime::spawn_blocking(move || -> IpcResult<Vec<(usize, usize, usize)>> {
+        // 优先使用前端正在编辑的正文；否则读取磁盘上的最新内容。
+        let content = match content_override {
+            Some(text) => text,
+            None => {
+                let store = mewse_core::book::tree::BookTreeStore::open(&root, &book_id)?;
+                let (parent, volume_id, node) = store.find_doc(&doc_id).ok_or_else(|| {
+                    MewseError::workspace_not_found(format!("章节 {doc_id} 不在当前作品中"))
+                })?;
+                let path = store.doc_path(&node, parent, volume_id.as_deref())?;
+                if path.is_file() {
+                    let bytes = std::fs::read(&path).unwrap_or_default();
+                    mewse_core::fs::encoding::normalize_newlines(
+                        &mewse_core::fs::encoding::decode_bytes(&bytes).0,
+                    )
+                } else {
+                    String::new()
+                }
+            }
+        };
+        Ok(locate_word_occurrences(&content, &word))
+    })
+    .await
+    .map_err(join_err)?
 }
 
 /// 持久化手账右侧面板与正文标记视觉开关偏好。

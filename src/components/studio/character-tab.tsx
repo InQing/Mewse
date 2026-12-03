@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CharacterGraphView } from '@/components/studio/character-graph';
 import { ChipInput } from '@/components/studio/chip-input';
 import { MarkdownEditor } from '@/components/studio/markdown-editor';
+import { StudioOccurrenceSection } from '@/components/studio/studio-occurrence';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -472,6 +473,8 @@ export function CharacterTab() {
                     </div>
                   ) : null}
                 </div>
+
+                <StudioOccurrenceSection name={activeChar.name} aliases={activeChar.aliases} />
 
                 <MarkdownEditor
                   title="人物详情笔记"
