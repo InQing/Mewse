@@ -12,6 +12,8 @@ import type {
   AnnotationItem,
   AppConfig,
   ApplyCloudUpdatesResult,
+  AssistantData,
+  AssistantPrefs,
   BookMeta,
   BookSummary,
   BookTree,
@@ -27,7 +29,10 @@ import type {
   CloudWorkspaceImportResult,
   CloudWorkspaceInspect,
   CreateBookInput,
+  DailyQuoteCache,
+  DailyQuoteResult,
   DeleteCategoryStrategy,
+  DeleteTechCategoryStrategy,
   DiffRow,
   DocCursor,
   DocNode,
@@ -57,6 +62,7 @@ import type {
   PathProbeResult,
   PlotBeat,
   PlotTimelines,
+  PocketEntry,
   PublishPreset,
   PurgeResult,
   RemoveBookResult,
@@ -65,6 +71,7 @@ import type {
   RenameSelection,
   RestoreGuidance,
   RestoreInput,
+  RestorePresetsResult,
   RestoreResult,
   SaveDocumentInput,
   SaveDocumentResult,
@@ -90,6 +97,8 @@ import type {
   SyncConflictResolution,
   SyncOverview,
   SyncResolutionResult,
+  TechniqueCategory,
+  TechniqueEntry,
   ThemeId,
   TrashListing,
   TrashPreview,
@@ -283,15 +292,22 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
     case 'bootstrap_app': {
       const base = demoBootstrap();
       let journalPrefs = base.config.journalPrefs;
+      let assistantPrefs = base.config.assistantPrefs;
       try {
         const raw = localStorage.getItem('mewse:preview-journal-prefs');
         if (raw) journalPrefs = JSON.parse(raw) as JournalPrefs;
       } catch {
         // ignore
       }
+      try {
+        const raw = localStorage.getItem('mewse:preview-assistant-prefs');
+        if (raw) assistantPrefs = JSON.parse(raw) as AssistantPrefs;
+      } catch {
+        // ignore
+      }
       return {
         ...base,
-        config: { ...base.config, journalPrefs },
+        config: { ...base.config, journalPrefs, assistantPrefs },
         workspace: firstLaunch ? null : base.workspace,
         isFirstLaunch: firstLaunch,
       } as T;
@@ -985,6 +1001,131 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
         (args?.selections as RenameSelection[] | null) ?? null,
       ) as T;
     }
+    case 'load_assistant_data_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      return loadPreviewAssistantData(presets.defaultPreviewAssistantData) as T;
+    }
+    case 'get_daily_quote_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const date = String(args?.dateKey ?? '').trim() || localTodayKey();
+      return rollPreviewDailyQuote(data, date) as T;
+    }
+    case 'upsert_pocket_entry_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const incoming = structuredClone(args?.entry as PocketEntry);
+      const idx = data.pocket.findIndex((p) => p.id === incoming.id);
+      if (idx >= 0) {
+        incoming.createdAt = data.pocket[idx]!.createdAt;
+        data.pocket[idx] = incoming;
+      } else {
+        data.pocket.unshift(incoming);
+      }
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_pocket_entry_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const id = String(args?.entryId ?? '');
+      data.pocket = data.pocket.filter((p) => p.id !== id);
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'save_tech_categories_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      data.techCategories = structuredClone(args?.categories as TechniqueCategory[]);
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_tech_category_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const categoryId = String(args?.categoryId ?? '');
+      const strategy = args?.strategy as DeleteTechCategoryStrategy | undefined;
+      if (strategy?.mode === 'migrate') {
+        data.techEntries = data.techEntries.map((entry) =>
+          entry.categoryId === categoryId
+            ? { ...entry, categoryId: strategy.targetCategoryId, updatedAt: Date.now() }
+            : entry,
+        );
+      } else {
+        data.techEntries = data.techEntries.filter((entry) => entry.categoryId !== categoryId);
+      }
+      data.techCategories = data.techCategories.filter((c) => c.id !== categoryId);
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'upsert_tech_entry_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const incoming = structuredClone(args?.entry as TechniqueEntry);
+      const idx = data.techEntries.findIndex((t) => t.id === incoming.id);
+      if (idx >= 0) {
+        incoming.createdAt = data.techEntries[idx]!.createdAt;
+        incoming.isPreset = data.techEntries[idx]!.isPreset;
+        data.techEntries[idx] = incoming;
+      } else {
+        data.techEntries.unshift(incoming);
+      }
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'delete_tech_entry_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const id = String(args?.entryId ?? '');
+      data.techEntries = data.techEntries.filter((t) => t.id !== id);
+      savePreviewAssistantData(data);
+      return structuredClone(data) as T;
+    }
+    case 'restore_preset_techniques_cmd': {
+      const presets = await import('@/services/assistant-presets');
+      const data = loadPreviewAssistantData(presets.defaultPreviewAssistantData);
+      const catIds = new Set(data.techCategories.map((c) => c.id));
+      let restoredCategories = 0;
+      for (const cat of presets.defaultPreviewTechCategories()) {
+        if (!catIds.has(cat.id)) {
+          data.techCategories.push(cat);
+          catIds.add(cat.id);
+          restoredCategories += 1;
+        }
+      }
+      const entryIds = new Set(data.techEntries.map((t) => t.id));
+      let restoredEntries = 0;
+      for (const entry of presets.defaultPreviewTechEntries()) {
+        if (!entryIds.has(entry.id)) {
+          const fallbackCat = data.techCategories[0]?.id ?? entry.categoryId;
+          data.techEntries.push({
+            ...entry,
+            categoryId: catIds.has(entry.categoryId) ? entry.categoryId : fallbackCat,
+          });
+          entryIds.add(entry.id);
+          restoredEntries += 1;
+        }
+      }
+      if (restoredCategories > 0 || restoredEntries > 0) {
+        savePreviewAssistantData(data);
+      }
+      return {
+        data: structuredClone(data),
+        restoredCategories,
+        restoredEntries,
+        changedRelPaths: [],
+      } satisfies RestorePresetsResult as T;
+    }
+    case 'update_assistant_prefs_cmd': {
+      const prefs = structuredClone(args?.prefs as AssistantPrefs);
+      DEMO_CONFIG.assistantPrefs = prefs;
+      try {
+        localStorage.setItem('mewse:preview-assistant-prefs', JSON.stringify(prefs));
+      } catch {
+        // ignore
+      }
+      return { ...DEMO_CONFIG, assistantPrefs: prefs } as T;
+    }
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
@@ -1030,6 +1171,70 @@ function savePreviewStudioData(bookId: string, data: StudioData): void {
   } catch {
     // ignore
   }
+}
+
+function loadPreviewAssistantData(fallbackFactory: () => AssistantData): AssistantData {
+  try {
+    const raw = localStorage.getItem('mewse:preview-assistant-data');
+    if (raw) return JSON.parse(raw) as AssistantData;
+  } catch {
+    // ignore
+  }
+  return structuredClone(fallbackFactory());
+}
+
+function savePreviewAssistantData(data: AssistantData): void {
+  try {
+    localStorage.setItem('mewse:preview-assistant-data', JSON.stringify(data));
+  } catch {
+    // ignore
+  }
+}
+
+function localTodayKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function rollPreviewDailyQuote(data: AssistantData, date: string): DailyQuoteResult {
+  const sentences = data.pocket.filter((p) => p.category === 'sentence');
+  if (sentences.length === 0) {
+    try {
+      localStorage.removeItem('mewse:preview-daily-quote');
+    } catch {
+      // ignore
+    }
+    return { date, entry: null };
+  }
+  let cache: DailyQuoteCache | null = null;
+  try {
+    const raw = localStorage.getItem('mewse:preview-daily-quote');
+    if (raw) cache = JSON.parse(raw) as DailyQuoteCache;
+  } catch {
+    // ignore
+  }
+  if (cache && cache.date === date) {
+    const matched = sentences.find((s) => s.id === cache?.entryId);
+    if (matched) return { date, entry: matched };
+  }
+  const prevId = cache?.entryId ?? '';
+  let idx = Math.floor(Math.random() * sentences.length);
+  if (sentences.length > 1 && sentences[idx]?.id === prevId) {
+    idx = (idx + 1) % sentences.length;
+  }
+  const chosen = sentences[idx] ?? sentences[0]!;
+  try {
+    localStorage.setItem(
+      'mewse:preview-daily-quote',
+      JSON.stringify({ date, entryId: chosen.id } satisfies DailyQuoteCache),
+    );
+  } catch {
+    // ignore
+  }
+  return { date, entry: chosen };
 }
 
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -1856,3 +2061,60 @@ export const applyStudioRename = (
     newName,
     selections,
   });
+
+/* ----------------------- V2 阶段三：写作辅助（Assistant） ----------------------- */
+
+export const loadAssistantData = (workspacePath: string): Promise<AssistantData> =>
+  call('load_assistant_data_cmd', { workspacePath });
+
+export const getDailyQuote = (
+  workspacePath: string,
+  dateKey?: string | null,
+): Promise<DailyQuoteResult> =>
+  call('get_daily_quote_cmd', { workspacePath, dateKey: dateKey ?? null });
+
+export const upsertPocketEntry = (
+  workspacePath: string,
+  entry: PocketEntry,
+): Promise<AssistantData> => call('upsert_pocket_entry_cmd', { workspacePath, entry });
+
+export const deletePocketEntry = (
+  workspacePath: string,
+  entryId: string,
+): Promise<AssistantData> => call('delete_pocket_entry_cmd', { workspacePath, entryId });
+
+export const saveTechCategories = (
+  workspacePath: string,
+  categories: TechniqueCategory[],
+): Promise<AssistantData> => call('save_tech_categories_cmd', { workspacePath, categories });
+
+export const deleteTechCategory = (
+  workspacePath: string,
+  categoryId: string,
+  strategy: DeleteTechCategoryStrategy,
+): Promise<AssistantData> =>
+  call('delete_tech_category_cmd', { workspacePath, categoryId, strategy });
+
+export const upsertTechEntry = (
+  workspacePath: string,
+  entry: TechniqueEntry,
+): Promise<AssistantData> => call('upsert_tech_entry_cmd', { workspacePath, entry });
+
+export const deleteTechEntry = (
+  workspacePath: string,
+  entryId: string,
+): Promise<AssistantData> => call('delete_tech_entry_cmd', { workspacePath, entryId });
+
+export const restorePresetTechniques = (
+  workspacePath: string,
+): Promise<RestorePresetsResult> => call('restore_preset_techniques_cmd', { workspacePath });
+
+export const updateAssistantPrefs = (prefs: AssistantPrefs): Promise<AppConfig> =>
+  call('update_assistant_prefs_cmd', { prefs });
+
+export async function listenAssistantSyncReloaded(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('assistant:sync-reloaded', () => {
+    handler();
+  });
+}

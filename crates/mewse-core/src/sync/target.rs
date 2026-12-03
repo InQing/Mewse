@@ -12,8 +12,9 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 
 use crate::book::meta::{
-    is_reserved_entry, BOOK_FILE_NAME, CHAPTER_SUFFIX, DAILY_STATS_FILE_NAME, DRAFTS_DIR_NAME,
-    JOURNAL_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME, WORLDBOOK_DIR_NAME,
+    is_reserved_entry, ASSISTANT_DIR_NAME, BOOK_FILE_NAME, CHAPTER_SUFFIX, DAILY_STATS_FILE_NAME,
+    DRAFTS_DIR_NAME, JOURNAL_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME,
+    WORLDBOOK_DIR_NAME,
 };
 use crate::book::tree::split_order_prefix;
 use crate::config::workspace::MEWSE_DIR_NAME;
@@ -38,6 +39,8 @@ pub enum SyncEntryKind {
     Worldbook,
     /// `_journal/**`（V2 阶段二手账与修稿辅助数据）
     Journal,
+    /// `_assistant/**`（V2 阶段三书库级写作辅助：锦囊与描法词典）
+    Assistant,
 }
 
 /// 远端/本地目录清单中的单条轻量元数据（不含字节内容，用于 `(size, mtime)` 廉价预筛）。
@@ -78,14 +81,21 @@ pub fn classify_sync_path(rel_path: &str) -> Option<SyncEntryKind> {
     if parts.len() < 2 {
         return None;
     }
-    let book_dir = parts[0];
-    if book_dir == MEWSE_DIR_NAME || is_reserved_entry(book_dir) || is_ignored_file_name(book_dir) {
-        return None;
-    }
     for segment in &parts {
         if *segment == "." || *segment == ".." || is_ignored_file_name(segment) {
             return None;
         }
+    }
+    if parts[0] == ASSISTANT_DIR_NAME {
+        return if is_json_name(parts[parts.len() - 1]) {
+            Some(SyncEntryKind::Assistant)
+        } else {
+            None
+        };
+    }
+    let book_dir = parts[0];
+    if book_dir == MEWSE_DIR_NAME || is_reserved_entry(book_dir) || is_ignored_file_name(book_dir) {
+        return None;
     }
 
     let inner = &parts[1..];
@@ -201,8 +211,51 @@ pub fn scan_workspace_manifest(root: &Path) -> Result<Vec<RemoteEntryMeta>> {
     for (book_name, book_path) in book_dirs {
         collect_book_entries(&book_path, &book_name, &mut out);
     }
+    let assistant_dir = root.join(ASSISTANT_DIR_NAME);
+    if assistant_dir.is_dir() {
+        collect_assistant_entries(&assistant_dir, ASSISTANT_DIR_NAME, &mut out);
+    }
     out.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     Ok(out)
+}
+
+fn collect_assistant_entries(dir: &Path, rel_prefix: &str, out: &mut Vec<RemoteEntryMeta>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if is_ignored_file_name(name) {
+            continue;
+        }
+        let rel = format!("{rel_prefix}/{name}");
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_assistant_entries(&path, &rel, out);
+            continue;
+        }
+        if meta.is_file() {
+            if let Some(kind) = classify_sync_path(&rel) {
+                let mtime_ms = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                out.push(RemoteEntryMeta {
+                    rel_path: rel,
+                    size: meta.len(),
+                    mtime_ms,
+                    kind,
+                });
+            }
+        }
+    }
 }
 
 fn collect_book_entries(dir: &Path, rel_prefix: &str, out: &mut Vec<RemoteEntryMeta>) {
@@ -517,6 +570,16 @@ mod tests {
         // 手账目录只同步 JSON 结构化元数据
         assert_eq!(classify_sync_path("雾港来信/_journal/notes.txt"), None);
         assert_eq!(classify_sync_path("雾港来信/_journal"), None);
+        assert_eq!(
+            classify_sync_path("_assistant/pocket/sentences.json"),
+            Some(SyncEntryKind::Assistant)
+        );
+        assert_eq!(
+            classify_sync_path("_assistant/techniques/items.json"),
+            Some(SyncEntryKind::Assistant)
+        );
+        assert_eq!(classify_sync_path("_assistant/pocket/temp.txt"), None);
+        assert_eq!(classify_sync_path("_assistant"), None);
 
         assert_eq!(classify_sync_path(".mewse/workspace_state.json"), None);
         assert_eq!(classify_sync_path("雾港来信/.001.mewse.tmp"), None);

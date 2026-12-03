@@ -92,6 +92,16 @@ export const DEMO_CONFIG: AppConfig = {
     showAnnotations: true,
     showForeshadows: true,
   },
+  assistantPrefs: {
+    open: false,
+    activeTab: 'pocket',
+    pocketCategory: 'all',
+    dictCategory: 'all',
+    floatX: null,
+    floatY: null,
+    floatW: 760,
+    floatH: 540,
+  },
 };
 
 export const DEMO_BOOKS: BookSummary[] = [

@@ -25,6 +25,7 @@ import {
   updateSyncSettings,
 } from '@/services/ipc';
 import { toast, useAppStore, useUiStore } from '@/stores';
+import { useAssistantStore } from '@/stores/assistant';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type {
@@ -167,6 +168,7 @@ export const useSyncStore = create<SyncState>((set, get) => ({
 
     if (overview.workspaceChanged) {
       await useAppStore.getState().refreshWorkspace();
+      void useAssistantStore.getState().reloadFromDisk();
       const wb = useWorkbenchStore.getState();
       if (wb.bookId) {
         await wb.refresh();

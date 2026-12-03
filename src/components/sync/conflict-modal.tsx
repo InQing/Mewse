@@ -37,6 +37,7 @@ export function SyncConflictModal({ onClose }: { onClose: () => void }) {
 
   const isExternal = Boolean(ext);
   const title = ext ? ext.title : cloud!.title;
+  const isWorkspaceAsset = !ext && cloud?.bookId === '__workspace__';
   const diff: SnapshotDiff = ext ? ext.diff : cloud!.diff;
   const totalCount = externalConflicts.length + overview.conflicts.length;
 
@@ -85,7 +86,9 @@ export function SyncConflictModal({ onClose }: { onClose: () => void }) {
           <ModalDescription>
             {isExternal
               ? '当前章节存在未保存修改，同时磁盘文件被外部程序改写。已暂停自动保存，处理完成前任何版本都不会被静默覆盖。'
-              : '自上次同步后，本地书库与云备份目录各自修改了本章。处理完成前，任何版本都不会被静默覆盖。'}
+              : isWorkspaceAsset
+                ? '自上次同步后，本地书库与云备份目录各自修改了该写作辅助数据。处理完成前，任何版本都不会被静默覆盖。'
+                : '自上次同步后，本地书库与云备份目录各自修改了本章。处理完成前，任何版本都不会被静默覆盖。'}
             {diff.summary ? ` · ${describeDiffSummary(diff.summary)}` : ''}
           </ModalDescription>
         </ModalHeader>
@@ -153,8 +156,12 @@ export function SyncConflictModal({ onClose }: { onClose: () => void }) {
 
         <div className="mt-4 rounded-lg border border-[var(--line)] bg-[var(--sidebar)] px-3.5 py-2.5 text-[12px] leading-relaxed text-[var(--muted)]">
           选择「保留本地版本」或「{isExternal ? '采用外部版本' : '采用云端版本'}」时，
-          <strong className="text-[var(--ink)]">未被采用的一方将自动存入本章历史快照</strong>
-          ；「另存冲突副本」会把本地冲突内容保存到草稿箱。
+          <strong className="text-[var(--ink)]">
+            {isWorkspaceAsset
+              ? '未被采用的一方将自动留存在 .mewse/assistant_conflicts/ 备份目录'
+              : '未被采用的一方将自动存入本章历史快照'}
+          </strong>
+          {isWorkspaceAsset ? '。' : '；「另存冲突副本」会把本地冲突内容保存到草稿箱。'}
         </div>
 
         <ModalFooter>
@@ -172,14 +179,16 @@ export function SyncConflictModal({ onClose }: { onClose: () => void }) {
           >
             {isExternal ? '采用外部版本' : '采用云端版本'}
           </Button>
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() => void handleAction('copy')}
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            另存冲突副本
-          </Button>
+          {!isWorkspaceAsset ? (
+            <Button
+              variant="primary"
+              disabled={busy}
+              onClick={() => void handleAction('copy')}
+            >
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+              另存冲突副本
+            </Button>
+          ) : null}
         </ModalFooter>
       </ModalContent>
     </Modal>

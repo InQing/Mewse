@@ -183,6 +183,9 @@ pub fn import_workspace_from_cloud(
     // 校验本地目标目录中是否已存在同名作品文件夹（禁止静默覆盖）。
     let mut cloud_book_folders: Vec<String> = Vec::new();
     for entry in &manifest {
+        if entry.kind == SyncEntryKind::Assistant {
+            continue;
+        }
         if let Some(folder) = entry.rel_path.split('/').next() {
             if !cloud_book_folders.iter().any(|f| f == folder) {
                 cloud_book_folders.push(folder.to_string());

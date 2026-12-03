@@ -151,7 +151,7 @@ pub fn apply_cloud_updates_with_target(
         SyncRunOptions::default(),
         now_ms,
     )?;
-    overview.workspace_changed = overview.workspace_changed || !applied.is_empty();
+    overview.workspace_changed = overview.workspace_changed || !rel_paths.is_empty();
     Ok(ApplyCloudUpdatesResult { overview, applied })
 }
 
@@ -177,6 +177,25 @@ pub fn resolve_sync_conflict_with_target(
     let cloud_manifest = target.list_manifest()?;
     let local_books = load_local_books(workspace_root, &local_manifest);
     let cloud_books = load_cloud_books(target, &cloud_manifest);
+
+    if crate::sync::target::classify_sync_path(rel_path)
+        == Some(crate::sync::target::SyncEntryKind::Assistant)
+    {
+        return resolve_assistant_conflict(
+            workspace_root,
+            target,
+            &echo_guard,
+            &mut baseline,
+            &mut queue,
+            &baseline_path,
+            &queue_path,
+            rel_path,
+            resolution,
+            local_content_override,
+            device_id,
+            now_ms,
+        );
+    }
 
     let book_folder = rel_path.split('/').next().unwrap_or_default().to_string();
     let (book_id_opt, doc_id_opt) = resolve_book_and_doc(
@@ -541,6 +560,116 @@ fn resolve_metadata_conflict(
         overview,
         book_id: book_id.to_string(),
         doc_id: format!("{doc_id_prefix}:{rel_path}"),
+        content: final_text,
+        content_hash: final_hash,
+        word_count: 0,
+        cjk_count: 0,
+        snapshot: None,
+        copy_doc_id: None,
+        tree: None,
+    })
+}
+
+/// 解决书库级 `_assistant/**` 冲突：将未采纳一方备份至 `.mewse/assistant_conflicts/` 防止丢数据。
+#[allow(clippy::too_many_arguments)]
+fn resolve_assistant_conflict(
+    workspace_root: &Path,
+    target: &dyn SyncTarget,
+    echo_guard: &Arc<EchoGuard>,
+    baseline: &mut SyncBaseline,
+    queue: &mut SyncQueue,
+    baseline_path: &Path,
+    queue_path: &Path,
+    rel_path: &str,
+    resolution: SyncConflictResolution,
+    local_content_override: Option<&str>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<SyncResolutionResult> {
+    let local_text = match local_content_override {
+        Some(raw) => normalize_newlines(raw),
+        None => {
+            let bytes = read_local_bytes(workspace_root, rel_path)?;
+            normalize_newlines(&decode_bytes(&bytes).0)
+        }
+    };
+    let cloud_bytes = target.read_bytes(rel_path)?;
+    let cloud_text = normalize_newlines(&decode_bytes(&cloud_bytes).0);
+
+    let abs = resolve_safe_rel_path(workspace_root, rel_path)?;
+    let compact = format_sync_stamp_compact(now_ms);
+    let leaf_name = Path::new(rel_path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("assistant.json");
+    let conflict_backup_dir =
+        crate::config::workspace::mewse_dir(workspace_root).join("assistant_conflicts");
+
+    let final_text = match resolution {
+        SyncConflictResolution::KeepLocal => {
+            let backup_path = conflict_backup_dir.join(format!("{compact}_cloud_{leaf_name}"));
+            atomic_write(&backup_path, cloud_text.as_bytes())?;
+            let bytes = local_text.as_bytes();
+            echo_guard.record_write(&abs, content_sha256(bytes));
+            atomic_write(&abs, bytes)?;
+            target.write_atomic(rel_path, bytes)?;
+            queue.push_log(
+                now_ms,
+                SyncLogLevel::Success,
+                "写作辅助冲突仲裁：保留本地版本，云端版本已留存备份",
+            );
+            local_text
+        }
+        SyncConflictResolution::UseCloud | SyncConflictResolution::SaveCopy => {
+            let suffix = if matches!(resolution, SyncConflictResolution::SaveCopy) {
+                "local_copy"
+            } else {
+                "local"
+            };
+            let backup_path = conflict_backup_dir.join(format!("{compact}_{suffix}_{leaf_name}"));
+            atomic_write(&backup_path, local_text.as_bytes())?;
+            let bytes = cloud_text.as_bytes();
+            echo_guard.record_write(&abs, content_sha256(bytes));
+            atomic_write(&abs, bytes)?;
+            queue.push_log(
+                now_ms,
+                SyncLogLevel::Success,
+                "写作辅助冲突仲裁：采用云端版本，本地版本已留存备份",
+            );
+            cloud_text
+        }
+    };
+
+    let final_hash = content_sha256(final_text.as_bytes());
+    baseline.entries.insert(
+        rel_path.to_string(),
+        BaselineEntry {
+            doc_id: None,
+            book_id: None,
+            content_hash: final_hash.clone(),
+            size: final_text.len() as u64,
+            local_mtime_ms: local_mtime_for(&abs).unwrap_or(now_ms),
+            cloud_mtime_ms: target_mtime_for(target, rel_path).unwrap_or(now_ms),
+        },
+    );
+    queue.pending_paths.remove(rel_path);
+    baseline.save(baseline_path)?;
+    queue.save(queue_path)?;
+
+    let mut overview = run_sync_with_target(
+        workspace_root,
+        target,
+        echo_guard,
+        device_id,
+        SyncRunOptions::default(),
+        now_ms,
+    )?;
+    overview.workspace_changed = true;
+
+    Ok(SyncResolutionResult {
+        overview,
+        book_id: "__workspace__".to_string(),
+        doc_id: format!("assistant:{rel_path}"),
         content: final_text,
         content_hash: final_hash,
         word_count: 0,

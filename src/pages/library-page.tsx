@@ -1,22 +1,27 @@
-import { CalendarDays, ChevronRight, Folder, Plus, Upload } from 'lucide-react';
-import { useMemo } from 'react';
+import { BookMarked, CalendarDays, ChevronRight, Folder, Plus, Upload } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
 
+import { AssistantWindow } from '@/components/assistant/assistant-window';
+import { DailyQuoteCard } from '@/components/assistant/daily-quote-card';
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
 import { ThemePageBackdrop } from '@/components/layout/theme-backdrop';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { LibrarySyncPill } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useAppStore, useUiStore } from '@/stores';
+import { useAssistantStore } from '@/stores/assistant';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookSummary } from '@/types/ipc';
 import { formatWordCount, greeting, shortenPath } from '@/lib/format';
+import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 
 /**
  * 书架首页。
  *
- * 顶部：应用标识 + 主题切换；书库路径条（点击切换书库）；
- * 中部：标题区、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
+ * 顶部：应用标识 + 写作辅助统一总入口 + 主题切换；书库路径条（点击切换书库）；
+ * 中部：标题区、每日一句（全清空时零占位隐退）、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
  *
  * 严格遵循 UI 设计 §4.2：不放置用户头像等冗余入口；「码字日历」是**书库维度**的统计入口，
  * 只在此页作品列表上方提供，工作台顶栏不再重复放置。
@@ -25,6 +30,22 @@ export function LibraryPage() {
   const workspace = useAppStore((state) => state.workspace);
   const enterWorkbench = useAppStore((state) => state.enterWorkbench);
   const openModal = useUiStore((state) => state.openModal);
+  const assistantOpen = useAssistantStore((state) => state.libraryOpen);
+  const setAssistantOpen = useAssistantStore((state) => state.setLibraryOpen);
+  const hasDailyQuote = useAssistantStore((state) => Boolean(state.dailyQuote?.entry));
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (useUiStore.getState().modal.type !== 'none') return;
+      if (isAssistantShortcut(event)) {
+        event.preventDefault();
+        const s = useAssistantStore.getState();
+        s.setLibraryOpen(!s.libraryOpen);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const books = workspace?.books ?? [];
   const totals = useMemo(() => {
@@ -34,6 +55,7 @@ export function LibraryPage() {
 
   const handleOpenBook = (book: BookSummary) => {
     // 路由切换后由 WorkbenchRoute 统一触发目录树加载，避免重复请求。
+    setAssistantOpen(false);
     useWorkbenchStore.setState({ bookId: book.bookId });
     enterWorkbench();
   };
@@ -47,7 +69,26 @@ export function LibraryPage() {
     <div className="mewse-ambient-page flex h-dvh flex-col overflow-y-auto bg-[var(--bg)]">
       <header className="flex h-[76px] shrink-0 items-center justify-between border-b border-[var(--line)] px-6 md:px-12">
         <Brand />
-        <ThemeSwitcher />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            data-assistant-trigger="true"
+            onClick={() => setAssistantOpen(!assistantOpen)}
+            title={`写作辅助（${formatShortcut('assistant')}）`}
+            aria-label="写作辅助"
+            aria-pressed={assistantOpen}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              assistantOpen
+                ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
+                : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+            )}
+          >
+            <BookMarked className="size-3.5" aria-hidden />
+            <span>写作辅助</span>
+          </button>
+          <ThemeSwitcher />
+        </div>
       </header>
 
       <div className="relative mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
@@ -73,7 +114,12 @@ export function LibraryPage() {
         </div>
 
         {/* 标题与主要操作 */}
-        <div className="mb-12 mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+        <div
+          className={cn(
+            'mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between',
+            hasDailyQuote ? 'mb-6' : 'mb-12',
+          )}
+        >
           <div>
             <h1 className="mb-3 font-serif text-[35px] font-medium leading-tight tracking-[0.04em] text-[var(--ink)] max-[820px]:text-[29px]">
               故事，从这里继续。
@@ -101,6 +147,8 @@ export function LibraryPage() {
             </Button>
           </div>
         </div>
+
+        <DailyQuoteCard />
 
         {/* 作品区 */}
         <div className="mb-[18px] flex items-center justify-between">
@@ -151,6 +199,8 @@ export function LibraryPage() {
           </button>
         </div>
       </div>
+
+      <AssistantWindow surface="library" />
     </div>
   );
 }

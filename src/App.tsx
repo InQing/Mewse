@@ -8,6 +8,7 @@ import { BootErrorScreen, OnboardingPage } from '@/pages/onboarding-page';
 import { WorkbenchPage } from '@/pages/workbench-page';
 import {
   confirmAppClose,
+  listenAssistantSyncReloaded,
   listenCloseRequested,
   listenCloudUpdatesDetected,
   listenStudioDataUpdated,
@@ -25,6 +26,7 @@ import {
   showCloseFlushFailureModal,
   useDocumentSessionStore,
 } from '@/stores/document-session';
+import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
@@ -64,6 +66,7 @@ export default function App() {
       const result = await sessionStore.flushAllDirty();
       await useStudioStore.getState().flushAllPending();
       await useJournalStore.getState().flushAllPending();
+      await useAssistantStore.getState().flushAllPending();
       if (result.allSaved) {
         await confirmAppClose();
         return;
@@ -177,6 +180,12 @@ export default function App() {
     register(
       listenStudioSyncReloaded(() => {
         void useStudioStore.getState().reloadFromDisk();
+      }),
+    );
+
+    register(
+      listenAssistantSyncReloaded(() => {
+        void useAssistantStore.getState().reloadFromDisk();
       }),
     );
 

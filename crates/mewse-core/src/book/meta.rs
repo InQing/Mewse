@@ -22,6 +22,8 @@ pub const TRASH_DIR_NAME: &str = "_trash";
 pub const WORLDBOOK_DIR_NAME: &str = "_worldbook";
 /// V2 阶段二「手账与修稿辅助」隔离目录名。
 pub const JOURNAL_DIR_NAME: &str = "_journal";
+/// V2 阶段三「写作辅助（锦囊与描法词典）」书库级共享目录名。
+pub const ASSISTANT_DIR_NAME: &str = "_assistant";
 /// 固定置顶的草稿箱目录名。
 pub const DRAFTS_DIR_NAME: &str = "00_灵感与草稿箱";
 /// 作品元数据文件名。
@@ -307,13 +309,14 @@ pub fn create_chapter_file(dir: &Path, file_name: &str) -> Result<String> {
     Ok(final_name)
 }
 
-/// 判断目录名是否为书库保留目录（不视为作品）。
+/// 判断目录名是否为书库或作品保留目录（不视为作品）。
 pub fn is_reserved_entry(name: &str) -> bool {
     name == MEWSE_DIR_NAME
         || name == META_DIR_NAME
         || name == TRASH_DIR_NAME
         || name == WORLDBOOK_DIR_NAME
         || name == JOURNAL_DIR_NAME
+        || name == ASSISTANT_DIR_NAME
         || name.starts_with('.')
 }
 
@@ -416,6 +419,8 @@ mod tests {
         assert!(is_reserved_entry("_meta"));
         assert!(is_reserved_entry("_trash"));
         assert!(is_reserved_entry("_worldbook"));
+        assert!(is_reserved_entry("_journal"));
+        assert!(is_reserved_entry("_assistant"));
         assert!(is_reserved_entry(".hidden"));
         assert!(!is_reserved_entry("雾港来信"));
     }

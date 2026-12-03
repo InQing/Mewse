@@ -145,6 +145,14 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
+/// 书架「每日一句」本地展示缓存（仅存在本机 `.mewse/workspace_state.json`，绝不参与云同步）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyQuoteCache {
+    pub date: String,
+    pub entry_id: String,
+}
+
 /// Level 2 书库状态。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -155,6 +163,8 @@ pub struct WorkspaceState {
     pub last_opened_book_id: Option<String>,
     #[serde(default)]
     pub book_view_states: std::collections::BTreeMap<String, BookViewState>,
+    #[serde(default)]
+    pub daily_quote: Option<DailyQuoteCache>,
 }
 
 impl Default for WorkspaceState {
@@ -164,6 +174,7 @@ impl Default for WorkspaceState {
             sync_target: None,
             last_opened_book_id: None,
             book_view_states: std::collections::BTreeMap::new(),
+            daily_quote: None,
         }
     }
 }
@@ -448,5 +459,28 @@ mod tests {
         );
         assert_eq!(view.split_ratio, DEFAULT_SPLIT_RATIO);
         assert_eq!(view.collapsed_volume_ids, vec!["vol-07".to_string()]);
+    }
+
+    #[test]
+    fn daily_quote_cache_roundtrips_and_legacy_defaults_none() {
+        let legacy: WorkspaceState = serde_json::from_str(
+            r#"{"schemaVersion":1,"syncTarget":null,"lastOpenedBookId":null}"#,
+        )
+        .unwrap();
+        assert!(legacy.daily_quote.is_none());
+
+        let mut state = WorkspaceState {
+            daily_quote: Some(DailyQuoteCache {
+                date: "2026-12-03".to_string(),
+                entry_id: "seed-quote-001".to_string(),
+            }),
+            ..WorkspaceState::default()
+        };
+        let raw = serde_json::to_string(&state).unwrap();
+        assert!(raw.contains("\"dailyQuote\""));
+        let decoded: WorkspaceState = serde_json::from_str(&raw).unwrap();
+        assert_eq!(decoded, state);
+        state.daily_quote = None;
+        assert!(state.daily_quote.is_none());
     }
 }

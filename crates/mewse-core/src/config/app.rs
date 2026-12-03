@@ -276,6 +276,82 @@ impl JournalPrefs {
     }
 }
 
+fn default_assistant_tab() -> String {
+    "pocket".to_string()
+}
+
+fn default_assistant_all() -> String {
+    "all".to_string()
+}
+
+fn default_assistant_float_w() -> u32 {
+    760
+}
+
+fn default_assistant_float_h() -> u32 {
+    540
+}
+
+/// V2 阶段三「写作辅助」悬浮窗与筛选偏好（Level 1 本机持久化）。
+///
+/// `active_tab` 当前取 `"pocket"` | `"dictionary"`，后续扩展「据意查词」时可平滑增挂 `"semantic"`。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AssistantPrefs {
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default = "default_assistant_tab")]
+    pub active_tab: String,
+    #[serde(default = "default_assistant_all")]
+    pub pocket_category: String,
+    #[serde(default = "default_assistant_all")]
+    pub dict_category: String,
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    #[serde(default = "default_assistant_float_w")]
+    pub float_w: u32,
+    #[serde(default = "default_assistant_float_h")]
+    pub float_h: u32,
+}
+
+impl Default for AssistantPrefs {
+    fn default() -> Self {
+        Self {
+            open: false,
+            active_tab: default_assistant_tab(),
+            pocket_category: default_assistant_all(),
+            dict_category: default_assistant_all(),
+            float_x: None,
+            float_y: None,
+            float_w: default_assistant_float_w(),
+            float_h: default_assistant_float_h(),
+        }
+    }
+}
+
+impl AssistantPrefs {
+    /// 钳位写作辅助浮窗偏好至安全区间，非法页签或分类回落默认值。
+    pub fn normalized(mut self) -> Self {
+        if !matches!(self.active_tab.as_str(), "pocket" | "dictionary") {
+            self.active_tab = default_assistant_tab();
+        }
+        if !matches!(
+            self.pocket_category.as_str(),
+            "all" | "word" | "sentence" | "paragraph" | "idea"
+        ) {
+            self.pocket_category = default_assistant_all();
+        }
+        if self.dict_category.trim().is_empty() {
+            self.dict_category = default_assistant_all();
+        }
+        self.float_w = self.float_w.clamp(480, 1280);
+        self.float_h = self.float_h.clamp(380, 960);
+        self
+    }
+}
+
 /// Level 1 全局配置。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -299,6 +375,8 @@ pub struct AppConfig {
     pub studio_prefs: StudioPrefs,
     #[serde(default)]
     pub journal_prefs: JournalPrefs,
+    #[serde(default)]
+    pub assistant_prefs: AssistantPrefs,
 }
 
 /// 允许的场景分割线发布输出样式。
@@ -349,6 +427,7 @@ impl AppConfig {
             window: WindowState::default(),
             studio_prefs: StudioPrefs::default(),
             journal_prefs: JournalPrefs::default(),
+            assistant_prefs: AssistantPrefs::default(),
         }
     }
 
@@ -366,7 +445,9 @@ impl AppConfig {
                 if !THEME_IDS.contains(&config.theme.as_str()) {
                     config.theme = default_theme();
                 }
+                config.studio_prefs = config.studio_prefs.normalized();
                 config.journal_prefs = config.journal_prefs.normalized();
+                config.assistant_prefs = config.assistant_prefs.normalized();
                 Ok(Some(config))
             }
             Err(err) => {
@@ -445,6 +526,11 @@ impl AppConfig {
     /// 更新手账右侧边栏与正文装饰偏好。
     pub fn set_journal_prefs(&mut self, prefs: JournalPrefs) {
         self.journal_prefs = prefs.normalized();
+    }
+
+    /// 更新写作辅助浮窗与页签偏好。
+    pub fn set_assistant_prefs(&mut self, prefs: AssistantPrefs) {
+        self.assistant_prefs = prefs.normalized();
     }
 }
 
@@ -667,5 +753,40 @@ mod tests {
         assert_eq!(config.journal_prefs.width, 480);
         assert_eq!(config.journal_prefs.active_tab, "annotations");
         assert!(!config.journal_prefs.show_annotations);
+    }
+
+    #[test]
+    fn assistant_prefs_default_and_clamp_legacy_config() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+        )
+        .unwrap();
+        let mut config = AppConfig::load(&path).unwrap().unwrap();
+        assert!(!config.assistant_prefs.open);
+        assert_eq!(config.assistant_prefs.active_tab, "pocket");
+        assert_eq!(config.assistant_prefs.pocket_category, "all");
+        assert_eq!(config.assistant_prefs.dict_category, "all");
+        assert_eq!(config.assistant_prefs.float_w, 760);
+        assert_eq!(config.assistant_prefs.float_h, 540);
+
+        config.set_assistant_prefs(AssistantPrefs {
+            open: true,
+            active_tab: "bad-tab".into(),
+            pocket_category: "bad-cat".into(),
+            dict_category: " ".into(),
+            float_x: Some(120),
+            float_y: Some(80),
+            float_w: 100,
+            float_h: 5000,
+        });
+        assert!(config.assistant_prefs.open);
+        assert_eq!(config.assistant_prefs.active_tab, "pocket");
+        assert_eq!(config.assistant_prefs.pocket_category, "all");
+        assert_eq!(config.assistant_prefs.dict_category, "all");
+        assert_eq!(config.assistant_prefs.float_w, 480);
+        assert_eq!(config.assistant_prefs.float_h, 960);
     }
 }

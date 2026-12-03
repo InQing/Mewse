@@ -16,8 +16,8 @@ use std::time::UNIX_EPOCH;
 use chrono::{Local, TimeZone};
 
 use crate::book::meta::{
-    BookLayout, BookMeta, BOOK_FILE_NAME, DAILY_STATS_FILE_NAME, DRAFTS_DIR_NAME, META_DIR_NAME,
-    SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME,
+    BookLayout, BookMeta, ASSISTANT_DIR_NAME, BOOK_FILE_NAME, DAILY_STATS_FILE_NAME,
+    DRAFTS_DIR_NAME, META_DIR_NAME, SNAPSHOTS_DIR_NAME, TRASH_DIR_NAME,
 };
 use crate::book::trash::TrashEntry;
 use crate::book::tree::{split_order_prefix, BookTreeStore};
@@ -1088,6 +1088,23 @@ pub fn run_sync_with_target(
             .remove(&format!("{book_folder}/{META_DIR_NAME}/{BOOK_FILE_NAME}"));
     }
 
+    // 4. 书库级 `_assistant/**`（V2 阶段三写作辅助：锦囊与描法词典）双向增量同步。
+    sync_workspace_assistant_dir(
+        workspace_root,
+        target,
+        echo_guard,
+        &local_manifest,
+        &cloud_manifest,
+        &mut baseline,
+        &mut queue,
+        options,
+        now_ms,
+        &mut pushed_count,
+        &mut pulled_count,
+        &mut conflicts,
+        &mut workspace_changed,
+    )?;
+
     baseline.last_synced_at = Some(now_ms);
     baseline.save(&baseline_path)?;
 
@@ -1912,6 +1929,253 @@ fn friendly_journal_label(rel: &str) -> String {
         ),
         other => format!("手账文件 ({other})"),
     }
+}
+
+/// 书库级写作辅助文件的可读标签（冲突仲裁与同步日志展示用）。
+fn friendly_assistant_label(rel: &str) -> String {
+    let prefix = format!("{ASSISTANT_DIR_NAME}/");
+    let tail = rel.strip_prefix(&prefix).unwrap_or(rel);
+    match tail {
+        "pocket/words.json" => "锦囊 · 词语".to_string(),
+        "pocket/sentences.json" => "锦囊 · 句子".to_string(),
+        "pocket/paragraphs.json" => "锦囊 · 段落".to_string(),
+        "pocket/ideas.json" => "锦囊 · 灵感".to_string(),
+        "techniques/categories.json" => "描法词典 · 场景分类".to_string(),
+        "techniques/items.json" => "描法词典 · 手法词条".to_string(),
+        other => format!("写作辅助 ({other})"),
+    }
+}
+
+/// 书库级 `_assistant/**` 双向增量同步：支持推送、拉取、直删传播与双端分叉冲突保护。
+#[allow(clippy::too_many_arguments)]
+fn sync_workspace_assistant_dir(
+    workspace_root: &Path,
+    target: &dyn SyncTarget,
+    echo_guard: &Arc<EchoGuard>,
+    local_manifest: &[RemoteEntryMeta],
+    cloud_manifest: &[RemoteEntryMeta],
+    baseline: &mut SyncBaseline,
+    queue: &mut SyncQueue,
+    options: SyncRunOptions,
+    now_ms: i64,
+    pushed: &mut usize,
+    pulled: &mut usize,
+    conflicts: &mut Vec<SyncConflictItem>,
+    workspace_changed: &mut bool,
+) -> Result<()> {
+    use crate::sync::target::classify_sync_path;
+
+    let mut local_map: HashMap<String, RemoteEntryMeta> = HashMap::new();
+    for item in local_manifest
+        .iter()
+        .filter(|e| e.kind == SyncEntryKind::Assistant)
+    {
+        local_map.insert(item.rel_path.clone(), item.clone());
+    }
+    let mut cloud_map: HashMap<String, RemoteEntryMeta> = HashMap::new();
+    for item in cloud_manifest
+        .iter()
+        .filter(|e| e.kind == SyncEntryKind::Assistant)
+    {
+        cloud_map.insert(item.rel_path.clone(), item.clone());
+    }
+
+    let dir_prefix = format!("{ASSISTANT_DIR_NAME}/");
+    let mut paths: Vec<String> = local_map.keys().chain(cloud_map.keys()).cloned().collect();
+    for rel in baseline.entries.keys() {
+        if rel.starts_with(&dir_prefix) && classify_sync_path(rel) == Some(SyncEntryKind::Assistant)
+        {
+            paths.push(rel.clone());
+        }
+    }
+    paths.sort();
+    paths.dedup();
+
+    for rel in paths {
+        let l_meta = local_map.get(&rel);
+        let c_meta = cloud_map.get(&rel);
+        let b_entry = baseline.entries.get(&rel).cloned();
+        let b_hash = b_entry.as_ref().map(|b| b.content_hash.as_str());
+
+        match (l_meta, c_meta) {
+            (Some(lm), None) => {
+                let lh = local_hash_prescreen(
+                    workspace_root,
+                    &rel,
+                    lm,
+                    baseline,
+                    &queue.pending_paths,
+                    options.force_hash_check,
+                )?;
+                if let Some(bh) = b_hash {
+                    if lh == bh && !options.push_only {
+                        let abs = resolve_safe_rel_path(workspace_root, &rel)?;
+                        echo_guard.record_path_op(&abs);
+                        let _ = fs::remove_file(&abs);
+                        baseline.entries.remove(&rel);
+                        queue.pending_paths.remove(&rel);
+                        *pulled += 1;
+                        *workspace_changed = true;
+                        continue;
+                    }
+                }
+                let bytes = read_local_bytes(workspace_root, &rel)?;
+                let hash = content_sha256(&bytes);
+                target.write_atomic(&rel, &bytes)?;
+                baseline.entries.insert(
+                    rel.clone(),
+                    BaselineEntry {
+                        doc_id: None,
+                        book_id: None,
+                        content_hash: hash,
+                        size: lm.size,
+                        local_mtime_ms: lm.mtime_ms,
+                        cloud_mtime_ms: target_mtime_for(target, &rel).unwrap_or(now_ms),
+                    },
+                );
+                queue.pending_paths.remove(&rel);
+                *pushed += 1;
+            }
+            (None, Some(cm)) => {
+                let ch =
+                    cloud_hash_prescreen(target, &rel, cm, baseline, options.force_hash_check)?;
+                let intentional = queue.intentional_deletes.contains(&rel);
+                if intentional && b_hash.map_or(true, |bh| ch == bh) {
+                    target.delete_entry(&rel)?;
+                    baseline.entries.remove(&rel);
+                    queue.intentional_deletes.remove(&rel);
+                    *pushed += 1;
+                    continue;
+                }
+                if options.push_only {
+                    continue;
+                }
+                let bytes = target.read_bytes(&rel)?;
+                let hash = content_sha256(&bytes);
+                let abs = resolve_safe_rel_path(workspace_root, &rel)?;
+                echo_guard.record_write(&abs, &hash);
+                atomic_write(&abs, &bytes)?;
+                baseline.entries.insert(
+                    rel.clone(),
+                    BaselineEntry {
+                        doc_id: None,
+                        book_id: None,
+                        content_hash: hash,
+                        size: cm.size,
+                        local_mtime_ms: local_mtime_for(&abs).unwrap_or(now_ms),
+                        cloud_mtime_ms: cm.mtime_ms,
+                    },
+                );
+                queue.intentional_deletes.remove(&rel);
+                *pulled += 1;
+                *workspace_changed = true;
+            }
+            (Some(lm), Some(cm)) => {
+                let lh = local_hash_prescreen(
+                    workspace_root,
+                    &rel,
+                    lm,
+                    baseline,
+                    &queue.pending_paths,
+                    options.force_hash_check,
+                )?;
+                let ch =
+                    cloud_hash_prescreen(target, &rel, cm, baseline, options.force_hash_check)?;
+                if lh == ch {
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: None,
+                            content_hash: lh,
+                            size: lm.size,
+                            local_mtime_ms: lm.mtime_ms,
+                            cloud_mtime_ms: cm.mtime_ms,
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                } else if b_hash.is_some_and(|bh| lh != bh && ch == bh) {
+                    let bytes = read_local_bytes(workspace_root, &rel)?;
+                    target.write_atomic(&rel, &bytes)?;
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: None,
+                            content_hash: lh,
+                            size: lm.size,
+                            local_mtime_ms: lm.mtime_ms,
+                            cloud_mtime_ms: target_mtime_for(target, &rel).unwrap_or(now_ms),
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                    *pushed += 1;
+                } else if b_hash.is_some_and(|bh| lh == bh && ch != bh) {
+                    if options.push_only {
+                        continue;
+                    }
+                    let bytes = target.read_bytes(&rel)?;
+                    let abs = resolve_safe_rel_path(workspace_root, &rel)?;
+                    echo_guard.record_write(&abs, &ch);
+                    atomic_write(&abs, &bytes)?;
+                    baseline.entries.insert(
+                        rel.clone(),
+                        BaselineEntry {
+                            doc_id: None,
+                            book_id: None,
+                            content_hash: ch,
+                            size: cm.size,
+                            local_mtime_ms: local_mtime_for(&abs).unwrap_or(now_ms),
+                            cloud_mtime_ms: cm.mtime_ms,
+                        },
+                    );
+                    queue.pending_paths.remove(&rel);
+                    *pulled += 1;
+                    *workspace_changed = true;
+                } else {
+                    let local_bytes = read_local_bytes(workspace_root, &rel)?;
+                    let cloud_bytes = target.read_bytes(&rel)?;
+                    let local_text = normalize_newlines(&decode_bytes(&local_bytes).0);
+                    let cloud_text = normalize_newlines(&decode_bytes(&cloud_bytes).0);
+                    if local_text == cloud_text {
+                        baseline.entries.insert(
+                            rel.clone(),
+                            BaselineEntry {
+                                doc_id: None,
+                                book_id: None,
+                                content_hash: lh,
+                                size: lm.size,
+                                local_mtime_ms: lm.mtime_ms,
+                                cloud_mtime_ms: cm.mtime_ms,
+                            },
+                        );
+                        queue.pending_paths.remove(&rel);
+                        continue;
+                    }
+                    let diff = diff_texts(&local_text, &cloud_text);
+                    conflicts.push(SyncConflictItem {
+                        conflict_id: rel.clone(),
+                        rel_path: rel.clone(),
+                        book_id: "__workspace__".to_string(),
+                        book_title: "书库".to_string(),
+                        doc_id: format!("assistant:{rel}"),
+                        title: friendly_assistant_label(&rel),
+                        location_label: "写作辅助".to_string(),
+                        local_content: local_text,
+                        cloud_content: cloud_text,
+                        local_updated_at: lm.mtime_ms,
+                        cloud_updated_at: cm.mtime_ms,
+                        diff,
+                    });
+                }
+            }
+            (None, None) => {
+                baseline.entries.remove(&rel);
+                queue.intentional_deletes.remove(&rel);
+            }
+        }
+    }
+    Ok(())
 }
 
 /* ============================== 辅助读取与校准 ============================== */

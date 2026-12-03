@@ -160,6 +160,7 @@ export interface AppConfig {
   window: WindowState;
   studioPrefs?: StudioPrefs;
   journalPrefs?: JournalPrefs;
+  assistantPrefs?: AssistantPrefs;
 }
 
 /* ------------------------------------------------------------------ *
@@ -198,11 +199,17 @@ export interface BookViewStatePatch {
   collapsedVolumeIds?: string[];
 }
 
+export interface DailyQuoteCache {
+  date: string;
+  entryId: string;
+}
+
 export interface WorkspaceState {
   schemaVersion: number;
   syncTarget: SyncTargetConfig | null;
   lastOpenedBookId: string | null;
   bookViewStates: Record<string, BookViewState>;
+  dailyQuote?: DailyQuoteCache | null;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1332,4 +1339,81 @@ export interface RenameApplyResult {
   affectedChapters: number;
   perChapter: ChapterRenameDetail[];
   updatedDocs: RenameUpdatedDoc[];
+}
+
+/* --------------------- V2 阶段三：写作辅助（Assistant） --------------------- */
+
+/** 写作辅助功能页签；后期开发本地 Embedding「据意查词」时可扩展 `'semantic'`。 */
+export type AssistantTab = 'pocket' | 'dictionary';
+
+export type PocketCategory = 'word' | 'sentence' | 'paragraph' | 'idea';
+export type PocketCategoryFilter = 'all' | PocketCategory;
+
+export const POCKET_CATEGORY_LABELS: Record<PocketCategory, string> = {
+  word: '词语',
+  sentence: '句子',
+  paragraph: '段落',
+  idea: '灵感',
+};
+
+export interface AssistantPrefs {
+  open: boolean;
+  activeTab: AssistantTab;
+  pocketCategory: PocketCategoryFilter;
+  dictCategory: string;
+  floatX: number | null;
+  floatY: number | null;
+  floatW: number;
+  floatH: number;
+}
+
+export interface PocketEntry {
+  id: string;
+  category: PocketCategory;
+  content: string;
+  source: string;
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TechniqueCategory {
+  id: string;
+  name: string;
+}
+
+export interface TechniqueEntry {
+  id: string;
+  categoryId: string;
+  name: string;
+  coreIdea: string;
+  examples: string;
+  tips: string;
+  notes: string;
+  isPreset: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type DeleteTechCategoryStrategy =
+  | { mode: 'migrate'; targetCategoryId: string }
+  | { mode: 'purge_entries' };
+
+export interface AssistantData {
+  schemaVersion: number;
+  pocket: PocketEntry[];
+  techCategories: TechniqueCategory[];
+  techEntries: TechniqueEntry[];
+}
+
+export interface DailyQuoteResult {
+  date: string;
+  entry: PocketEntry | null;
+}
+
+export interface RestorePresetsResult {
+  data: AssistantData;
+  restoredCategories: number;
+  restoredEntries: number;
+  changedRelPaths: string[];
 }

@@ -24,6 +24,7 @@ import {
   updateTheme,
   updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
+import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
@@ -190,6 +191,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     applyTypographyToDom(typography, get().systemFonts);
     useStudioStore.getState().applyPrefsFromConfig(config.studioPrefs);
     useJournalStore.getState().applyPrefsFromConfig(config.journalPrefs);
+    useAssistantStore.getState().applyPrefsFromConfig(config.assistantPrefs);
     set({ config, theme, typography, publishPreset });
   },
 
@@ -500,11 +502,13 @@ export const useAppStore = create<AppState>((set, get) => ({
         void useSettingsStore.getState().loadSystemFonts();
         if (result.workspace) {
           set({ workspace: result.workspace, route: 'library' });
+          void useAssistantStore.getState().loadForWorkspace(result.workspace.workspacePath);
           const checkOnOpen = result.workspaceState?.syncTarget?.checkOnOpen ?? true;
           void useSyncStore
             .getState()
             .onWorkspaceMounted(result.workspace.workspacePath, checkOnOpen);
         } else {
+          useAssistantStore.getState().clearWorkspace();
           set({ workspace: null, route: 'onboarding' });
         }
       } catch (error) {
@@ -521,6 +525,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const snapshot = await selectOrCreateWorkspace(path);
       set({ workspace: snapshot, route: 'library', bootError: null });
+      void useAssistantStore.getState().loadForWorkspace(snapshot.workspacePath);
       toast(`已挂载书库：${snapshot.workspacePath}`, 'success');
       const sync = useSyncStore.getState();
       sync.resetForWorkspaceSwitch();
@@ -541,7 +546,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     set({ busy: true });
     try {
+      await useAssistantStore.getState().flushAllPending();
       const snapshot = await switchWorkspace(path);
+      useAssistantStore.getState().clearWorkspace();
+      void useAssistantStore.getState().loadForWorkspace(snapshot.workspacePath);
       set({ workspace: snapshot, route: 'library' });
       useSyncStore.getState().resetForWorkspaceSwitch();
       void useSyncStore.getState().onWorkspaceMounted(snapshot.workspacePath, true);
@@ -557,6 +565,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const res = await importWorkspaceFromCloudIpc(cloudPath, localTargetPath);
       useSettingsStore.getState().setInitialConfig(res.config);
       set({ workspace: res.workspace, route: 'library', bootError: null });
+      void useAssistantStore.getState().loadForWorkspace(res.workspace.workspacePath);
       await useSyncStore.getState().applyOverview(res.syncOverview);
       toast(`已从云端导入 ${res.importedBooks} 部作品至 ${res.workspace.workspacePath}，并自动关联云备份目录`, 'success');
       return res;

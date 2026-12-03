@@ -1,5 +1,6 @@
 //! Tauri 桌面壳：薄封装层，仅装配 [`AppState`]、窗口关闭拦截守卫、File Watcher 事件桥接与 IPC 命令。
 
+mod assistant_ipc;
 mod editor_ipc;
 mod ipc;
 mod journal_ipc;
@@ -14,6 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use mewse_core::assistant::AssistantCoordinator;
 use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
@@ -88,6 +90,7 @@ pub struct AppState {
     sync_coordinator: Arc<SyncCoordinator>,
     studio_coordinator: Arc<StudioCoordinator>,
     journal_coordinator: Arc<JournalCoordinator>,
+    assistant_coordinator: Arc<AssistantCoordinator>,
     studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
     pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
     studio_close_allowed: Arc<AtomicBool>,
@@ -109,6 +112,7 @@ impl AppState {
             sync_coordinator: Arc::new(SyncCoordinator::new()),
             studio_coordinator: Arc::new(StudioCoordinator::new()),
             journal_coordinator: Arc::new(JournalCoordinator::new()),
+            assistant_coordinator: Arc::new(AssistantCoordinator::new()),
             studio_window_ctx: Mutex::new(None),
             pending_studio_nav: Mutex::new(None),
             studio_close_allowed: Arc::new(AtomicBool::new(false)),
@@ -158,6 +162,10 @@ impl AppState {
 
     pub fn journal_coordinator(&self) -> Arc<JournalCoordinator> {
         self.journal_coordinator.clone()
+    }
+
+    pub fn assistant_coordinator(&self) -> Arc<AssistantCoordinator> {
+        self.assistant_coordinator.clone()
     }
 
     pub fn studio_window_context(&self) -> Option<studio_ipc::StudioWindowContext> {
@@ -350,6 +358,7 @@ pub fn emit_sync_overview(app: &tauri::AppHandle, overview: &SyncOverview, emit_
     let _ = app.emit("sync:status-changed", overview);
     if overview.workspace_changed {
         let _ = app.emit("studio:sync-reloaded", ());
+        let _ = app.emit("assistant:sync-reloaded", ());
     }
     if emit_alerts {
         if !overview.pending_updates.is_empty() || !overview.missing_items.is_empty() {
@@ -589,6 +598,16 @@ pub fn run() {
             journal_ipc::locate_check_word_cmd,
             studio_ipc::scan_studio_occurrences_cmd,
             studio_ipc::apply_studio_rename_cmd,
+            assistant_ipc::load_assistant_data_cmd,
+            assistant_ipc::get_daily_quote_cmd,
+            assistant_ipc::upsert_pocket_entry_cmd,
+            assistant_ipc::delete_pocket_entry_cmd,
+            assistant_ipc::save_tech_categories_cmd,
+            assistant_ipc::delete_tech_category_cmd,
+            assistant_ipc::upsert_tech_entry_cmd,
+            assistant_ipc::delete_tech_entry_cmd,
+            assistant_ipc::restore_preset_techniques_cmd,
+            assistant_ipc::update_assistant_prefs_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

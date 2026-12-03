@@ -13,6 +13,7 @@ export type ShortcutAction =
   | 'focus'
   | 'studio'
   | 'journal'
+  | 'assistant'
   | 'addAnnotation'
   | 'addForeshadow';
 
@@ -47,6 +48,8 @@ export function formatShortcut(action: ShortcutAction, isMac: boolean = isMacPla
       return isMac ? '⌘⇧D' : 'Ctrl + Shift + D';
     case 'journal':
       return isMac ? '⌘⇧J' : 'Ctrl + Shift + J';
+    case 'assistant':
+      return isMac ? '⌘⇧A' : 'Ctrl + Shift + A';
     case 'addAnnotation':
       return isMac ? '⌘⌥M' : 'Ctrl + Alt + M';
     case 'addForeshadow':
@@ -83,6 +86,22 @@ export function isJournalShortcut(event: {
     event.shiftKey &&
     !event.altKey &&
     event.key.toLowerCase() === 'j'
+  );
+}
+
+/** 判断键盘事件是否命中写作辅助开关快捷键（`Ctrl/Cmd + Shift + A`）。 */
+export function isAssistantShortcut(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'a'
   );
 }
 

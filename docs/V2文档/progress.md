@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | 阶段一：设定台（Studio） | 世界书 · 人物卡与关系网 · 大纲与多时间线 · 正文轻联动 · 三端流转与云同步 | **已完成并验收** | 2026-12-01 |
 | 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **已完成并验收** | 2026-12-03 |
-| 阶段三：写作辅助与个人素材沉淀 | 统一入口「写作辅助」· 锦囊（词语/句子/段落/灵感）· 书架每日一句 · 描法词典（内置可修改）· 据意查词占位 | **需求已定稿** | 2026-12-03 |
+| 阶段三：写作辅助与个人素材沉淀 | 统一入口「写作辅助」· 锦囊（词语/句子/段落/灵感）· 书架每日一句 · 描法词典（内置可修改）· 据意查词占位 | **已完成并验收** | 2026-12-03 |
 
 ---
 
@@ -72,7 +72,7 @@
 
 ---
 
-## 阶段二：手账与修稿辅助（进行中）
+## 阶段二：手账与修稿辅助（已完成并验收）
 
 | 步骤 | 阶段名称 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
@@ -199,3 +199,45 @@
 3. **无头 Chrome 逐屏交互自检**（`scripts/ui-check-v2-s2.mjs`）
    - 21 项断言全部 `[PASS]`：体检四指标与波动图、高频词专名/虚词排除、点击词条正文高亮（3 处）与清除、忽略词持久化与恢复、全书范围切换、设定台出场反查展开与分章统计、改名预览 17 条命中逐条勾选、填写新名执行替换并关闭弹窗、6 套护眼主题巡检、0 控制台/运行时报错；
    - 留存 `v2-s2-check-chapter.png`、`v2-s2-check-word-highlight.png`、`v2-s2-check-book.png`、`v2-s2-studio-occurrence.png`、`v2-s2-rename-preview.png`、`v2-s2-rename-done.png`、`v2-s2-theme-dark.png`、`v2-s2-theme-theater.png` 全套视觉截图。
+
+---
+
+## 阶段三：写作辅助与个人素材沉淀（已完成并验收）
+
+| 步骤 | 阶段名称 | 状态 | 完成日期 |
+| :--- | :--- | :--- | :--- |
+| **A1** | 书库级存储底座、28 条描法种子库与云端双向同步 | **已完成并验证** | 2026-12-03 |
+| **A2** | 前端契约、Store 状态机、快捷键与预览演示数据 | **已完成并验证** | 2026-12-03 |
+| **A3** | 书架「每日一句」、非遮罩「写作辅助」浮窗、全量自检与封版 | **已完成并验收** | 2026-12-03 |
+
+### 阶段三交付清单
+
+1. **Rust 领域内核与书库级原子持久化**（`crates/mewse-core/src/assistant/`）
+   - `types.rs` / `presets.rs` / `store.rs` / `mod.rs`：实现书库级串行锁协调器 `AssistantCoordinator` 与 `_assistant/` 独立落盘布局（`pocket/{words,sentences,paragraphs,ideas}.json`、`techniques/{categories,items}.json`）；在 `book/meta.rs` 注册 `ASSISTANT_DIR_NAME` 至 `is_reserved_entry`，绝不被误扫描为作品，严守正文 `.txt`、字数统计与热力图零污染；
+   - 固化确定性种子库（1 条默认金句 `seed-quote-001` 与提炼自《阶段三-描法词典参考库》的 7 大场景分类、28 条基础描写手法），采用「惰性读取内存种子 + 首次增删改落盘 + 空数组文件保留」机制，确保旧书库零污染、多端冷启动零冲突，且删除默认金句或预置词条后绝不静默复活；支持显式受二次确认保护的「恢复预置缺失词条」（绝不覆盖已改词条）；
+   - 在 `config/workspace.rs` 扩展设备本地 `dailyQuote` 展示缓存，并在 `store.rs` 实现 `get_or_roll_daily_quote`（同日稳定、跨日切换、同日编辑实时同步、删后补抽、全删空返回 `None`）；预留 `SemanticCorpusDoc` / `build_semantic_corpus` 供后期「据意查词」Embedding 检索管线无缝接入；
+   - 在 `config/app.rs` 扩展 `AssistantPrefs`（打开态、页签记忆、分类筛态与浮窗几何坐标宽高钳位），兼容旧配置文件字段缺失。
+2. **书库级云双向同步与冲突保护**（`crates/mewse-core/src/sync/`）
+   - `target.rs`、`engine.rs`、`resolve.rs`、`cloud_import.rs`：新增 `SyncEntryKind::Assistant` 同步分类与 `sync_workspace_assistant_dir` 状态机，支持 `_assistant/**` 跨设备推送、拉取与空库防复活传播；双端分叉生成 `SyncConflictItem`（`bookId: "__workspace__"`）并将未采纳一方备份至 `.mewse/assistant_conflicts/`；整库云导入同步恢复 `_assistant/**` 并自动建立同步基线，百万字书库空检仍稳定控制在 800ms 预算内。
+3. **Tauri IPC 与前端状态/预览层**（`src-tauri/src/assistant_ipc.rs`、`src/stores/assistant.ts`、`src/services/`）
+   - 新增并注册 10 个写作辅助 IPC 命令及 `assistant:sync-reloaded` 广播；每次写盘后自动登记 `SyncCoordinator` 并触发 3.5s 慢路径推送；在 `App.tsx` 关闭守卫与 `switchToWorkspace` 接入 `flushAllPending`；
+   - 在 `src/services/assistant-presets.ts`、`ipc.ts`、`demo.ts` 提供与内核 1:1 同源的浏览器预览持久化模拟与自然日滚动逻辑；在 `src/utils/shortcuts.ts` 注册 `Ctrl/Cmd + Shift + A` 快捷键。
+4. **书架「每日一句」与统一「写作辅助」非遮罩浮窗**（`src/components/assistant/`、`library-page.tsx`、`workbench-page.tsx`）
+   - 书架首页顶栏与工作台顶栏各新增唯一总入口 **「写作辅助」**；书架首页呈现克制 **「每日一句」**（`daily-quote-card.tsx`），点击直达「写作辅助 → 锦囊（句子）」，句子库清空后自动零占位隐藏；
+   - 交付页内非遮罩可拖拽/可缩放悬浮窗 `AssistantWindow`：工作台默认于右下偏中安全落位，无全屏遮罩不锁死编辑器焦点（支持边查词典边在正文续写、与「手账」「设定台」共存），进入专注模式（`F11`）自动隐退并由 `Esc` 精准还原；
+   - 交付 `PocketTab`（`词语`/`句子`/`段落`/`灵感` 四类自主录入、跨分类调整、标签与关键词检索、纯文本一键复制、直删确认）与 `DictionaryTab`（`@container` 窄宽自适应、场景分类增删改调序及迁移确认、关键词实时检索、结构化扫读视图、示例复制、个人笔记、全量编辑删除及「恢复预置缺失」）；严格遵守无「据意查词」占位按钮、右键菜单纯净无收录至锦囊、全部下拉基于 `DropdownMenu` 及全量适配 6 套护眼主题规范。
+
+### 阶段三验证结果
+
+1. **Rust 格式化、静态检查与测试**
+   - `cargo fmt --all -- --check`：通过
+   - `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+   - `cargo test -p mewse-core`：200 个单元测试全部通过（新增 `assistant::store` 4 项、`book::meta::reserved_entries_are_not_books`、`config::app::assistant_prefs`、`config::workspace::daily_quote_cache`、`sync::target` 白名单用例）
+   - 集成测试全绿：`v2_assistant` 5 项（惰性读取与书架隔离、每日一句同日/跨日/删改/删空隐退闭环、描法词典分类迁移与恢复预置不覆盖已改词条、`_assistant/**` 云同步推送/拉取/冲突仲裁/整库导入防复活、百万字空检 ≤ 800ms 性能预算），以及既有 `m1_lifecycle` 4、`m2_workbench` 3、`m3_editor_pipeline` 1、`m5_stress_and_wps` 2、`m5_sync_and_watcher` 3、`v2_studio` 1、`v2_journal` 5
+2. **前端类型、构建与单元测试**
+   - `pnpm typecheck`：通过
+   - `pnpm build`：通过（2392 modules transformed）
+   - `pnpm test`：24 个测试文件、114 项测试全部通过（新增 `assistantStore.test.ts` 5 项覆盖偏好钳位、快捷键、锦囊跨类与防复活、词典修改删除与安全恢复、书架每日一句跳转隔离）
+3. **无头 Chrome 逐屏交互与六主题自检**（`scripts/ui-check-v2-s3.mjs`）
+   - 23 项断言全部 `[PASS]`，**0 控制台/运行时报错**：覆盖书架默认金句展示与直达、无「据意查词」死按钮校验、锦囊新增词语、删光句子后每日一句零占位隐藏、描法词典 28 条预置呈现与检索、编辑个人笔记/删除/安全恢复、工作台开启浮窗直接向正文写稿、与「手账」「设定台」三窗共存、拖拽移动、右键菜单纯净、`F11`/`Esc` 专注模式精准还原以及全部 6 套护眼主题巡检；
+   - 留存 `v2-s3-library-daily-quote.png`、`v2-s3-library-pocket.png`、`v2-s3-library-empty-quote.png`、`v2-s3-workbench-coexist.png`、`v2-s3-theme-dark.png`、`v2-s3-theme-theater.png` 视觉截图并通过人工逐图复查。

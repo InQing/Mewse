@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowLeft,
+  BookMarked,
   BookSearch,
   Check,
   Columns2,
@@ -23,6 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { AssistantWindow } from '@/components/assistant/assistant-window';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
 import { StudioDockOverlay, StudioDragGhost } from '@/components/studio/studio-dock-overlay';
@@ -48,6 +50,7 @@ import {
   reportStudioDockStage,
 } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
+import { useAssistantStore } from '@/stores/assistant';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
 import { useStudioStore } from '@/stores/studio';
@@ -59,6 +62,7 @@ import {
   formatShortcut,
   isAddAnnotationShortcut,
   isAddForeshadowShortcut,
+  isAssistantShortcut,
   isFocusModeShortcut,
   isJournalShortcut,
   isReplaceShortcut,
@@ -107,6 +111,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const journalOpen = journalPrefs.open;
   const setJournalOpen = useJournalStore((state) => state.setOpen);
   const setJournalWidth = useJournalStore((state) => state.setWidth);
+  const assistantOpen = useAssistantStore((state) => state.prefs.open);
+  const toggleAssistantOpen = useAssistantStore((state) => state.toggleWorkbenchOpen);
   // selector 内 filter 每次都会返回新数组，必须做浅/深度无关的稳定取值：
   // 这里改为直接取原始列表，计数放到 useMemo 中计算，避免快照永不相等导致的无限重渲染。
   const journalAnnotations = useJournalStore(
@@ -515,6 +521,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         return;
       }
 
+      // 写作辅助一键唤起/收起：Ctrl/Cmd + Shift + A（专注模式下禁用）。
+      if (isAssistantShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode) {
+          useAssistantStore.getState().toggleWorkbenchOpen();
+        }
+        return;
+      }
+
       // 快捷键添加批注（Ctrl/Cmd + Alt + M）或埋为伏笔（Ctrl/Cmd + Alt + F / Ctrl+Option+F）
       if (isAddAnnotationShortcut(event)) {
         event.preventDefault();
@@ -794,6 +809,25 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                 className="size-1.5 rounded-full bg-[var(--p-action)]"
               />
             ) : null}
+          </button>
+
+          {/* V2 阶段三统一总入口：写作辅助（锦囊与描法词典） */}
+          <button
+            type="button"
+            data-assistant-trigger="true"
+            onClick={toggleAssistantOpen}
+            title={`写作辅助（${formatShortcut('assistant')}）`}
+            aria-label="写作辅助"
+            aria-pressed={assistantOpen}
+            className={cn(
+              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              assistantOpen
+                ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
+                : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+            )}
+          >
+            <BookMarked className="size-3.5" aria-hidden />
+            <span>写作辅助</span>
           </button>
 
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
@@ -1203,6 +1237,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       <HistoryDrawer />
       <FindReplacePanel />
       <GlobalSearchModal />
+      <AssistantWindow surface="workbench" focusMode={focusMode} />
     </div>
   );
 }
