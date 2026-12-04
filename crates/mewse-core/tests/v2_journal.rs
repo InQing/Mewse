@@ -651,3 +651,90 @@ fn v2s24_cloud_import_restores_journal_data() {
     assert_eq!(installed.annotations.len(), 1);
     assert_eq!(installed.annotations[0].content, "核对船鸣次数");
 }
+
+/// 回归：移除「作者的话」后再次同步，作话文件不得被云端旧版本拉回。
+///
+/// 缺陷成因：核心层移除作话会直删 `_journal/chapters/<docId>.json`，若宿主进程未把该
+/// 路径登记进 `SyncQueue.intentional_deletes`，下一次同步会走「本地缺失 + 云端存在」
+/// 分支把它当作云端独有文件重新拉回，表现为返回书库后重开作品时作话复活。
+#[test]
+fn v2s24_removed_author_note_is_not_restored_by_sync() {
+    let fixture = make_book("雾港来信");
+    let ws = fixture.workspace.path();
+    let book_id = &fixture.book_id;
+    let cloud_dir = make_temp_dir("cloud-author-note");
+    let coord = SyncCoordinator::new();
+    let save_coord = SaveCoordinator::new();
+    let root_folder = book_folder(&fixture);
+
+    coord
+        .set_sync_target(&save_coord, ws, cloud_dir.path(), DEVICE, T0)
+        .unwrap();
+
+    let rel = format!(
+        "{}/_journal/chapters/{}.json",
+        root_folder, fixture.first_doc
+    );
+    let local_file = ws
+        .join(&root_folder)
+        .join("_journal")
+        .join("chapters")
+        .join(format!("{}.json", fixture.first_doc));
+    let cloud_file = cloud_dir.path().join(&rel);
+
+    // 1. 插入并写作者的话 → 推送上云。
+    save_chapter_meta(
+        ws,
+        book_id,
+        &fixture.first_doc,
+        Some("感谢追读，下一章见~".to_string()),
+        None,
+        T0 + 10,
+        None,
+    )
+    .unwrap();
+    coord.record_local_changes(ws, [rel.clone()]);
+    coord
+        .sync_now(&save_coord, ws, DEVICE, false, T0 + 100)
+        .unwrap();
+    assert!(cloud_file.is_file(), "作话文件应已备份到云端");
+
+    // 2. 移除作者的话：核心层直删本地文件（此时云端仍保留旧版本）。
+    let removed =
+        save_chapter_meta(ws, book_id, &fixture.first_doc, None, None, T0 + 200, None).unwrap();
+    assert!(!local_file.exists(), "移除作话必须直删本地章节元数据文件");
+    assert_eq!(removed.deleted_rel_paths, vec![rel.clone()]);
+
+    // 3. 按修复后的宿主层行为登记主动删除，再执行同步。
+    coord.record_intentional_delete(ws, &rel, None);
+    coord
+        .sync_now(&save_coord, ws, DEVICE, false, T0 + 300)
+        .unwrap();
+
+    assert!(
+        !local_file.exists(),
+        "同步不得把已移除的作者的话重新拉回本地（症状：重开作品后作话复活）"
+    );
+    assert!(!cloud_file.is_file(), "本地主动删除应传播为云端直删");
+    assert!(
+        !load_journal_data(ws, book_id)
+            .unwrap()
+            .chapters
+            .contains_key(&fixture.first_doc),
+        "作话移除后章节元数据不得残留"
+    );
+
+    // 4. 再次同步（模拟重新打开作品时的检查）不得复活。
+    coord
+        .sync_now(&save_coord, ws, DEVICE, true, T0 + 400)
+        .unwrap();
+    assert!(!local_file.exists(), "重复同步同样不得复活已移除的作话");
+    assert_eq!(
+        load_journal_data(ws, book_id)
+            .unwrap()
+            .chapters
+            .get(&fixture.first_doc)
+            .and_then(|m| m.author_note.clone()),
+        None
+    );
+}

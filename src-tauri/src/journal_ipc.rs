@@ -94,8 +94,13 @@ pub async fn save_journal_notes_cmd(
 }
 
 /// 保存单章扩展元数据（承载「作者的话」，并完整保留 V3 `chapterSummary` 预留槽位）。
+///
+/// 移除作者的话时核心层会直删 `_journal/chapters/<docId>.json`。该删除必须登记到
+/// 同步队列的 `intentional_deletes`，否则下一次同步会把它误判为「云端独有」而重新拉回，
+/// 表现为返回书库后重开作品时作者的话复活。登记后立即调度一次增量推送同步云端直删。
 #[tauri::command]
 pub async fn save_chapter_journal_meta_cmd(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
@@ -103,7 +108,10 @@ pub async fn save_chapter_journal_meta_cmd(
     author_note: Option<String>,
 ) -> IpcResult<JournalData> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let bid = book_id.clone();
     let journal_coord = state.journal_coordinator();
+    let sync_coord = state.sync_coordinator();
     let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
     let outcome = tauri::async_runtime::spawn_blocking(move || {
         journal_coord.save_chapter_meta(
@@ -118,6 +126,21 @@ pub async fn save_chapter_journal_meta_cmd(
     })
     .await
     .map_err(join_err)??;
+
+    if !outcome.deleted_rel_paths.is_empty() {
+        let removed = outcome.deleted_rel_paths.clone();
+        let _ = sync_coord.with_lock(&root_sync, || {
+            let q_path = mewse_core::sync::ledger::SyncQueue::path_for(&root_sync);
+            let mut queue = mewse_core::sync::ledger::SyncQueue::load_or_default(&q_path)?;
+            for rel in &removed {
+                queue.mark_intentional_delete(rel.clone(), None);
+            }
+            queue.save(&q_path)
+        });
+        sync_coord.record_book_activity(&root_sync, &bid);
+        crate::schedule_slow_sync(&app, state.inner(), root_sync);
+    }
+
     Ok(outcome.data)
 }
 

@@ -321,10 +321,19 @@ export const useJournalStore = create<JournalState>((set, get) => {
   const commitAuthorNoteNow = async (docId: string, text: string | null) => {
     const { workspacePath, bookId } = get();
     if (!workspacePath || !bookId) return;
+    // 过期的防抖写入必须丢弃：移除作话会先清掉定时器再提交 null，但失焦触发的
+    // `flushAllPending` 可能让已排队/在途的旧值任务晚于删除落盘，从而把刚删除的
+    // `_journal/chapters/<docId>.json` 重新建出来（同步后再打开作品即表现为复活）。
+    // 内存中的最新值才是唯一权威，与本次提交值不一致时直接放弃写盘。
+    const currentAuthorNote = get().data?.chapters[docId]?.authorNote ?? null;
+    if (currentAuthorNote !== text) return;
     const saved = await saveChapterJournalMeta(workspacePath, bookId, docId, text);
     if (get().bookId === bookId) {
       set((state) => {
         if (!state.data) return { data: saved };
+        // 写盘期间用户又改动/移除了作话：保留更新的内存值，避免被较早的落盘结果回灌。
+        const latest = state.data.chapters[docId]?.authorNote ?? null;
+        if (latest !== text) return {};
         const nextChapters = { ...state.data.chapters };
         const serverMeta = saved.chapters[docId];
         if (serverMeta) {

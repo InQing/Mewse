@@ -174,8 +174,7 @@ describe('useJournalStore 手账领域逻辑', () => {
     ).toBe(false);
   });
 
-  it('支持三类批注 CRUD、游离重锚定与伏笔回收闭环持久化', async () => {
-    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
+  it('支持三类批注 CRUD、游离重锚定与伏笔回收闭环持久化', async () => {    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
     const text = '窗外起雾，旧钟敲响第三声。';
     const anchor = createAnchorFromPlainRange('doc-ch-1', text, 'range', 5, 8);
 
@@ -217,5 +216,30 @@ describe('useJournalStore 手账领域逻辑', () => {
       .data!.foreshadows.find((f) => f.id === createdFs.id)!;
     expect(updatedFs.status).toBe('resolved');
     expect(updatedFs.anchors).toHaveLength(2);
+  });
+
+  it('移除作者的话后，任何迟到的作话写入都不得把它写回（防重开作品复活）', async () => {
+    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
+    const docId = 'doc-ch-1';
+
+    // 1. 插入并编辑作话，排队一次防抖落盘。
+    await useJournalStore.getState().insertAuthorNote(docId);
+    useJournalStore.getState().updateAuthorNote(docId, '感谢追读~');
+    expect(useJournalStore.getState().getAuthorNote(docId)).toBe('感谢追读~');
+
+    // 2. 立即移除：内存态先归 null。
+    await useJournalStore.getState().removeAuthorNote(docId);
+    expect(useJournalStore.getState().getAuthorNote(docId)).toBeNull();
+
+    // 3. 模拟失焦触发的 flushAllPending 或迟到的旧值定时器落到磁盘。
+    //    内存中已无作话，过期写入必须被丢弃，不得重建 _journal/chapters/<docId>.json。
+    const flushed = await useJournalStore.getState().flushAllPending();
+    expect(flushed).toBe(true);
+    expect(useJournalStore.getState().getAuthorNote(docId)).toBeNull();
+
+    // 4. 重新加载（重开作品）后作话必须仍然为空。
+    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01');
+    expect(useJournalStore.getState().getAuthorNote(docId)).toBeNull();
+    expect(useJournalStore.getState().hasAuthorNote(docId)).toBe(false);
   });
 });
