@@ -6,6 +6,8 @@ import {
   normalizeAssistantPrefs,
   useAssistantStore,
 } from '@/stores/assistant';
+import { DEFAULT_JOURNAL_PREFS, useJournalStore } from '@/stores/journal';
+import { openAssistantDrawer, openJournalDrawer } from '@/stores/right-drawer';
 import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 
 describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
@@ -13,27 +15,31 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     localStorage.clear();
     useAssistantStore.getState().clearWorkspace();
     useAssistantStore.getState().applyPrefsFromConfig(DEFAULT_ASSISTANT_PREFS);
+    useJournalStore.getState().clearBook();
+    useJournalStore.getState().applyPrefsFromConfig(DEFAULT_JOURNAL_PREFS);
   });
 
   it('偏好钳位与旧配置缺省兜底准确', () => {
-    const clamped = normalizeAssistantPrefs({
+    const clampedMin = normalizeAssistantPrefs({
       open: true,
+      width: 120,
       activeTab: 'unknown' as never,
       pocketCategory: 'bad' as never,
       dictCategory: '   ',
-      floatW: 120,
-      floatH: 4000,
     });
-    expect(clamped).toEqual({
+    expect(clampedMin).toEqual({
       open: true,
+      width: 320,
       activeTab: 'pocket',
       pocketCategory: 'all',
       dictCategory: 'all',
-      floatX: null,
-      floatY: null,
-      floatW: 480,
-      floatH: 960,
     });
+
+    const clampedMax = normalizeAssistantPrefs({
+      open: false,
+      width: 4000,
+    });
+    expect(clampedMax.width).toBe(560);
   });
 
   it('快捷键识别 Ctrl/Cmd + Shift + A 且与设定台/手账无冲突', () => {
@@ -138,7 +144,7 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     expect(useAssistantStore.getState().data?.techEntries.length).toBe(28);
   });
 
-  it('书架点击每日一句直达锦囊句子库而不污染工作台浮窗开关态', () => {
+  it('书架点击每日一句直达锦囊句子库而不污染工作台抽屉开关态', () => {
     useAssistantStore.getState().openFromDailyQuote('seed-quote-001');
     const s = useAssistantStore.getState();
     expect(s.libraryOpen).toBe(true);
@@ -146,5 +152,19 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     expect(s.prefs.pocketCategory).toBe('sentence');
     expect(s.focusPocketEntryId).toBe('seed-quote-001');
     expect(s.prefs.open).toBe(false);
+  });
+
+  it('工作台右侧共享抽屉槽位：手账与写作辅助严格互斥切换', () => {
+    openAssistantDrawer(false);
+    expect(useAssistantStore.getState().prefs.open).toBe(true);
+    expect(useJournalStore.getState().prefs.open).toBe(false);
+
+    openJournalDrawer(false);
+    expect(useJournalStore.getState().prefs.open).toBe(true);
+    expect(useAssistantStore.getState().prefs.open).toBe(false);
+
+    openAssistantDrawer(false);
+    expect(useAssistantStore.getState().prefs.open).toBe(true);
+    expect(useJournalStore.getState().prefs.open).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { BookMarked, CalendarDays, ChevronRight, Folder, Plus, Upload } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 
-import { AssistantWindow } from '@/components/assistant/assistant-window';
+import { AssistantLibraryModal } from '@/components/assistant/assistant-panel';
 import { DailyQuoteCard } from '@/components/assistant/daily-quote-card';
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
@@ -200,7 +200,7 @@ export function LibraryPage() {
         </div>
       </div>
 
-      <AssistantWindow surface="library" />
+      <AssistantLibraryModal />
     </div>
   );
 }

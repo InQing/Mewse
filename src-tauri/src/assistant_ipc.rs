@@ -275,7 +275,7 @@ pub async fn restore_preset_techniques_cmd(
     Ok(result)
 }
 
-/// 持久化写作辅助浮窗与页签偏好到 Level 1 全局配置。
+/// 持久化写作辅助右侧抽屉与页签偏好到 Level 1 全局配置。
 #[tauri::command]
 pub async fn update_assistant_prefs_cmd(
     state: tauri::State<'_, AppState>,

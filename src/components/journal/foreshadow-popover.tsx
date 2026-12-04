@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
 import { useJournalStore } from '@/stores/journal';
+import { openJournalDrawer } from '@/stores/right-drawer';
 import type {
   ForeshadowAnchorRole,
   ForeshadowItem,
@@ -65,7 +66,6 @@ export function ForeshadowPopover({
   const updateForeshadow = useJournalStore((s) => s.updateForeshadow);
   const rebindForeshadowAnchor = useJournalStore((s) => s.rebindForeshadowAnchor);
   const removeForeshadowAnchor = useJournalStore((s) => s.removeForeshadowAnchor);
-  const setOpen = useJournalStore((s) => s.setOpen);
   const setActiveTab = useJournalStore((s) => s.setActiveTab);
   const expandFs = useJournalStore((s) => s.expandFs);
 
@@ -280,7 +280,7 @@ export function ForeshadowPopover({
             onClick={() => {
               expandFs(fs.id);
               setActiveTab('foreshadows');
-              setOpen(true);
+              openJournalDrawer();
               onClose();
             }}
           >

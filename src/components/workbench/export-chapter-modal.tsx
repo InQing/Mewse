@@ -20,6 +20,7 @@ import {
 import { toast, useAppStore, useSettingsStore } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
+import { openJournalDrawer } from '@/stores/right-drawer';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { ExportMode } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
@@ -156,7 +157,7 @@ export function ExportChapterModal({
                   const j = useJournalStore.getState();
                   j.setAnnScope('chapter');
                   j.setActiveTab('annotations');
-                  j.setOpen(true);
+                  openJournalDrawer();
                   onClose();
                 }}
                 className="shrink-0 rounded border border-current/25 px-2 py-1 text-[11.5px] font-medium transition-colors hover:bg-black/5"

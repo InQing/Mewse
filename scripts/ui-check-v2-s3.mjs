@@ -2,11 +2,11 @@
  * V2 阶段三界面自检：无头 Chrome 逐屏验证与交互断言。
  *
  * 覆盖：
- * 1. 书架首页「每日一句」冷启动呈现、点击直达「写作辅助 → 锦囊（句子）」与高亮；
+ * 1. 书架首页「每日一句」冷启动呈现、点击直达居中弹窗「写作辅助 → 锦囊（句子）」与高亮；
  * 2. 「锦囊」新增词语/句子/灵感、关键词检索、纯文本复制、删光句子后「每日一句」零占位隐藏；
- * 3. 工作台顶栏统一入口「写作辅助」、严格无「据意查词」死按钮、页签切换与记忆；
- * 4. 描法词典 28 条预置呈现、场景筛选、关键词检索、编辑保存个人笔记、删除内置词条与「恢复预置缺失」不覆盖已改词条；
- * 5. 非遮罩边查词典边在正文打字、与「手账」「设定台」共存、右键菜单纯净无收录至锦囊、`F11`/`Esc` 专注模式精准还原；
+ * 3. 工作台顶栏统一入口「写作辅助」、展开为右侧推挤式抽屉（不遮挡正文）、严格无「据意查词」死按钮、页签切换与记忆；
+ * 4. 描法词典 28 条预置呈现、窄抽屉主从列表切换、关键词检索、编辑保存个人笔记、删除内置词条与「恢复预置缺失」不覆盖已改词条；
+ * 5. 右侧抽屉开启时可直接向正文打字、与「手账」互斥切换、与「设定台」独立窗顺畅共存、拖拽调节抽屉宽度、右键菜单纯净无收录至锦囊、`F11`/`Esc` 专注模式精准还原；
  * 6. 六套护眼主题巡检与零控制台/运行时报错。
  *
  * 用法：
@@ -137,7 +137,8 @@ try {
 
   await send('Page.navigate', { url }, sessionId);
   await waitFor(`document.querySelector('button[aria-label="打开《雾港来信》"]')`);
-  await sleep(300);
+  await waitFor(`document.querySelector('[data-daily-quote="true"]')`, 5000);
+  await sleep(200);
 
   // 1. 书架首页「每日一句」冷启动展示与入口唯一性
   const quoteText = await evalJs(`document.querySelector('[data-daily-quote="true"]')?.textContent ?? ''`);
@@ -146,16 +147,19 @@ try {
   assert(libraryTriggers === 1, `书架顶栏仅新增 1 个写作辅助入口（实际：${libraryTriggers}）`);
   await shot('v2-s3-library-daily-quote.png');
 
-  // 2. 点击「每日一句」直达「写作辅助 → 锦囊（句子）」
+  // 2. 点击「每日一句」直达「写作辅助 → 锦囊（句子）」居中弹窗
   await evalJs(`document.querySelector('[data-daily-quote="true"]')?.click()`);
-  const pocketOpened = await waitFor(`document.querySelector('[data-assistant-window="true"]')`, 5000);
-  assert(pocketOpened, '点击每日一句直达写作辅助窗口');
+  const pocketOpened = await waitFor(
+    `document.querySelector('[data-assistant-panel="true"][data-surface="library"]')`,
+    5000,
+  );
+  assert(pocketOpened, '点击每日一句直达书架写作辅助居中弹窗');
   const sentenceTabActive = await evalJs(
     `document.querySelector('[data-assistant-tab="pocket"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('[data-pocket-cat="sentence"]')?.getAttribute('aria-selected') === 'true'`,
   );
   assert(sentenceTabActive, '直达锦囊且自动选中「句子」分类');
   const placeholderLeak = await evalJs(
-    `Array.from(document.querySelectorAll('[data-assistant-window="true"] button')).some((b) => b.textContent?.includes('据意查词'))`,
+    `Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).some((b) => b.textContent?.includes('据意查词'))`,
   );
   assert(!placeholderLeak, '界面严守无死按钮红线，不存在「据意查词」占位按钮');
   await shot('v2-s3-library-pocket.png');
@@ -173,10 +177,10 @@ try {
     setter.call(ta, '雾凇凝霜');
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
-    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-window="true"] button')).find((b) => b.textContent?.trim() === '保存');
+    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.trim() === '保存');
     saveBtn?.click();
     await new Promise((r) => setTimeout(r, 300));
-    return document.querySelector('[data-assistant-window="true"]')?.textContent?.includes('雾凇凝霜') ?? false;
+    return document.querySelector('[data-assistant-panel="true"]')?.textContent?.includes('雾凇凝霜') ?? false;
   })()`);
   assert(createdWord, '锦囊内自主新增词语条目并即时显示');
 
@@ -187,10 +191,10 @@ try {
     const delBtn = document.querySelector('[data-pocket-id="seed-quote-001"] button[aria-label="删除素材"]');
     delBtn?.click();
     await new Promise((r) => setTimeout(r, 200));
-    const confirmBtn = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent?.includes('确认删除'));
-    confirmBtn?.click();
+    const confirmBtns = Array.from(document.querySelectorAll('[role="dialog"] button')).filter((b) => b.textContent?.includes('确认删除'));
+    confirmBtns[confirmBtns.length - 1]?.click();
     await new Promise((r) => setTimeout(r, 350));
-    const closeWin = document.querySelector('[data-assistant-window="true"] button[aria-label="关闭写作辅助"]');
+    const closeWin = document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭写作辅助"]');
     closeWin?.click();
     await new Promise((r) => setTimeout(r, 200));
     return document.querySelector('[data-daily-quote="true"]') === null;
@@ -211,14 +215,14 @@ try {
     setter.call(ta, '月光落在未寄出的信封上。');
     ta.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 100));
-    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-window="true"] button')).find((b) => b.textContent?.trim() === '保存');
+    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.trim() === '保存');
     saveBtn?.click();
     await new Promise((r) => setTimeout(r, 300));
-    document.querySelector('[data-assistant-window="true"] button[aria-label="关闭写作辅助"]')?.click();
+    document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭写作辅助"]')?.click();
   })()`);
   await sleep(250);
 
-  // 4. 进入工作台并打开「写作辅助 → 描法词典」
+  // 4. 进入工作台并打开「写作辅助 → 描法词典」右侧推挤式抽屉
   await evalJs(`document.querySelector('button[aria-label="打开《雾港来信》"]')?.click()`);
   await waitFor(`document.querySelector('[data-assistant-trigger="true"]')`, 10000);
   await sleep(400);
@@ -227,9 +231,20 @@ try {
   assert(wbTriggers === 1, `工作台顶栏仅新增 1 个写作辅助入口（实际：${wbTriggers}）`);
 
   await evalJs(`document.querySelector('[data-assistant-trigger="true"]')?.click()`);
-  await waitFor(`document.querySelector('[data-assistant-window="true"]')`, 5000);
+  await waitFor(`document.querySelector('aside[aria-label="写作辅助"]')`, 5000);
 
-  // 切到「描法词典」检验 28 条预设、搜索、编辑个人笔记、删除与安全恢复
+  const drawerGeometryOk = await evalJs(`(() => {
+    const aside = document.querySelector('aside[aria-label="写作辅助"]');
+    const main = document.querySelector('main');
+    if (!aside || !main) return false;
+    const style = getComputedStyle(aside);
+    const asideRect = aside.getBoundingClientRect();
+    const mainRect = main.getBoundingClientRect();
+    return style.position !== 'fixed' && mainRect.right <= asideRect.left + 2;
+  })()`);
+  assert(drawerGeometryOk, '工作台写作辅助以右侧推挤式抽屉呈现，非 fixed 浮窗且不遮挡主写作区');
+
+  // 切到「描法词典」检验 28 条预设、搜索、窄抽屉主从详情切换、编辑个人笔记、删除与安全恢复
   const dictStats = await evalJs(`(async () => {
     document.querySelector('[data-assistant-tab="dictionary"]')?.click();
     await new Promise((r) => setTimeout(r, 250));
@@ -251,8 +266,14 @@ try {
   })()`);
   assert(searchCount === 1, `描法词典关键词检索精确匹配「以动衬静」（${searchCount}）`);
 
-  // 编辑第一条词条并添加个人笔记，删除第二条，再点击「恢复预置缺失」验证不覆盖已改词条
+  // 窄抽屉下点击第一条进入详情、验证返回条存在并编辑个人笔记，返回后删第二条再恢复预置缺失
   const dictEditDeleteRestoreOk = await evalJs(`(async () => {
+    const firstItem = document.querySelector('[data-tech-id]');
+    firstItem?.click();
+    await new Promise((r) => setTimeout(r, 180));
+    const backBtn = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.includes('返回手法列表'));
+    const hasBackBar = backBtn ? getComputedStyle(backBtn.parentElement).display !== 'none' : false;
+
     document.querySelector('[data-tech-edit="true"]')?.click();
     await new Promise((r) => setTimeout(r, 160));
     const notesTa = document.querySelector('#tech-notes');
@@ -260,11 +281,15 @@ try {
     taSetter.call(notesTa, '自记：配角初登场三笔勾神');
     notesTa.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 120));
-    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-window="true"] button')).find((b) => b.textContent?.trim() === '保存');
+    const saveBtn = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.trim() === '保存');
     saveBtn?.click();
     await new Promise((r) => setTimeout(r, 250));
 
-    // 选中第二条并删除
+    // 返回列表再选中第二条进入详情并删除
+    const backAfterSave = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.includes('返回手法列表'));
+    backAfterSave?.click();
+    await new Promise((r) => setTimeout(r, 160));
+
     const items = document.querySelectorAll('[data-tech-id]');
     items[1]?.click();
     await new Promise((r) => setTimeout(r, 160));
@@ -273,6 +298,10 @@ try {
     const delConfirm = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent?.includes('确认删除'));
     delConfirm?.click();
     await new Promise((r) => setTimeout(r, 280));
+
+    const backAfterDel = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.includes('返回手法列表'));
+    backAfterDel?.click();
+    await new Promise((r) => setTimeout(r, 160));
     const countAfterDel = document.querySelectorAll('[data-tech-id]').length;
 
     // 恢复预置缺失
@@ -286,24 +315,21 @@ try {
     // 点回第一条确认个人笔记完整保留
     document.querySelector('[data-tech-id="tech-preset-01"]')?.click();
     await new Promise((r) => setTimeout(r, 160));
-    const hasCustomNote = document.querySelector('[data-assistant-window="true"]')?.textContent?.includes('自记：配角初登场三笔勾神') ?? false;
-    return { countAfterDel, countAfterRestore, hasCustomNote };
+    const hasCustomNote = document.querySelector('[data-assistant-panel="true"]')?.textContent?.includes('自记：配角初登场三笔勾神') ?? false;
+    return { hasBackBar, countAfterDel, countAfterRestore, hasCustomNote };
   })()`);
   assert(
-    dictEditDeleteRestoreOk.countAfterDel === 27 &&
+    dictEditDeleteRestoreOk.hasBackBar &&
+      dictEditDeleteRestoreOk.countAfterDel === 27 &&
       dictEditDeleteRestoreOk.countAfterRestore === 28 &&
       dictEditDeleteRestoreOk.hasCustomNote,
-    '描法词典编辑、删除与「恢复预置缺失」绝不覆盖已修改词条',
+    '窄抽屉下描法词典主从切换、编辑、删除与「恢复预置缺失」绝不覆盖已修改词条',
   );
 
-  // 5. 验证非遮罩边查词典边在正文打字 + 与手账/设定台共存
-  const coexistResult = await evalJs(`(async () => {
-    document.querySelector('button[aria-label="手账"]')?.click();
-    document.querySelector('button[aria-label="设定台"]')?.click();
-    await new Promise((r) => setTimeout(r, 350));
-
+  // 5. 验证向右输入不遮挡、与手账互斥切换、与设定台悬浮窗共存
+  const mutexAndCoexist = await evalJs(`(async () => {
     const editor = document.querySelector('.ProseMirror');
-    if (!editor) return { typed: false, allThree: false };
+    if (!editor) return { typed: false, mutexToJournal: false, mutexBackToAssistant: false, withStudio: false };
     editor.focus();
     const sel = window.getSelection();
     const range = document.createRange();
@@ -313,34 +339,54 @@ try {
     sel.addRange(range);
     document.execCommand('insertText', false, '（边查词典边续写）');
     await new Promise((r) => setTimeout(r, 200));
+    const typed = editor.textContent?.includes('（边查词典边续写）') ?? false;
 
-    const hasTyped = editor.textContent?.includes('（边查词典边续写）') ?? false;
-    const hasAssistant = Boolean(document.querySelector('[data-assistant-window="true"]'));
-    const hasJournal = Boolean(document.querySelector('aside[aria-label="手账"]'));
-    const hasStudio = Boolean(document.querySelector('[aria-label="设定台"]'));
-    return { typed: hasTyped, allThree: hasAssistant && hasJournal && hasStudio };
+    // 点击「手账」应自动收起写作辅助并展开手账（互斥）
+    document.querySelector('button[aria-label="手账"]')?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const mutexToJournal =
+      document.querySelector('aside[aria-label="手账"]') !== null &&
+      document.querySelector('aside[aria-label="写作辅助"]') === null;
+
+    // 再切回「写作辅助」并打开「设定台」悬浮窗
+    document.querySelector('[data-assistant-trigger="true"]')?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    document.querySelector('button[aria-label="设定台"]')?.click();
+    await new Promise((r) => setTimeout(r, 350));
+
+    const mutexBackToAssistant =
+      document.querySelector('aside[aria-label="写作辅助"]') !== null &&
+      document.querySelector('aside[aria-label="手账"]') === null;
+    const withStudio =
+      mutexBackToAssistant && Boolean(document.querySelector('[aria-label="设定台"]'));
+
+    return { typed, mutexToJournal, mutexBackToAssistant, withStudio };
   })()`);
-  assert(coexistResult.typed, '写作辅助浮窗开启时无遮罩，可直接向正文写稿输入');
-  assert(coexistResult.allThree, '写作辅助可与「手账」「设定台」同屏顺畅共存');
+  assert(mutexAndCoexist.typed, '写作辅助抽屉开启时可直接向正文写稿输入');
+  assert(
+    mutexAndCoexist.mutexToJournal && mutexAndCoexist.mutexBackToAssistant,
+    '工作台右侧抽屉「手账 ↔ 写作辅助」平滑互斥切换',
+  );
+  assert(mutexAndCoexist.withStudio, '写作辅助右侧抽屉可与「设定台」悬浮窗同屏顺畅共存');
   await shot('v2-s3-workbench-coexist.png');
 
-  // 验证拖拽移动浮窗位置
-  const movedOk = await evalJs(`(async () => {
-    const win = document.querySelector('[data-assistant-window="true"]');
-    const handle = document.querySelector('[data-assistant-drag-handle="true"]');
-    if (!win || !handle) return false;
-    const before = win.getBoundingClientRect();
-    const hr = handle.getBoundingClientRect();
-    const sx = hr.left + 20;
-    const sy = hr.top + 18;
-    handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: sx, clientY: sy, pointerId: 1 }));
-    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: sx - 80, clientY: sy - 45, pointerId: 1 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: sx - 80, clientY: sy - 45, pointerId: 1 }));
+  // 验证拖拽右侧分隔条调整抽屉宽度
+  const resizedOk = await evalJs(`(async () => {
+    const aside = document.querySelector('aside[aria-label="写作辅助"]');
+    const resizer = document.querySelector('[data-right-drawer-resizer="true"]');
+    if (!aside || !resizer) return false;
+    const beforeW = aside.getBoundingClientRect().width;
+    const rr = resizer.getBoundingClientRect();
+    const sx = rr.left + rr.width / 2;
+    const sy = rr.top + rr.height / 2;
+    resizer.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: sx, clientY: sy }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: sx - 80, clientY: sy }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: sx - 80, clientY: sy }));
     await new Promise((r) => setTimeout(r, 150));
-    const after = win.getBoundingClientRect();
-    return Math.abs(after.left - before.left) > 20 || Math.abs(after.top - before.top) > 15;
+    const afterW = aside.getBoundingClientRect().width;
+    return afterW - beforeW >= 40;
   })()`);
-  assert(movedOk, '支持按住写作辅助标题栏拖拽移动位置');
+  assert(resizedOk, '支持拖拽分隔条调整写作辅助右侧抽屉宽度');
 
   // 6. 验证右键菜单纯净无「收录至锦囊」& F11 专注模式退避与 Esc 还原
   const contextClean = await evalJs(`(async () => {
@@ -360,20 +406,19 @@ try {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', bubbles: true }));
     await new Promise((r) => setTimeout(r, 220));
     const hiddenInFocus =
-      document.querySelector('[data-assistant-window="true"]') === null &&
+      document.querySelector('aside[aria-label="写作辅助"]') === null &&
       document.querySelector('[data-assistant-trigger="true"]') === null;
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await new Promise((r) => setTimeout(r, 220));
     const restoredAfterEsc =
-      document.querySelector('[data-assistant-window="true"]') !== null &&
+      document.querySelector('aside[aria-label="写作辅助"]') !== null &&
       document.querySelector('[data-assistant-trigger="true"]') !== null;
     return { hiddenInFocus, restoredAfterEsc };
   })()`);
   assert(focusCheck.hiddenInFocus && focusCheck.restoredAfterEsc, '专注模式（F11）自动隐退，Esc 退出后精准还原');
 
-  // 收起设定台与手账，单独对写作辅助做 6 套护眼主题巡检
+  // 收起设定台，单独对写作辅助抽屉做 6 套护眼主题巡检
   await evalJs(`(async () => {
-    document.querySelector('button[aria-label="手账"]')?.click();
     document.querySelector('button[aria-label="设定台"]')?.click();
     await new Promise((r) => setTimeout(r, 200));
   })()`);

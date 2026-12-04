@@ -191,7 +191,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     applyTypographyToDom(typography, get().systemFonts);
     useStudioStore.getState().applyPrefsFromConfig(config.studioPrefs);
     useJournalStore.getState().applyPrefsFromConfig(config.journalPrefs);
-    useAssistantStore.getState().applyPrefsFromConfig(config.assistantPrefs);
+    const assistantPrefs =
+      config.journalPrefs?.open && config.assistantPrefs?.open
+        ? { ...config.assistantPrefs, open: false }
+        : config.assistantPrefs;
+    useAssistantStore.getState().applyPrefsFromConfig(assistantPrefs);
     set({ config, theme, typography, publishPreset });
   },
 

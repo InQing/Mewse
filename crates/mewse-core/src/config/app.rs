@@ -284,15 +284,11 @@ fn default_assistant_all() -> String {
     "all".to_string()
 }
 
-fn default_assistant_float_w() -> u32 {
-    760
+fn default_assistant_width() -> u32 {
+    380
 }
 
-fn default_assistant_float_h() -> u32 {
-    540
-}
-
-/// V2 阶段三「写作辅助」悬浮窗与筛选偏好（Level 1 本机持久化）。
+/// V2 阶段三「写作辅助」右侧抽屉与筛选偏好（Level 1 本机持久化）。
 ///
 /// `active_tab` 当前取 `"pocket"` | `"dictionary"`，后续扩展「据意查词」时可平滑增挂 `"semantic"`。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -300,40 +296,32 @@ fn default_assistant_float_h() -> u32 {
 pub struct AssistantPrefs {
     #[serde(default)]
     pub open: bool,
+    #[serde(default = "default_assistant_width")]
+    pub width: u32,
     #[serde(default = "default_assistant_tab")]
     pub active_tab: String,
     #[serde(default = "default_assistant_all")]
     pub pocket_category: String,
     #[serde(default = "default_assistant_all")]
     pub dict_category: String,
-    #[serde(default)]
-    pub float_x: Option<i32>,
-    #[serde(default)]
-    pub float_y: Option<i32>,
-    #[serde(default = "default_assistant_float_w")]
-    pub float_w: u32,
-    #[serde(default = "default_assistant_float_h")]
-    pub float_h: u32,
 }
 
 impl Default for AssistantPrefs {
     fn default() -> Self {
         Self {
             open: false,
+            width: default_assistant_width(),
             active_tab: default_assistant_tab(),
             pocket_category: default_assistant_all(),
             dict_category: default_assistant_all(),
-            float_x: None,
-            float_y: None,
-            float_w: default_assistant_float_w(),
-            float_h: default_assistant_float_h(),
         }
     }
 }
 
 impl AssistantPrefs {
-    /// 钳位写作辅助浮窗偏好至安全区间，非法页签或分类回落默认值。
+    /// 钳位写作辅助抽屉偏好至安全区间，非法页签或分类回落默认值。
     pub fn normalized(mut self) -> Self {
+        self.width = self.width.clamp(320, 560);
         if !matches!(self.active_tab.as_str(), "pocket" | "dictionary") {
             self.active_tab = default_assistant_tab();
         }
@@ -346,8 +334,6 @@ impl AssistantPrefs {
         if self.dict_category.trim().is_empty() {
             self.dict_category = default_assistant_all();
         }
-        self.float_w = self.float_w.clamp(480, 1280);
-        self.float_h = self.float_h.clamp(380, 960);
         self
     }
 }
@@ -766,27 +752,39 @@ mod tests {
         .unwrap();
         let mut config = AppConfig::load(&path).unwrap().unwrap();
         assert!(!config.assistant_prefs.open);
+        assert_eq!(config.assistant_prefs.width, 380);
         assert_eq!(config.assistant_prefs.active_tab, "pocket");
         assert_eq!(config.assistant_prefs.pocket_category, "all");
         assert_eq!(config.assistant_prefs.dict_category, "all");
-        assert_eq!(config.assistant_prefs.float_w, 760);
-        assert_eq!(config.assistant_prefs.float_h, 540);
+
+        // 带旧版浮窗字段的配置反序列化应平滑忽略 floatX/Y/W/H 并补齐默认抽屉宽度 380。
+        let legacy_path = dir.path().join("legacy_float.json");
+        std::fs::write(
+            &legacy_path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机","assistantPrefs":{"open":true,"floatX":100,"floatY":80,"floatW":760,"floatH":540}}"#.as_bytes(),
+        )
+        .unwrap();
+        let legacy_config = AppConfig::load(&legacy_path).unwrap().unwrap();
+        assert!(legacy_config.assistant_prefs.open);
+        assert_eq!(legacy_config.assistant_prefs.width, 380);
 
         config.set_assistant_prefs(AssistantPrefs {
             open: true,
+            width: 100,
             active_tab: "bad-tab".into(),
             pocket_category: "bad-cat".into(),
             dict_category: " ".into(),
-            float_x: Some(120),
-            float_y: Some(80),
-            float_w: 100,
-            float_h: 5000,
         });
         assert!(config.assistant_prefs.open);
+        assert_eq!(config.assistant_prefs.width, 320);
         assert_eq!(config.assistant_prefs.active_tab, "pocket");
         assert_eq!(config.assistant_prefs.pocket_category, "all");
         assert_eq!(config.assistant_prefs.dict_category, "all");
-        assert_eq!(config.assistant_prefs.float_w, 480);
-        assert_eq!(config.assistant_prefs.float_h, 960);
+
+        config.set_assistant_prefs(AssistantPrefs {
+            width: 5000,
+            ..config.assistant_prefs.clone()
+        });
+        assert_eq!(config.assistant_prefs.width, 560);
     }
 }

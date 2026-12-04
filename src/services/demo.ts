@@ -94,13 +94,10 @@ export const DEMO_CONFIG: AppConfig = {
   },
   assistantPrefs: {
     open: false,
+    width: 380,
     activeTab: 'pocket',
     pocketCategory: 'all',
     dictCategory: 'all',
-    floatX: null,
-    floatY: null,
-    floatW: 760,
-    floatH: 540,
   },
 };
 

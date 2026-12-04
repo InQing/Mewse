@@ -499,7 +499,7 @@ export function DictionaryTab() {
                 </h3>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mewse-assistant-form-grid">
                 <div>
                   <FieldLabel htmlFor="tech-name">手法名称</FieldLabel>
                   <Input

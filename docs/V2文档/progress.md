@@ -241,3 +241,26 @@
 3. **无头 Chrome 逐屏交互与六主题自检**（`scripts/ui-check-v2-s3.mjs`）
    - 23 项断言全部 `[PASS]`，**0 控制台/运行时报错**：覆盖书架默认金句展示与直达、无「据意查词」死按钮校验、锦囊新增词语、删光句子后每日一句零占位隐藏、描法词典 28 条预置呈现与检索、编辑个人笔记/删除/安全恢复、工作台开启浮窗直接向正文写稿、与「手账」「设定台」三窗共存、拖拽移动、右键菜单纯净、`F11`/`Esc` 专注模式精准还原以及全部 6 套护眼主题巡检；
    - 留存 `v2-s3-library-daily-quote.png`、`v2-s3-library-pocket.png`、`v2-s3-library-empty-quote.png`、`v2-s3-workbench-coexist.png`、`v2-s3-theme-dark.png`、`v2-s3-theme-theater.png` 视觉截图并通过人工逐图复查。
+
+---
+
+## V2 窗口形态统一优化（2026-12-04）
+
+为消除「设定台（独立窗/分屏）」「手账（右侧抽屉）」「写作辅助（页内 DIV 浮窗）」三种窗口形态造成的交互割裂，按方案一完成窗口形态收敛：
+
+- **工作台统一为右侧推挤式抽屉**：新建 [`src/components/assistant/assistant-panel.tsx`](../../src/components/assistant/assistant-panel.tsx)（`AssistantPanel`）与 [`src/stores/right-drawer.ts`](../../src/stores/right-drawer.ts)，彻底移除旧页内浮窗 `assistant-window.tsx`。工作台内「写作辅助」与「手账」共享右侧推挤式可调宽槽位、互斥切换，顶栏样式与收起按钮完全对齐，并复用 `evaluateJournalSpace` 窄窗口自动折叠左目录与最小写作区保护、分隔条调宽与 `F11` / `Esc` 专注模式退避还原。
+- **书架页统一为居中模态弹窗**：`AssistantLibraryModal` 复用 `Modal` 在无正文编辑区的书架首页呈现宽敞居中工作空间；配合 `src/styles/app.css` 中的 `@container assistant (max-width: 580px)` 响应式表单网格与窄边距规则，确保描法词典与锦囊表单在窄抽屉与宽弹窗两种尺寸下均排版舒展。
+- **配置契约平滑迁移**：更新 Rust `AssistantPrefs`（[`crates/mewse-core/src/config/app.rs`](../../crates/mewse-core/src/config/app.rs)）与前端 [`src/types/ipc.ts`](../../src/types/ipc.ts)、[`src/stores/assistant.ts`](../../src/stores/assistant.ts)、[`src/services/demo.ts`](../../src/services/demo.ts)、[`src/services/assistant-presets.ts`](../../src/services/assistant-presets.ts)，以 `width`（默认 `380`，钳位 `[320, 560]`）替代原浮窗坐标宽高字段，旧版 `app_config.json` 反序列化平滑忽略旧字段并自动补齐默认值；冷启动若旧配置同时打开两个右侧面板，自动收敛为仅保留手账开启。
+
+### 优化后验证结果
+
+1. **Rust 静态检查与核心测试**
+   - `cargo fmt --all -- --check`：通过
+   - `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+   - `cargo test -p mewse-core`：200 项单元测试 + 24 项集成测试（`m1_lifecycle` 4、`m2_workbench` 3、`m3_editor_pipeline` 1、`m5_stress_and_wps` 2、`m5_sync_and_watcher` 3、`v2_assistant` 5、`v2_journal` 5、`v2_studio` 1）全部通过
+2. **前端类型、构建与单元测试**
+   - `pnpm typecheck`：通过
+   - `pnpm test`：24 个测试文件、116 项测试全部通过（更新 `assistantStore.test.ts` 与 `journalLayout.test.ts` 覆盖抽屉宽度钳位、空间守卫与互斥切换）
+   - `pnpm build`：通过（2393 modules transformed）
+3. **无头 Chrome 逐屏自检**（`scripts/ui-check-v2-s3.mjs`）
+   - 25 项断言全部 `[PASS]`，**0 控制台/运行时报错**：覆盖书架居中弹窗、工作台非 `fixed` 右侧推挤抽屉与宽度拖拽调节、`手账 ↔ 写作辅助` 互斥切换、窄抽屉描法词典主从视图切换、与「设定台」独立窗共存、专注模式精准还原及 6 套主题巡检，并人工复核截图通过。

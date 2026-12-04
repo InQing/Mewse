@@ -1358,13 +1358,10 @@ export const POCKET_CATEGORY_LABELS: Record<PocketCategory, string> = {
 
 export interface AssistantPrefs {
   open: boolean;
+  width: number;
   activeTab: AssistantTab;
   pocketCategory: PocketCategoryFilter;
   dictCategory: string;
-  floatX: number | null;
-  floatY: number | null;
-  floatW: number;
-  floatH: number;
 }
 
 export interface PocketEntry {

@@ -2,7 +2,7 @@
  * 写作辅助领域 Store（V2 阶段三）：
  *
  * - 书库级（跨作品共享）掌管「锦囊」（词语/句子/段落/灵感）、「描法词典」与书架「每日一句」；
- * - 持久化工作台浮窗状态、最近页签、筛选分类与位置尺寸到 `AppConfig.assistantPrefs`；
+ * - 持久化工作台右侧抽屉状态、宽度、最近页签与筛选分类到 `AppConfig.assistantPrefs`；
  * - 严格保持与书架页开启态解耦，提供 `flushAllPending` 供关窗/切书强刷盘。
  */
 
@@ -34,16 +34,18 @@ import type {
   TechniqueEntry,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
+import {
+  ASSISTANT_DEFAULT_WIDTH,
+  ASSISTANT_MAX_WIDTH,
+  ASSISTANT_MIN_WIDTH,
+} from '@/utils/journalLayout';
 
 export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = {
   open: false,
+  width: ASSISTANT_DEFAULT_WIDTH,
   activeTab: 'pocket',
   pocketCategory: 'all',
   dictCategory: 'all',
-  floatX: null,
-  floatY: null,
-  floatW: 760,
-  floatH: 540,
 };
 
 export type AssistantSaveState = 'saved' | 'saving' | 'error';
@@ -67,6 +69,10 @@ function uid(prefix: string): string {
 
 export function normalizeAssistantPrefs(raw?: Partial<AssistantPrefs> | null): AssistantPrefs {
   const base = { ...DEFAULT_ASSISTANT_PREFS, ...raw };
+  const width = Math.max(
+    ASSISTANT_MIN_WIDTH,
+    Math.min(ASSISTANT_MAX_WIDTH, Math.round(base.width || ASSISTANT_DEFAULT_WIDTH)),
+  );
   // 页签校验，预留后续新增 'semantic'
   const activeTab: AssistantTab = base.activeTab === 'dictionary' ? 'dictionary' : 'pocket';
   const pocketCategory: PocketCategoryFilter =
@@ -80,18 +86,13 @@ export function normalizeAssistantPrefs(raw?: Partial<AssistantPrefs> | null): A
     typeof base.dictCategory === 'string' && base.dictCategory.trim().length > 0
       ? base.dictCategory
       : 'all';
-  const floatW = Math.max(480, Math.min(1280, Math.round(base.floatW || 760)));
-  const floatH = Math.max(380, Math.min(960, Math.round(base.floatH || 540)));
 
   return {
     open: Boolean(base.open),
+    width,
     activeTab,
     pocketCategory,
     dictCategory,
-    floatX: typeof base.floatX === 'number' && Number.isFinite(base.floatX) ? Math.round(base.floatX) : null,
-    floatY: typeof base.floatY === 'number' && Number.isFinite(base.floatY) ? Math.round(base.floatY) : null,
-    floatW,
-    floatH,
   };
 }
 
@@ -123,13 +124,10 @@ interface AssistantState {
   clearFocusPocketEntry: () => void;
   setWorkbenchOpen: (open: boolean, persist?: boolean) => void;
   toggleWorkbenchOpen: () => void;
+  setWidth: (width: number, persist?: boolean) => void;
   setActiveTab: (tab: AssistantTab) => void;
   setPocketCategory: (category: PocketCategoryFilter) => void;
   setDictCategory: (category: string) => void;
-  setFloatRect: (
-    rect: { x: number | null; y: number | null; w: number; h: number },
-    persist?: boolean,
-  ) => void;
   openConfirm: (confirm: Exclude<AssistantConfirmState, null>) => void;
   closeConfirm: () => void;
 
@@ -342,14 +340,8 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     schedulePrefsPersist(get, false);
   },
 
-  setFloatRect: (rect, persist = true) => {
-    const nextPrefs = normalizeAssistantPrefs({
-      ...get().prefs,
-      floatX: rect.x,
-      floatY: rect.y,
-      floatW: rect.w,
-      floatH: rect.h,
-    });
+  setWidth: (width, persist = true) => {
+    const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, width });
     set({ prefs: nextPrefs });
     if (persist) {
       schedulePrefsPersist(get, false);

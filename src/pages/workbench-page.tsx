@@ -24,7 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
-import { AssistantWindow } from '@/components/assistant/assistant-window';
+import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
 import { StudioDockOverlay, StudioDragGhost } from '@/components/studio/studio-dock-overlay';
@@ -53,11 +53,18 @@ import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
+import { openAssistantDrawer, openJournalDrawer } from '@/stores/right-drawer';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookStatus, BookSummary, StudioDockPreviewEvent } from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
-import { evaluateJournalSpace } from '@/utils/journalLayout';
+import {
+  ASSISTANT_MAX_WIDTH,
+  ASSISTANT_MIN_WIDTH,
+  evaluateJournalSpace,
+  JOURNAL_MAX_WIDTH,
+  JOURNAL_MIN_WIDTH,
+} from '@/utils/journalLayout';
 import {
   formatShortcut,
   isAddAnnotationShortcut,
@@ -111,8 +118,17 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const journalOpen = journalPrefs.open;
   const setJournalOpen = useJournalStore((state) => state.setOpen);
   const setJournalWidth = useJournalStore((state) => state.setWidth);
-  const assistantOpen = useAssistantStore((state) => state.prefs.open);
-  const toggleAssistantOpen = useAssistantStore((state) => state.toggleWorkbenchOpen);
+  const assistantPrefs = useAssistantStore((state) => state.prefs);
+  const assistantOpen = assistantPrefs.open;
+  const setAssistantOpen = useAssistantStore((state) => state.setWorkbenchOpen);
+  const setAssistantWidth = useAssistantStore((state) => state.setWidth);
+  const activeRightDrawer: 'none' | 'journal' | 'assistant' = focusMode
+    ? 'none'
+    : journalOpen
+      ? 'journal'
+      : assistantOpen
+        ? 'assistant'
+        : 'none';
   // selector 内 filter 每次都会返回新数组，必须做浅/深度无关的稳定取值：
   // 这里改为直接取原始列表，计数放到 useMemo 中计算，避免快照永不相等导致的无限重渲染。
   const journalAnnotations = useJournalStore(
@@ -413,6 +429,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       studioDocked: sState.open && sState.prefs.mode === 'docked',
       studioDockWidthPct: sState.prefs.dockWidthPct,
       splitOpen: wb.splitOpen,
+      drawerLabel: '手账',
+      minWidth: JOURNAL_MIN_WIDTH,
+      maxWidth: JOURNAL_MAX_WIDTH,
     });
     if (evalRes.blocked) {
       toast(evalRes.reason ?? '窗口较窄，无法展开手账', 'info');
@@ -423,27 +442,69 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
     }
     setJournalNarrowNotice(null);
-    setJournalOpen(true);
+    openJournalDrawer();
   }, [setJournalOpen]);
 
   const tryToggleJournalRef = useRef(tryToggleJournal);
   tryToggleJournalRef.current = tryToggleJournal;
 
-  // 监测窗口尺寸与分屏变化，保护手账展开时不挤压主写作区低于可读宽度。
+  const tryToggleAssistant = useCallback(() => {
+    const wb = useWorkbenchStore.getState();
+    if (wb.focusMode) return;
+    const aState = useAssistantStore.getState();
+    const jState = useJournalStore.getState();
+    if (aState.prefs.open && !jState.prefs.open) {
+      setAssistantOpen(false, true);
+      setJournalNarrowNotice(null);
+      return;
+    }
+    const sState = useStudioStore.getState();
+    const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+    const evalRes = evaluateJournalSpace({
+      viewportWidth: vw,
+      sidebarCollapsed: wb.sidebarCollapsed,
+      journalWidth: aState.prefs.width,
+      studioDocked: sState.open && sState.prefs.mode === 'docked',
+      studioDockWidthPct: sState.prefs.dockWidthPct,
+      splitOpen: wb.splitOpen,
+      drawerLabel: '写作辅助',
+      minWidth: ASSISTANT_MIN_WIDTH,
+      maxWidth: ASSISTANT_MAX_WIDTH,
+    });
+    if (evalRes.blocked) {
+      toast(evalRes.reason ?? '窗口较窄，无法展开写作辅助', 'info');
+      return;
+    }
+    if (evalRes.autoCollapseSidebar && !wb.sidebarCollapsed) {
+      wb.setSidebarCollapsed(true);
+      toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
+    }
+    setJournalNarrowNotice(null);
+    openAssistantDrawer();
+  }, [setAssistantOpen]);
+
+  const tryToggleAssistantRef = useRef(tryToggleAssistant);
+  tryToggleAssistantRef.current = tryToggleAssistant;
+
+  // 监测窗口尺寸与分屏变化，保护右侧抽屉展开时不挤压主写作区低于可读宽度。
   useEffect(() => {
     const checkSpace = () => {
-      if (focusMode || !journalOpen) {
+      if (activeRightDrawer === 'none') {
         setJournalNarrowNotice(null);
         return;
       }
       const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
+      const isJournal = activeRightDrawer === 'journal';
       const evalRes = evaluateJournalSpace({
         viewportWidth: vw,
         sidebarCollapsed,
-        journalWidth: journalPrefs.width,
+        journalWidth: isJournal ? journalPrefs.width : assistantPrefs.width,
         studioDocked: studioOpen && studioPrefs.mode === 'docked',
         studioDockWidthPct: studioPrefs.dockWidthPct,
         splitOpen,
+        drawerLabel: isJournal ? '手账' : '写作辅助',
+        minWidth: isJournal ? JOURNAL_MIN_WIDTH : ASSISTANT_MIN_WIDTH,
+        maxWidth: isJournal ? JOURNAL_MAX_WIDTH : ASSISTANT_MAX_WIDTH,
       });
       if (evalRes.autoCollapseSidebar && !sidebarCollapsed) {
         useWorkbenchStore.getState().setSidebarCollapsed(true);
@@ -458,9 +519,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     window.addEventListener('resize', checkSpace);
     return () => window.removeEventListener('resize', checkSpace);
   }, [
-    focusMode,
-    journalOpen,
+    activeRightDrawer,
     journalPrefs.width,
+    assistantPrefs.width,
     sidebarCollapsed,
     studioOpen,
     studioPrefs.mode,
@@ -525,7 +586,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       if (isAssistantShortcut(event)) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
-          useAssistantStore.getState().toggleWorkbenchOpen();
+          tryToggleAssistantRef.current();
         }
         return;
       }
@@ -665,7 +726,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             const j = useJournalStore.getState();
             j.setAnnScope('chapter');
             j.setActiveTab('annotations');
-            j.setOpen(true);
+            openJournalDrawer();
           },
         },
       );
@@ -793,10 +854,10 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             onClick={() => tryToggleJournal()}
             title={`手账（${formatShortcut('journal')}）`}
             aria-label="手账"
-            aria-pressed={journalOpen}
+            aria-pressed={activeRightDrawer === 'journal'}
             className={cn(
               'relative flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
-              journalOpen
+              activeRightDrawer === 'journal'
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
@@ -811,17 +872,17 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             ) : null}
           </button>
 
-          {/* V2 阶段三统一总入口：写作辅助（锦囊与描法词典） */}
+          {/* V2 阶段三统一总入口：写作辅助（锦囊与描法词典，与手账共享右侧抽屉槽位） */}
           <button
             type="button"
             data-assistant-trigger="true"
-            onClick={toggleAssistantOpen}
+            onClick={() => tryToggleAssistant()}
             title={`写作辅助（${formatShortcut('assistant')}）`}
             aria-label="写作辅助"
-            aria-pressed={assistantOpen}
+            aria-pressed={activeRightDrawer === 'assistant'}
             className={cn(
               'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
-              assistantOpen
+              activeRightDrawer === 'assistant'
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
@@ -1147,27 +1208,39 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           ) : null}
         </main>
 
-        {/* V2 阶段二：右侧推挤式可折叠「手账」边栏（专注模式自动隐退，退出精准还原） */}
-        {!focusMode && journalOpen ? (
+        {/* V2 阶段二/三：右侧推挤式可调宽共享抽屉槽位（手账 ↔ 写作辅助，专注模式自动隐退，退出精准还原） */}
+        {activeRightDrawer !== 'none' ? (
           <>
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label="调节手账面板宽度"
+              aria-label={activeRightDrawer === 'journal' ? '调节手账面板宽度' : '调节写作辅助面板宽度'}
+              data-right-drawer-resizer="true"
               onMouseDown={(e) => {
                 e.preventDefault();
                 setJournalResizing(true);
                 const startX = e.clientX;
-                const startWidth = useJournalStore.getState().prefs.width;
+                const isJournal = activeRightDrawer === 'journal';
+                const startWidth = isJournal
+                  ? useJournalStore.getState().prefs.width
+                  : useAssistantStore.getState().prefs.width;
                 const onMove = (ev: MouseEvent) => {
                   const nextW = startWidth + (startX - ev.clientX);
-                  setJournalWidth(nextW, false);
+                  if (isJournal) {
+                    setJournalWidth(nextW, false);
+                  } else {
+                    setAssistantWidth(nextW, false);
+                  }
                 };
                 const onUp = () => {
                   setJournalResizing(false);
                   window.removeEventListener('mousemove', onMove);
                   window.removeEventListener('mouseup', onUp);
-                  setJournalWidth(useJournalStore.getState().prefs.width, true);
+                  if (isJournal) {
+                    setJournalWidth(useJournalStore.getState().prefs.width, true);
+                  } else {
+                    setAssistantWidth(useAssistantStore.getState().prefs.width, true);
+                  }
                 };
                 window.addEventListener('mousemove', onMove);
                 window.addEventListener('mouseup', onUp);
@@ -1192,11 +1265,23 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
               />
             </div>
             <aside
-              aria-label="手账"
-              style={{ width: `${journalPrefs.width}px` }}
+              aria-label={activeRightDrawer === 'journal' ? '手账' : '写作辅助'}
+              style={{
+                width: `${activeRightDrawer === 'journal' ? journalPrefs.width : assistantPrefs.width}px`,
+              }}
               className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--sidebar)]"
             >
-              <JournalPanel onClose={() => setJournalOpen(false)} />
+              {activeRightDrawer === 'journal' ? (
+                <JournalPanel onClose={() => setJournalOpen(false)} />
+              ) : (
+                <AssistantPanel
+                  variant="drawer"
+                  onClose={() => {
+                    setAssistantOpen(false, true);
+                    setJournalNarrowNotice(null);
+                  }}
+                />
+              )}
             </aside>
           </>
         ) : null}
@@ -1237,7 +1322,6 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       <HistoryDrawer />
       <FindReplacePanel />
       <GlobalSearchModal />
-      <AssistantWindow surface="workbench" focusMode={focusMode} />
     </div>
   );
 }

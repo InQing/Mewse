@@ -210,7 +210,7 @@ export function PocketTab() {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-[var(--paper)]">
       {/* 分类胶囊 + 检索工具条 */}
-      <div className="shrink-0 space-y-2.5 border-b border-[var(--line)] bg-[var(--sidebar)]/55 px-4 py-3">
+      <div className="mewse-assistant-pad shrink-0 space-y-2.5 border-b border-[var(--line)] bg-[var(--sidebar)]/55 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             role="tablist"
@@ -317,7 +317,7 @@ export function PocketTab() {
       </div>
 
       {/* 内容区：表单 + 素材卡片列表 */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="mewse-assistant-pad min-h-0 flex-1 overflow-y-auto py-3">
         {formOpen ? (
           <div className="mb-3 rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-3.5 shadow-[var(--shadow-card)]">
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -360,7 +360,7 @@ export function PocketTab() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="mewse-assistant-form-grid">
                 <div>
                   <FieldLabel htmlFor="pocket-source">来源 / 备注</FieldLabel>
                   <Input

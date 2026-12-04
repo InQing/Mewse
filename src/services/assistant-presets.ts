@@ -10,13 +10,10 @@ export const DEFAULT_SEED_QUOTE_ID = 'seed-quote-001';
 
 export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = {
   open: false,
+  width: 380,
   activeTab: 'pocket',
   pocketCategory: 'all',
   dictCategory: 'all',
-  floatX: null,
-  floatY: null,
-  floatW: 760,
-  floatH: 540,
 };
 
 export function defaultPreviewPocketSentences(): PocketEntry[] {
