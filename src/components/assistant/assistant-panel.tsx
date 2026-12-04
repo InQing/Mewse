@@ -23,7 +23,8 @@ const ASSISTANT_TABS: Array<{
 
 /**
  * 「写作辅助」核心面板（V2-S3-FR-1.1 ~ FR-1.3）：
- * - `variant="drawer"`：工作台右侧推挤式抽屉，顶栏风格与「手账」统一，仅保留紧凑页签、保存指示与收起按钮；
+ * - `variant="drawer"`：工作台右侧推挤式抽屉，顶栏风格与「手账」统一，仅保留紧凑页签与收起按钮；
+ *   保存状态不再在顶栏渲染常驻角标，失败信息由操作处的 toast 反馈，避免视觉噪音；
  * - `variant="modal"`：书架页居中模态弹窗内主体，展示完整标题与宽敞双栏布局；
  * - 通过 CSS Container Query (`container-name: assistant`) 自动切换窄宽单栏与宽屏主从分栏。
  */
@@ -35,8 +36,6 @@ export function AssistantPanel({
   onClose: () => void;
 }) {
   const activeTab = useAssistantStore((s) => s.prefs.activeTab);
-  const saveState = useAssistantStore((s) => s.saveState);
-  const saveError = useAssistantStore((s) => s.saveError);
   const setActiveTab = useAssistantStore((s) => s.setActiveTab);
 
   const isDrawer = variant === 'drawer';
@@ -107,30 +106,6 @@ export function AssistantPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {saveState === 'error' ? (
-            <span
-              title={saveError ?? '保存失败'}
-              className="flex items-center gap-1 text-[11px] text-[var(--danger)]"
-            >
-              <span className="size-1.5 rounded-full bg-[var(--danger)]" aria-hidden />
-              {!isDrawer ? <span>保存异常</span> : null}
-            </span>
-          ) : (
-            <span
-              title={saveState === 'saving' ? '正在保存…' : '已保存'}
-              className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'size-1.5 rounded-full',
-                  saveState === 'saving' ? 'bg-[var(--sync-warn)]' : 'bg-[var(--sync-ok)]',
-                )}
-              />
-              {!isDrawer ? <span>{saveState === 'saving' ? '保存中…' : '已保存'}</span> : null}
-            </span>
-          )}
-
           <button
             type="button"
             onClick={onClose}
