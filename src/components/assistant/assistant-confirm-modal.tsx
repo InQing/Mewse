@@ -22,8 +22,8 @@ import { useAssistantStore, type AssistantConfirmState } from '@/stores/assistan
 import { describeError } from '@/types/ipc';
 
 /**
- * 写作辅助二次确认弹窗：
- * - 锦囊 / 描法词条直接物理删除确认（不进入 180 天作品回收站）；
+ * 锦囊二次确认弹窗：
+ * - 锦囊妙计 / 描法词条直接物理删除确认（不进入 180 天作品回收站）；
  * - 描法非空分类删除支持「迁移词条至其他分类」或「连同词条一并直删」；
  * - 「恢复预置缺失词条」受二次确认保护，承诺绝不覆盖用户已改词条。
  */
@@ -69,7 +69,7 @@ function AssistantConfirmInner({
   const title = (() => {
     switch (state.kind) {
       case 'pocket':
-        return '删除锦囊素材';
+        return '删除锦囊妙计素材';
       case 'tech-entry':
         return '删除描写手法';
       case 'tech-category':
@@ -85,7 +85,7 @@ function AssistantConfirmInner({
       switch (state.kind) {
         case 'pocket':
           await deletePocketEntry(state.entry.id);
-          toast('已删除该条锦囊素材', 'success');
+          toast('已删除该条锦囊妙计素材', 'success');
           break;
         case 'tech-entry':
           await deleteTechEntry(state.entry.id);

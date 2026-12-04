@@ -10,7 +10,7 @@ import { DEFAULT_JOURNAL_PREFS, useJournalStore } from '@/stores/journal';
 import { openAssistantDrawer, openJournalDrawer } from '@/stores/right-drawer';
 import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 
-describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
+describe('useAssistantStore 与阶段三锦囊逻辑', () => {
   beforeEach(() => {
     localStorage.clear();
     useAssistantStore.getState().clearWorkspace();
@@ -65,7 +65,7 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     ).toBe(false);
   });
 
-  it('锦囊 CRUD、跨类调整与删除默认金句后不复活及每日一句零占位闭环', async () => {
+  it('锦囊妙计 CRUD、跨类调整与删除默认金句后不复活及每日一句零占位闭环', async () => {
     await useAssistantStore.getState().loadForWorkspace('D:/Writing/MewseLibrary');
     let state = useAssistantStore.getState();
 
@@ -144,7 +144,7 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     expect(useAssistantStore.getState().data?.techEntries.length).toBe(28);
   });
 
-  it('书架点击每日一句直达锦囊句子库而不污染工作台抽屉开关态', () => {
+  it('书架点击每日一句直达锦囊妙计句子库而不污染工作台抽屉开关态', () => {
     useAssistantStore.getState().openFromDailyQuote('seed-quote-001');
     const s = useAssistantStore.getState();
     expect(s.libraryOpen).toBe(true);
@@ -154,7 +154,7 @@ describe('useAssistantStore 与阶段三写作辅助逻辑', () => {
     expect(s.prefs.open).toBe(false);
   });
 
-  it('工作台右侧共享抽屉槽位：手账与写作辅助严格互斥切换', () => {
+  it('工作台右侧共享抽屉槽位：手账与锦囊严格互斥切换', () => {
     openAssistantDrawer(false);
     expect(useAssistantStore.getState().prefs.open).toBe(true);
     expect(useJournalStore.getState().prefs.open).toBe(false);

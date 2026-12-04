@@ -62,7 +62,7 @@ function fallbackCopy(text: string): boolean {
 }
 
 /**
- * 「锦囊」跨作品素材沉淀页签（V2-S3-FR-2.1 ~ FR-2.3）：
+ * 「锦囊妙计」跨作品素材沉淀页签（V2-S3-FR-2.1 ~ FR-2.3）：
  * - 固定四大类：词语 / 句子 / 段落 / 灵感；
  * - 仅在内部由作者自主新增、编辑、检索、一键复制纯文本与直删；
  * - 支持从书架「每日一句」跳转聚焦具体句子。
@@ -185,7 +185,7 @@ export function PocketTab() {
         source: draftSource,
         tags: draftTags,
       });
-      toast(editingEntry ? '已更新锦囊素材' : '已添加到锦囊', 'success');
+      toast(editingEntry ? '已更新锦囊妙计' : '已添加到锦囊妙计', 'success');
       closeForm();
     } catch {
       setFormError('保存失败，请稍后重试');
@@ -214,7 +214,7 @@ export function PocketTab() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div
             role="tablist"
-            aria-label="锦囊分类"
+            aria-label="锦囊妙计分类"
             className="flex flex-wrap items-center gap-1"
           >
             {FILTER_OPTIONS.map((opt) => {
@@ -261,7 +261,7 @@ export function PocketTab() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="搜索内容、来源备注或标签…"
-              aria-label="搜索锦囊"
+              aria-label="搜索锦囊妙计"
               autoComplete="off"
               className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
             />
@@ -411,7 +411,7 @@ export function PocketTab() {
               {search.trim() || effectiveTagFilter !== 'all'
                 ? '没有符合当前筛选条件的素材'
                 : activeCategory === 'all'
-                  ? '锦囊暂时为空，点击右上角「新建素材」开始积累'
+                  ? '锦囊妙计暂时为空，点击右上角「新建素材」开始积累'
                   : `「${POCKET_CATEGORY_LABELS[activeCategory]}」分类下还没有记录`}
             </p>
             {!formOpen ? (

@@ -481,12 +481,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       studioDocked: sState.open && sState.prefs.mode === 'docked',
       studioDockWidthPct: sState.prefs.dockWidthPct,
       splitOpen: wb.splitOpen,
-      drawerLabel: '写作辅助',
+      drawerLabel: '锦囊',
       minWidth: ASSISTANT_MIN_WIDTH,
       maxWidth: ASSISTANT_MAX_WIDTH,
     });
     if (evalRes.blocked) {
-      toast(evalRes.reason ?? '窗口较窄，无法展开写作辅助', 'info');
+      toast(evalRes.reason ?? '窗口较窄，无法展开锦囊', 'info');
       return;
     }
     if (evalRes.autoCollapseSidebar && !wb.sidebarCollapsed) {
@@ -516,7 +516,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         studioDocked: studioOpen && studioPrefs.mode === 'docked',
         studioDockWidthPct: studioPrefs.dockWidthPct,
         splitOpen,
-        drawerLabel: isJournal ? '手账' : '写作辅助',
+        drawerLabel: isJournal ? '手账' : '锦囊',
         minWidth: isJournal ? JOURNAL_MIN_WIDTH : ASSISTANT_MIN_WIDTH,
         maxWidth: isJournal ? JOURNAL_MAX_WIDTH : ASSISTANT_MAX_WIDTH,
       });
@@ -596,7 +596,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         return;
       }
 
-      // 写作辅助一键唤起/收起：Ctrl/Cmd + Shift + A（专注模式下禁用）。
+      // 锦囊一键唤起/收起：Ctrl/Cmd + Shift + A（专注模式下禁用）。
       if (isAssistantShortcut(event)) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
@@ -876,13 +876,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             ) : null}
           </button>
 
-          {/* V2 阶段三统一总入口：写作辅助（锦囊与描法词典，与手账共享右侧抽屉槽位） */}
+          {/* V2 阶段三统一总入口：锦囊（锦囊妙计与描法词典，与手账共享右侧抽屉槽位） */}
           <button
             type="button"
             data-assistant-trigger="true"
             onClick={() => tryToggleAssistant()}
-            title={`写作辅助（${formatShortcut('assistant')}）`}
-            aria-label="写作辅助"
+            title={`锦囊（${formatShortcut('assistant')}）`}
+            aria-label="锦囊"
             aria-pressed={activeRightDrawer === 'assistant'}
             className={cn(
               'flex size-8 items-center justify-center rounded-md border transition-colors',
@@ -1211,13 +1211,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           ) : null}
         </main>
 
-        {/* V2 阶段二/三：右侧推挤式可调宽共享抽屉槽位（手账 ↔ 写作辅助，专注模式自动隐退，退出精准还原） */}
+        {/* V2 阶段二/三：右侧推挤式可调宽共享抽屉槽位（手账 ↔ 锦囊，专注模式自动隐退，退出精准还原） */}
         {activeRightDrawer !== 'none' ? (
           <>
             <div
               role="separator"
               aria-orientation="vertical"
-              aria-label={activeRightDrawer === 'journal' ? '调节手账面板宽度' : '调节写作辅助面板宽度'}
+              aria-label={activeRightDrawer === 'journal' ? '调节手账面板宽度' : '调节锦囊面板宽度'}
               data-right-drawer-resizer="true"
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -1268,7 +1268,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
               />
             </div>
             <aside
-              aria-label={activeRightDrawer === 'journal' ? '手账' : '写作辅助'}
+              aria-label={activeRightDrawer === 'journal' ? '手账' : '锦囊'}
               style={{
                 width: `${activeRightDrawer === 'journal' ? journalPrefs.width : assistantPrefs.width}px`,
               }}

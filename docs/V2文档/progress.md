@@ -332,3 +332,30 @@
 - `cargo fmt --all -- --check`：通过
 - `pnpm typecheck`：通过
 - `pnpm test`：25 个测试文件、123 项测试全部通过
+
+---
+
+## 命名调整：总入口改为「锦囊」、素材页签改为「锦囊妙计」（2026-12-04）
+
+为提升命名辨识度并消解「写作辅助」「锦囊」两层称谓的混淆，对界面文案做一次层级重命名。**本次仅调整用户可见文案与对应注释，代码标识符、组件文件名、TS 类型与磁盘目录结构全部保持不变**，旧书库与云备份数据零影响。
+
+| 层级 | 原命名 | 新命名 |
+| :--- | :--- | :--- |
+| 书架顶栏与工作台顶栏统一总入口 | 写作辅助 | **锦囊** |
+| 抽屉/弹窗内部的素材沉淀页签 | 锦囊 | **锦囊妙计** |
+
+同步调整范围：
+
+- **顶栏与抽屉**：[workbench-page.tsx](../../src/pages/workbench-page.tsx)、[library-page.tsx](../../src/pages/library-page.tsx) 的 	itle 与 ria-label，以及抽屉宽度调节、互斥提示中的条目名称。
+- **面板本体**：[ssistant-panel.tsx](../../src/components/assistant/assistant-panel.tsx) 的品牌标题、ria-label、页签注册表、收起/关闭按钮文案与 ModalTitle。
+- **页签与确认弹窗**：[pocket-tab.tsx](../../src/components/assistant/pocket-tab.tsx) 的 toast、分类与检索 ria-label、空态文案；[ssistant-confirm-modal.tsx](../../src/components/assistant/assistant-confirm-modal.tsx) 的删除确认标题与成功提示。
+- **书架每日一句与设置**：[daily-quote-card.tsx](../../src/components/assistant/daily-quote-card.tsx) 的直达提示；[settings-drawer.tsx](../../src/components/workbench/settings-drawer.tsx) 的分组标题。
+- **同步冲突提示**：[conflict-modal.tsx](../../src/components/sync/conflict-modal.tsx) 的数据对象称谓。
+- **自检脚本**：[scripts/ui-check-v2-s3.mjs](../../scripts/ui-check-v2-s3.mjs) 中依赖 ria-label 的选择器与断言描述同步更新。
+
+**保持不变**：_assistant/pocket/*.json 磁盘路径、AssistantPanel / PocketTab 等组件名、AssistantTab / AssistantPrefs 等类型名、useAssistantStore 及其字段。
+
+### 验证结果
+
+- pnpm typecheck：通过
+- pnpm test：25 个测试文件、123 项测试全部通过

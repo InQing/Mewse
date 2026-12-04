@@ -1341,9 +1341,9 @@ export interface RenameApplyResult {
   updatedDocs: RenameUpdatedDoc[];
 }
 
-/* --------------------- V2 阶段三：写作辅助（Assistant） --------------------- */
+/* --------------------- V2 阶段三：锦囊（Assistant） --------------------- */
 
-/** 写作辅助功能页签；后期开发本地 Embedding「据意查词」时可扩展 `'semantic'`。 */
+/** 锦囊功能页签；后期开发本地 Embedding「据意查词」时可扩展 `'semantic'`。 */
 export type AssistantTab = 'pocket' | 'dictionary';
 
 export type PocketCategory = 'word' | 'sentence' | 'paragraph' | 'idea';

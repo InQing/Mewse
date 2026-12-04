@@ -2062,7 +2062,7 @@ export const applyStudioRename = (
     selections,
   });
 
-/* ----------------------- V2 阶段三：写作辅助（Assistant） ----------------------- */
+/* ----------------------- V2 阶段三：锦囊（Assistant） ----------------------- */
 
 export const loadAssistantData = (workspacePath: string): Promise<AssistantData> =>
   call('load_assistant_data_cmd', { workspacePath });

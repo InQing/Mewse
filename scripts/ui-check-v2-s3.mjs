@@ -2,9 +2,9 @@
  * V2 阶段三界面自检：无头 Chrome 逐屏验证与交互断言。
  *
  * 覆盖：
- * 1. 书架首页「每日一句」冷启动呈现、点击直达居中弹窗「写作辅助 → 锦囊（句子）」与高亮；
+ * 1. 书架首页「每日一句」冷启动呈现、点击直达居中弹窗「锦囊 → 锦囊妙计（句子）」与高亮；
  * 2. 「锦囊」新增词语/句子/灵感、关键词检索、纯文本复制、删光句子后「每日一句」零占位隐藏；
- * 3. 工作台顶栏统一入口「写作辅助」、展开为右侧推挤式抽屉（不遮挡正文）、严格无「据意查词」死按钮、页签切换与记忆；
+ * 3. 工作台顶栏统一入口「锦囊」、展开为右侧推挤式抽屉（不遮挡正文）、严格无「据意查词」死按钮、页签切换与记忆；
  * 4. 描法词典 28 条预置呈现、窄抽屉主从列表切换、关键词检索、编辑保存个人笔记、删除内置词条与「恢复预置缺失」不覆盖已改词条；
  * 5. 右侧抽屉开启时可直接向正文打字、与「手账」互斥切换、与「设定台」独立窗顺畅共存、拖拽调节抽屉宽度、右键菜单纯净无收录至锦囊、`F11`/`Esc` 专注模式精准还原；
  * 6. 六套护眼主题巡检与零控制台/运行时报错。
@@ -144,16 +144,16 @@ try {
   const quoteText = await evalJs(`document.querySelector('[data-daily-quote="true"]')?.textContent ?? ''`);
   assert(quoteText.includes('写下第一个字的时候'), '书架首页冷启动展示默认金句');
   const libraryTriggers = await evalJs(`document.querySelectorAll('[data-assistant-trigger="true"]').length`);
-  assert(libraryTriggers === 1, `书架顶栏仅新增 1 个写作辅助入口（实际：${libraryTriggers}）`);
+  assert(libraryTriggers === 1, `书架顶栏仅新增 1 个锦囊入口（实际：${libraryTriggers}）`);
   await shot('v2-s3-library-daily-quote.png');
 
-  // 2. 点击「每日一句」直达「写作辅助 → 锦囊（句子）」居中弹窗
+  // 2. 点击「每日一句」直达「锦囊 → 锦囊妙计（句子）」居中弹窗
   await evalJs(`document.querySelector('[data-daily-quote="true"]')?.click()`);
   const pocketOpened = await waitFor(
     `document.querySelector('[data-assistant-panel="true"][data-surface="library"]')`,
     5000,
   );
-  assert(pocketOpened, '点击每日一句直达书架写作辅助居中弹窗');
+  assert(pocketOpened, '点击每日一句直达书架锦囊居中弹窗');
   const sentenceTabActive = await evalJs(
     `document.querySelector('[data-assistant-tab="pocket"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('[data-pocket-cat="sentence"]')?.getAttribute('aria-selected') === 'true'`,
   );
@@ -194,7 +194,7 @@ try {
     const confirmBtns = Array.from(document.querySelectorAll('[role="dialog"] button')).filter((b) => b.textContent?.includes('确认删除'));
     confirmBtns[confirmBtns.length - 1]?.click();
     await new Promise((r) => setTimeout(r, 350));
-    const closeWin = document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭写作辅助"]');
+    const closeWin = document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭锦囊"]');
     closeWin?.click();
     await new Promise((r) => setTimeout(r, 200));
     return document.querySelector('[data-daily-quote="true"]') === null;
@@ -218,23 +218,23 @@ try {
     const saveBtn = Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).find((b) => b.textContent?.trim() === '保存');
     saveBtn?.click();
     await new Promise((r) => setTimeout(r, 300));
-    document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭写作辅助"]')?.click();
+    document.querySelector('[data-assistant-panel="true"] button[aria-label="关闭锦囊"]')?.click();
   })()`);
   await sleep(250);
 
-  // 4. 进入工作台并打开「写作辅助 → 描法词典」右侧推挤式抽屉
+  // 4. 进入工作台并打开「锦囊 → 描法词典」右侧推挤式抽屉
   await evalJs(`document.querySelector('button[aria-label="打开《雾港来信》"]')?.click()`);
   await waitFor(`document.querySelector('[data-assistant-trigger="true"]')`, 10000);
   await sleep(400);
 
   const wbTriggers = await evalJs(`document.querySelectorAll('[data-assistant-trigger="true"]').length`);
-  assert(wbTriggers === 1, `工作台顶栏仅新增 1 个写作辅助入口（实际：${wbTriggers}）`);
+  assert(wbTriggers === 1, `工作台顶栏仅新增 1 个锦囊入口（实际：${wbTriggers}）`);
 
   await evalJs(`document.querySelector('[data-assistant-trigger="true"]')?.click()`);
-  await waitFor(`document.querySelector('aside[aria-label="写作辅助"]')`, 5000);
+  await waitFor(`document.querySelector('aside[aria-label="锦囊"]')`, 5000);
 
   const drawerGeometryOk = await evalJs(`(() => {
-    const aside = document.querySelector('aside[aria-label="写作辅助"]');
+    const aside = document.querySelector('aside[aria-label="锦囊"]');
     const main = document.querySelector('main');
     if (!aside || !main) return false;
     const style = getComputedStyle(aside);
@@ -242,7 +242,7 @@ try {
     const mainRect = main.getBoundingClientRect();
     return style.position !== 'fixed' && mainRect.right <= asideRect.left + 2;
   })()`);
-  assert(drawerGeometryOk, '工作台写作辅助以右侧推挤式抽屉呈现，非 fixed 浮窗且不遮挡主写作区');
+  assert(drawerGeometryOk, '工作台锦囊以右侧推挤式抽屉呈现，非 fixed 浮窗且不遮挡主写作区');
 
   // 切到「描法词典」检验 28 条预设、搜索、窄抽屉主从详情切换、编辑个人笔记、删除与安全恢复
   const dictStats = await evalJs(`(async () => {
@@ -341,38 +341,38 @@ try {
     await new Promise((r) => setTimeout(r, 200));
     const typed = editor.textContent?.includes('（边查词典边续写）') ?? false;
 
-    // 点击「手账」应自动收起写作辅助并展开手账（互斥）
+    // 点击「手账」应自动收起锦囊并展开手账（互斥）
     document.querySelector('button[aria-label="手账"]')?.click();
     await new Promise((r) => setTimeout(r, 250));
     const mutexToJournal =
       document.querySelector('aside[aria-label="手账"]') !== null &&
-      document.querySelector('aside[aria-label="写作辅助"]') === null;
+      document.querySelector('aside[aria-label="锦囊"]') === null;
 
-    // 再切回「写作辅助」并打开「设定台」悬浮窗
+    // 再切回「锦囊」并打开「设定台」悬浮窗
     document.querySelector('[data-assistant-trigger="true"]')?.click();
     await new Promise((r) => setTimeout(r, 250));
     document.querySelector('button[aria-label="设定台"]')?.click();
     await new Promise((r) => setTimeout(r, 350));
 
     const mutexBackToAssistant =
-      document.querySelector('aside[aria-label="写作辅助"]') !== null &&
+      document.querySelector('aside[aria-label="锦囊"]') !== null &&
       document.querySelector('aside[aria-label="手账"]') === null;
     const withStudio =
       mutexBackToAssistant && Boolean(document.querySelector('[aria-label="设定台"]'));
 
     return { typed, mutexToJournal, mutexBackToAssistant, withStudio };
   })()`);
-  assert(mutexAndCoexist.typed, '写作辅助抽屉开启时可直接向正文写稿输入');
+  assert(mutexAndCoexist.typed, '锦囊抽屉开启时可直接向正文写稿输入');
   assert(
     mutexAndCoexist.mutexToJournal && mutexAndCoexist.mutexBackToAssistant,
-    '工作台右侧抽屉「手账 ↔ 写作辅助」平滑互斥切换',
+    '工作台右侧抽屉「手账 ↔ 锦囊」平滑互斥切换',
   );
-  assert(mutexAndCoexist.withStudio, '写作辅助右侧抽屉可与「设定台」悬浮窗同屏顺畅共存');
+  assert(mutexAndCoexist.withStudio, '锦囊右侧抽屉可与「设定台」悬浮窗同屏顺畅共存');
   await shot('v2-s3-workbench-coexist.png');
 
   // 验证拖拽右侧分隔条调整抽屉宽度
   const resizedOk = await evalJs(`(async () => {
-    const aside = document.querySelector('aside[aria-label="写作辅助"]');
+    const aside = document.querySelector('aside[aria-label="锦囊"]');
     const resizer = document.querySelector('[data-right-drawer-resizer="true"]');
     if (!aside || !resizer) return false;
     const beforeW = aside.getBoundingClientRect().width;
@@ -386,7 +386,7 @@ try {
     const afterW = aside.getBoundingClientRect().width;
     return afterW - beforeW >= 40;
   })()`);
-  assert(resizedOk, '支持拖拽分隔条调整写作辅助右侧抽屉宽度');
+  assert(resizedOk, '支持拖拽分隔条调整锦囊右侧抽屉宽度');
 
   // 6. 验证右键菜单纯净无「收录至锦囊」& F11 专注模式退避与 Esc 还原
   const contextClean = await evalJs(`(async () => {
@@ -406,18 +406,18 @@ try {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F11', bubbles: true }));
     await new Promise((r) => setTimeout(r, 220));
     const hiddenInFocus =
-      document.querySelector('aside[aria-label="写作辅助"]') === null &&
+      document.querySelector('aside[aria-label="锦囊"]') === null &&
       document.querySelector('[data-assistant-trigger="true"]') === null;
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await new Promise((r) => setTimeout(r, 220));
     const restoredAfterEsc =
-      document.querySelector('aside[aria-label="写作辅助"]') !== null &&
+      document.querySelector('aside[aria-label="锦囊"]') !== null &&
       document.querySelector('[data-assistant-trigger="true"]') !== null;
     return { hiddenInFocus, restoredAfterEsc };
   })()`);
   assert(focusCheck.hiddenInFocus && focusCheck.restoredAfterEsc, '专注模式（F11）自动隐退，Esc 退出后精准还原');
 
-  // 收起设定台，单独对写作辅助抽屉做 6 套护眼主题巡检
+  // 收起设定台，单独对锦囊抽屉做 6 套护眼主题巡检
   await evalJs(`(async () => {
     document.querySelector('button[aria-label="设定台"]')?.click();
     await new Promise((r) => setTimeout(r, 200));

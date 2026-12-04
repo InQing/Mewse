@@ -4,9 +4,9 @@ import { useAssistantStore } from '@/stores/assistant';
 
 /**
  * 书架首页「每日一句」（V2-S3-FR-3.1 ~ FR-3.3）：
- * - 从「锦囊 → 句子」全员按自然日随机抽取 1 条；
+ * - 从「锦囊妙计 → 句子」全员按自然日随机抽取 1 条；
  * - 全清空后严格返回 null（零占位隐藏）；
- * - 点击直达「写作辅助 → 锦囊（句子）」视图。
+ * - 点击直达「锦囊 → 锦囊妙计（句子）」视图。
  */
 export function DailyQuoteCard() {
   const dailyQuote = useAssistantStore((s) => s.dailyQuote);
@@ -20,7 +20,7 @@ export function DailyQuoteCard() {
       type="button"
       data-daily-quote="true"
       onClick={() => openFromDailyQuote(entry.id)}
-      title="点击打开锦囊句子库"
+      title="点击打开锦囊妙计句子库"
       className="group mb-9 flex w-full items-start gap-3 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)]/75 px-4 py-3 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--card)]"
     >
       <Quote

@@ -22,7 +22,7 @@ const DIVIDER_OPTIONS = [
  * 工作台全局设置抽屉（右侧滑出）。
  *
  * 归类收纳：
- * - 写作辅助：打字机居中滚动、词条识别；
+ * - 锦囊：打字机居中滚动、词条识别；
  * - 发布预设：段首缩进、段落空行、章节标题与场景分割线样式。
  */
 export function SettingsDrawer() {
@@ -81,7 +81,7 @@ export function SettingsDrawer() {
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <DrawerSection title="写作辅助" contentClassName="divide-y divide-[var(--line)] py-0.5">
+          <DrawerSection title="锦囊" contentClassName="divide-y divide-[var(--line)] py-0.5">
             <DrawerSwitchRow
               label="打字机居中滚动"
               checked={typewriterScroll}

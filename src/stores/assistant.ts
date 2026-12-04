@@ -1,7 +1,7 @@
 /**
- * 写作辅助领域 Store（V2 阶段三）：
+ * 锦囊领域 Store（V2 阶段三，原「写作辅助」）：
  *
- * - 书库级（跨作品共享）掌管「锦囊」（词语/句子/段落/灵感）、「描法词典」与书架「每日一句」；
+ * - 书库级（跨作品共享）掌管「锦囊妙计」（词语/句子/段落/灵感）、「描法词典」与书架「每日一句」；
  * - 持久化工作台右侧抽屉状态、宽度、最近页签与筛选分类到 `AppConfig.assistantPrefs`；
  * - 严格保持与书架页开启态解耦，提供 `flushAllPending` 供关窗/切书强刷盘。
  */
@@ -131,7 +131,7 @@ interface AssistantState {
   openConfirm: (confirm: Exclude<AssistantConfirmState, null>) => void;
   closeConfirm: () => void;
 
-  /* 「锦囊」素材管理 */
+  /* 「锦囊妙计」素材管理 */
   upsertPocketEntry: (input: {
     id?: string;
     category: PocketCategory;

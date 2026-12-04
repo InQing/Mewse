@@ -20,7 +20,7 @@ import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 /**
  * 书架首页。
  *
- * 顶部：应用标识 + 写作辅助统一总入口 + 主题切换；书库路径条（点击切换书库）；
+ * 顶部：应用标识 + 锦囊统一总入口 + 主题切换；书库路径条（点击切换书库）；
  * 中部：标题区、每日一句（全清空时零占位隐退）、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
  *
  * 严格遵循 UI 设计 §4.2：不放置用户头像等冗余入口；「码字日历」是**书库维度**的统计入口，
@@ -74,8 +74,8 @@ export function LibraryPage() {
             type="button"
             data-assistant-trigger="true"
             onClick={() => setAssistantOpen(!assistantOpen)}
-            title={`写作辅助（${formatShortcut('assistant')}）`}
-            aria-label="写作辅助"
+            title={`锦囊（${formatShortcut('assistant')}）`}
+            aria-label="锦囊"
             aria-pressed={assistantOpen}
             className={cn(
               'flex size-8 items-center justify-center rounded-md border transition-colors',

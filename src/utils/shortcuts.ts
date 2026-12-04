@@ -89,7 +89,7 @@ export function isJournalShortcut(event: {
   );
 }
 
-/** 判断键盘事件是否命中写作辅助开关快捷键（`Ctrl/Cmd + Shift + A`）。 */
+/** 判断键盘事件是否命中锦囊开关快捷键（`Ctrl/Cmd + Shift + A`）。 */
 export function isAssistantShortcut(event: {
   key: string;
   ctrlKey: boolean;

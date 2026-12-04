@@ -49,7 +49,7 @@ describe('手账空间共生守卫与快捷键判定', () => {
     expect(res.reason).toContain('设定台');
   });
 
-  it('写作辅助右侧抽屉复用空间守卫与定制阻塞提示', () => {
+  it('锦囊右侧抽屉复用空间守卫与定制阻塞提示', () => {
     const res = evaluateJournalSpace({
       viewportWidth: 1000,
       sidebarCollapsed: true,
@@ -57,12 +57,12 @@ describe('手账空间共生守卫与快捷键判定', () => {
       studioDocked: true,
       studioDockWidthPct: 50,
       splitOpen: false,
-      drawerLabel: '写作辅助',
+      drawerLabel: '锦囊',
       minWidth: ASSISTANT_MIN_WIDTH,
       maxWidth: ASSISTANT_MAX_WIDTH,
     });
     expect(res.blocked).toBe(true);
-    expect(res.reason).toContain('写作辅助');
+    expect(res.reason).toContain('锦囊');
   });
 
   it('识别手账快捷键 Ctrl/Cmd + Shift + J 并格式化跨平台提示', () => {
