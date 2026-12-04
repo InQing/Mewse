@@ -1,5 +1,6 @@
 import { AlertTriangle, Copy, FileText, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -46,10 +47,12 @@ export function ExportChapterModal({
 }) {
   const publishPreset = useSettingsStore((state) => state.publishPreset);
   const authorNote = useJournalStore((state) => state.getAuthorNote(docId));
-  const pendingBlockingAnns = useJournalStore((state) =>
-    (state.data?.annotations ?? []).filter(
-      (a) => a.docId === docId && !a.resolved && a.type !== 'note',
-    ),
+  const annotations = useJournalStore(
+    useShallow((state) => state.data?.annotations ?? []),
+  );
+  const pendingBlockingAnns = useMemo(
+    () => annotations.filter((a) => a.docId === docId && !a.resolved && a.type !== 'note'),
+    [annotations, docId],
   );
   const hasAuthorNote = Boolean(authorNote && authorNote.trim().length > 0);
   const [includeTitleInPure, setIncludeTitleInPure] = useState(true);

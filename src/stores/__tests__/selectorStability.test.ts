@@ -1,5 +1,16 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import { shallow } from 'zustand/shallow';
+
+import { CheckTab } from '@/components/journal/check-tab';
+import { useJournalStore } from '@/stores/journal';
+
+const sourceFiles = import.meta.glob<string>(
+  ['/src/**/*.ts', '/src/**/*.tsx', '!/src/**/__tests__/**'],
+  { query: '?raw', import: 'default', eager: true },
+);
 
 /**
  * 回归护栏：Zustand selector 必须返回稳定快照。
@@ -9,8 +20,8 @@ import { shallow } from 'zustand/shallow';
  * 立即重渲染，形成无限循环，最终整窗白屏，控制台报
  * `Maximum update depth exceeded` / `getSnapshot should be cached`。
  *
- * 修复方式：所有「可能为空」的集合类 selector 一律包裹 `useShallow`。
- * 本测试锁住该行为的语义基础——浅比较能让「内容相等但引用不同」的数组判等。
+ * 修复方式：所有「可能为空」的集合类 selector 一律包裹 `useShallow`，
+ * 派生筛选移入组件内 `useMemo`。
  */
 describe('zustand 集合 selector 的浅比较语义', () => {
   it('内容相等的两个空数组应被判为相等', () => {
@@ -37,5 +48,56 @@ describe('zustand 集合 selector 的浅比较语义', () => {
     const a = [{ id: 'x' }, { id: 'y' }];
     const b = [{ id: 'y' }, { id: 'x' }];
     expect(shallow(a, b)).toBe(false);
+  });
+
+  it('hand-journal data 尚未加载（null）时渲染 CheckTab 不得触发无限重渲染', async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    useJournalStore.getState().clearBook();
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(createElement(CheckTab));
+    });
+
+    expect(container.textContent).toContain('近期章节字数波动');
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  it('源码中的 Zustand selector 不得裸返回新建集合字面量或 filter/map 结果', () => {
+    const storeCallPattern = /use[A-Z]\w*Store\(\s*(?!useShallow\b)\([^)]*\)\s*=>/g;
+    const unstableExprPattern = /(\?\?\s*\[\s*\]|\?\?\s*\{\s*\}|\|\|\s*\[\s*\]|\.filter\(|\.map\()/;
+    const violations: string[] = [];
+
+    for (const [file, text] of Object.entries(sourceFiles)) {
+      for (const match of text.matchAll(storeCallPattern)) {
+        const start = match.index ?? 0;
+        let depth = 0;
+        let end = start;
+        for (let i = text.indexOf('(', start); i < text.length; i += 1) {
+          const ch = text[i];
+          if (ch === '(') depth += 1;
+          else if (ch === ')') {
+            depth -= 1;
+            if (depth === 0) {
+              end = i + 1;
+              break;
+            }
+          }
+        }
+        const callExpr = text.slice(start, end);
+        if (unstableExprPattern.test(callExpr)) {
+          const line = text.slice(0, start).split('\n').length;
+          violations.push(`${file}:${line}`);
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
   });
 });

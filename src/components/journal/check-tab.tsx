@@ -1,5 +1,6 @@
 import { Activity, Ban, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
@@ -40,7 +41,9 @@ export function CheckTab() {
   const setActiveCheckWord = useJournalStore((s) => s.setActiveCheckWord);
   const ignoreCheckWord = useJournalStore((s) => s.ignoreCheckWord);
   const restoreCheckWord = useJournalStore((s) => s.restoreCheckWord);
-  const ignoredWords = useJournalStore((s) => s.data?.checkPrefs.ignoredWords ?? []);
+  const ignoredWords = useJournalStore(
+    useShallow((s) => s.data?.checkPrefs.ignoredWords ?? []),
+  );
   /** 忽略/恢复词后递增，触发报告重新统计。 */
   const [prefsTick, setPrefsTick] = useState(0);
 
