@@ -268,6 +268,53 @@ pub async fn probe_workspace_path(path: String) -> IpcResult<PathProbeResult> {
     })
 }
 
+/// 切换主窗口的原生标题栏（专注模式隐藏 / 退出恢复）。
+///
+/// 专注模式要求界面只保留正文画布，因此隐藏 Windows 原生标题栏（含最小化、
+/// 最大化、关闭三键）。隐藏期间窗口的拖动与关闭由前端悬浮胶囊与 `Esc` 承担，
+/// 退出专注模式时必须以 `decorated = true` 调用本命令恢复，否则窗口将失去
+/// 系统级关闭入口。本身不写盘，失败仅返回错误而不改变界面状态。
+#[tauri::command]
+pub async fn set_main_window_decorations(
+    window: tauri::WebviewWindow,
+    decorated: bool,
+) -> IpcResult<bool> {
+    if window.label() != "main" {
+        return Ok(false);
+    }
+    window
+        .set_decorations(decorated)
+        .map_err(|err| MewseError::internal_io(format!("切换窗口标题栏失败：{err}")))?;
+    Ok(true)
+}
+
+/// 最小化主窗口（专注模式隐藏原生标题栏后的补偿入口）。
+#[tauri::command]
+pub async fn minimize_main_window(window: tauri::WebviewWindow) -> IpcResult<bool> {
+    if window.label() != "main" {
+        return Ok(false);
+    }
+    window
+        .minimize()
+        .map_err(|err| MewseError::internal_io(format!("最小化窗口失败：{err}")))?;
+    Ok(true)
+}
+
+/// 请求关闭主窗口。
+///
+/// 这里只触发 `close`，真正的关闭仍由 `on_window_event` 中的 `CloseRequested`
+/// 守卫拦截并转发前端强刷盘，与点击原生 `×` 完全同一条路径。
+#[tauri::command]
+pub async fn close_main_window(window: tauri::WebviewWindow) -> IpcResult<bool> {
+    if window.label() != "main" {
+        return Ok(false);
+    }
+    window
+        .close()
+        .map_err(|err| MewseError::internal_io(format!("关闭窗口失败：{err}")))?;
+    Ok(true)
+}
+
 fn short_token() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
     let nanos = SystemTime::now()

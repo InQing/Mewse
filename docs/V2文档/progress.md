@@ -264,3 +264,71 @@
    - `pnpm build`：通过（2393 modules transformed）
 3. **无头 Chrome 逐屏自检**（`scripts/ui-check-v2-s3.mjs`）
    - 25 项断言全部 `[PASS]`，**0 控制台/运行时报错**：覆盖书架居中弹窗、工作台非 `fixed` 右侧推挤抽屉与宽度拖拽调节、`手账 ↔ 写作辅助` 互斥切换、窄抽屉描法词典主从视图切换、与「设定台」独立窗共存、专注模式精准还原及 6 套主题巡检，并人工复核截图通过。
+
+---
+
+## 界面细节收敛（2026-12-04）
+
+在窗口形态统一之后，针对顶栏信息密度与专注模式沉浸感做两处视觉收敛，未引入任何新业务能力。
+
+### 一、写作辅助顶栏移除保存状态角标
+
+[`src/components/assistant/assistant-panel.tsx`](../../src/components/assistant/assistant-panel.tsx) 顶栏原常驻渲染保存状态指示器（`--sync-ok` 绿 / `--sync-warn` 琥珀 / `--danger` 红三态）。抽屉形态下仅显示 6px 圆点且无文字，属于纯视觉噪音，故整体移除，顶栏右侧仅保留收起按钮。
+
+保存失败仍由各操作 `catch` 分支的 `toast(describeError(err), 'danger')` 兜底，不会静默吞掉错误；`stores/assistant.ts` 中 `saveState` / `saveError` 字段保留未动。
+
+### 二、工作台顶栏三个功能入口统一为纯图标按钮
+
+「设定台」「手账」「写作辅助」原为图标 + 文字的胶囊按钮（`h-8 px-2.5 text-[12.5px]`），与相邻的导入、全书检索、分屏、排版、设置等 `size-8` 纯图标按钮混排，造成顶栏密度不一致。现统一为 `size-8` 纯图标按钮、图标放大至 `size-4`，激活态配色（`border-strong + tag-bg + tag-ink`）保持不变；书架页「写作辅助」入口同步统一。手账未处理批注圆点改为 `absolute right-1 top-1` 角标，避免与图标重叠。`aria-label`、`data-assistant-trigger` 与 `title` 快捷键提示全部保留，自检断言不受影响。
+
+### 三、专注模式隐藏系统原生标题栏并精简顶部胶囊
+
+专注模式（`F11`）下隐藏操作系统原生标题栏（含最小化、最大化、关闭三键），仅保留正文与顶部悬浮胶囊，沉浸感更强。
+
+**胶囊内容精简**：`FocusTopBar` 原先承载本章查找、历史快照、导出本章、复制本章与退出入口，与专注模式「只剩写作」的语义冲突。现移除全部四个章节级功能按钮，仅保留「退出专注」以及因隐藏标题栏而必须补偿的最小化/关闭窗口控制。上述章节操作仍可通过既有快捷键（`Ctrl/Cmd + F` 查找、`Ctrl/Cmd + Shift + F` 全书检索等）在专注模式下使用，只是不再以图标形式常驻呈现。
+
+- **Rust 侧**（[`src-tauri/src/ipc.rs`](../../src-tauri/src/ipc.rs)）：新增 `set_main_window_decorations`、`minimize_main_window`、`close_main_window` 三个命令，均仅对 `main` 窗口生效；关闭命令只触发 `close`，实际关闭仍由既有的 `CloseRequested` 守卫接管并转发前端强刷盘，与点击原生 `×` 同一条路径。
+- **前端**（[`src/stores/workbench.ts`](../../src/stores/workbench.ts)）：`enterFocusMode` 下发隐藏、`exitFocusMode` 下发恢复，两条路径（按钮与 `F11`）共用同一入口。
+- **兜底**：工作台页面卸载时无条件恢复标题栏，避免返回书架或切库后窗口永久失去系统级关闭入口。
+- **补偿入口**：原生标题栏隐去后窗口无法拖动与关闭，顶部热区加挂 `data-tauri-drag-region` 承担拖动，悬浮胶囊内补入最小化与关闭按钮；`capabilities/default.json` 相应新增 `core:window:allow-start-dragging`（`core:default` 不含该权限，缺失会导致拖拽静默失效）。
+
+### 验证结果
+
+- `pnpm typecheck`：通过
+- `pnpm test`：25 个测试文件、122 项测试全部通过（新增 `focusModeDecorations.test.ts` 4 项，锁定进入隐藏、退出恢复、重复进入不重复下发、未进入时退出不下发、`F11` 切换成对下发）
+- `cargo check -p mewse`：通过（隔离 `CARGO_TARGET_DIR` 避免干扰运行中的开发实例）
+
+---
+
+## 缺陷修复：移除「作者的话」后重开作品复活（2026-12-04）
+
+### 症状
+
+在章节正文末尾移除「作者的话」后返回书架，重新打开同一部作品，被移除的作话重新出现。
+
+### 根因
+
+「作者的话」独立落盘于 `_journal/chapters/<docId>.json`（`authorNote` 字段）。该文件同时受两条链路影响，缺陷由两条链路叠加造成：
+
+1. **同步层未登记主动删除（主因）**
+   核心层 `save_chapter_meta` 在作话与章节总结均为空时直删该 JSON 文件，并在 `JournalMutationOutcome.deleted_rel_paths` 中返回被删路径。但宿主命令 `save_chapter_journal_meta_cmd` 只取用了 `outcome.data`，把 `deleted_rel_paths` 直接丢弃，未登记进 `SyncQueue.intentional_deletes`。
+   `sync_metadata_dir` 的 `(本地缺失, 云端存在)` 分支仅凭 `intentional_deletes` 判定是否为主动删除：未登记时该分支把文件当作「云端独有」直接 `atomic_write` 拉回本地。同时 `push_pending_fast` 因队列为空直接跳过同步，导致删除从未传播到云端，下次打开作品触发云端预检时作话必然复活。
+   现场证据：`测试3/_journal/chapters/doc-12274e40.json` 内容中 `updatedAt` 仍为插入时刻，而文件创建/修改时间为后续时间，即由同步拉取而非应用写盘产生。
+
+2. **前端提交竞态（放大因素）**
+   `removeAuthorNote` 先清除 `author-note:<docId>` 定时器再提交 `null`，但输入框失焦触发的 `flushAllPending` 可能让已排队或在途的旧值任务晚于删除落盘，把刚删掉的文件重新建出来。
+
+### 修复
+
+- **宿主层**（[`src-tauri/src/journal_ipc.rs`](../../src-tauri/src/journal_ipc.rs)）：命令新增 `AppHandle` 参数；当 `outcome.deleted_rel_paths` 非空时，在 `SyncCoordinator::with_lock` 内加载 `sync_queue.json`，逐条 `mark_intentional_delete` 后回写，再 `record_book_activity` 并调度 `schedule_slow_sync`，使直删同步传播至云端。
+- **前端 Store**（[`src/stores/journal.ts`](../../src/stores/journal.ts)）：`commitAuthorNoteNow` 增加两道有效性校验——落盘前比对内存中的 `authorNote` 与本次提交值，不一致即丢弃过期写入；落盘完成后若内存值已被更新则跳过服务端结果回灌，避免较早的落盘结果覆盖较新的内存状态。
+
+### 验证结果
+
+- `cargo test -p mewse-core`：200 项单元测试 + 25 项集成测试全部通过；`v2_journal` 由 5 项增至 6 项
+- 新增回归测试 `v2s24_removed_author_note_is_not_restored_by_sync`：覆盖「作话上云 → 移除直删 → 登记后同步 → 云端直删 → 重复同步不复活」全链路。已做反向验证：注释掉 `record_intentional_delete` 后该用例精确失败于「作话被拉回」断言，证明其确实守住本缺陷
+- 新增前端用例：覆盖「移除后 `flushAllPending` 不得写回作话，且重新加载作品后作话仍为空」
+- `cargo clippy -p mewse-core --all-targets`、`cargo clippy -p mewse --all-targets`：零告警
+- `cargo fmt --all -- --check`：通过
+- `pnpm typecheck`：通过
+- `pnpm test`：25 个测试文件、123 项测试全部通过

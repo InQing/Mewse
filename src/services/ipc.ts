@@ -2118,3 +2118,29 @@ export async function listenAssistantSyncReloaded(handler: () => void): Promise<
     handler();
   });
 }
+
+/* --------------------- 主窗口原生标题栏（专注模式） --------------------- */
+
+/**
+ * 切换主窗口原生标题栏可见性。
+ *
+ * 参数为 `decorated`（是否保留系统标题栏）：专注模式传入 `false` 隐藏，
+ * 退出专注模式必须传入 `true` 恢复，否则窗口将失去最小化/最大化/关闭三键。
+ * 浏览器预览模式下无原生窗口，直接返回而不报错。
+ */
+export const setMainWindowDecorations = (decorated: boolean): Promise<boolean> => {
+  if (!isTauriRuntime()) return Promise.resolve(false);
+  return call('set_main_window_decorations', { decorated });
+};
+
+/** 最小化主窗口（专注模式隐藏原生标题栏后的补偿入口）。 */
+export const minimizeMainWindow = (): Promise<boolean> => {
+  if (!isTauriRuntime()) return Promise.resolve(false);
+  return call('minimize_main_window');
+};
+
+/** 请求关闭主窗口，仍由后端 `CloseRequested` 守卫统一接管强刷盘。 */
+export const closeMainWindow = (): Promise<boolean> => {
+  if (!isTauriRuntime()) return Promise.resolve(false);
+  return call('close_main_window');
+};

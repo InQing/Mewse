@@ -13,6 +13,7 @@ import {
   History,
   Import,
   Loader2,
+  Minus,
   NotebookPen,
   PanelLeftOpen,
   Plus,
@@ -20,6 +21,7 @@ import {
   Settings,
   Type,
   Upload,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -48,6 +50,9 @@ import {
   isTauriRuntime,
   listenStudioDockPreview,
   reportStudioDockStage,
+  closeMainWindow,
+  minimizeMainWindow,
+  setMainWindowDecorations,
 } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
@@ -207,6 +212,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     },
     [setStudioMode],
   );
+
+  // 专注模式会隐藏系统标题栏；离开工作台（返回书架、切库等）时必须兜底恢复，
+  // 否则原生窗口将永久失去最小化/最大化/关闭三键。
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    return () => {
+      void setMainWindowDecorations(true).catch(() => {});
+    };
+  }, []);
 
   // 桌面端：实时向 Rust 同步主写作舞台矩形，供跨窗拖拽独立设定台进行热区命中判定。
   useEffect(() => {
@@ -754,15 +768,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       data-focus-mode={focusMode ? 'true' : 'false'}
     >
       {focusMode ? (
-        <FocusTopBar
-          hasActiveDoc={Boolean(activeLocation)}
-          historyOpen={drawer === 'history'}
-          onFind={() => openFindPanel(false)}
-          onToggleHistory={() => setDrawer(drawer === 'history' ? 'none' : 'history')}
-          onExport={handleOpenExport}
-          onCopy={() => void handleCopyChapter()}
-          onExit={() => useWorkbenchStore.getState().exitFocusMode()}
-        />
+        <FocusTopBar onExit={() => useWorkbenchStore.getState().exitFocusMode()} />
       ) : (
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--line)] bg-[var(--topbar)] px-4">
         <button
@@ -1424,80 +1430,20 @@ export function WorkbenchImportHint({ onImport }: { onImport: () => void }) {
 
 /**
  * 专注模式顶部悬浮胶囊：鼠标移至顶部热区或键盘聚焦时平滑淡入，
- * 收纳高频单章操作与极简退出入口，平时完全隐匿不打扰沉浸写作（UI 设计 §4.5）。
+ * 平时完全隐匿不打扰沉浸写作（UI 设计 §4.5）。
+ *
+ * 专注模式的语义是「只剩写作」，因此这里刻意不提供查找、历史、导出、
+ * 复制等章节级操作——它们仍可在退出专注后的普通顶栏与章节栏使用，
+ * 塞进专注胶囊只会与沉浸意图冲突。仅保留退出入口，以及因隐藏系统原生
+ * 标题栏而必须补偿的最小化/关闭窗口控制。
  */
-function FocusTopBar({
-  hasActiveDoc,
-  historyOpen,
-  onFind,
-  onToggleHistory,
-  onExport,
-  onCopy,
-  onExit,
-}: {
-  hasActiveDoc: boolean;
-  historyOpen: boolean;
-  onFind: () => void;
-  onToggleHistory: () => void;
-  onExport: () => void;
-  onCopy: () => void;
-  onExit: () => void;
-}) {
+function FocusTopBar({ onExit }: { onExit: () => void }) {
   return (
-    <div className="group/focusbar fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-center px-4">
+    <div
+      data-tauri-drag-region
+      className="group/focusbar fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-center px-4"
+    >
       <div className="mewse-focus-capsule pointer-events-none flex -translate-y-1 items-center gap-1 rounded-full border border-[var(--line)] px-2 py-1 opacity-0 shadow-[var(--shadow-card)] transition-[opacity,transform] duration-200 group-hover/focusbar:pointer-events-auto group-hover/focusbar:translate-y-0 group-hover/focusbar:opacity-100 focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100">
-        {hasActiveDoc ? (
-          <>
-            <button
-              type="button"
-              onClick={onFind}
-              title={`本章查找与替换（${formatShortcut('find')}）`}
-              aria-label="本章查找"
-              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <Search className="size-3.5" aria-hidden />
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleHistory}
-              title="历史快照"
-              aria-label="历史快照"
-              aria-expanded={historyOpen}
-              className={cn(
-                'flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                historyOpen && 'bg-[var(--hover)] text-[var(--ink)]',
-              )}
-            >
-              <History className="size-3.5" aria-hidden />
-            </button>
-
-            <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
-
-            <button
-              type="button"
-              onClick={onExport}
-              title="导出本章"
-              aria-label="导出本章"
-              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <Download className="size-3.5" aria-hidden />
-            </button>
-
-            <button
-              type="button"
-              onClick={onCopy}
-              title="复制本章（按当前发布预设）"
-              aria-label="复制本章"
-              className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-            >
-              <Copy className="size-3.5" aria-hidden />
-            </button>
-
-            <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
-          </>
-        ) : null}
-
         <button
           type="button"
           onClick={onExit}
@@ -1505,6 +1451,37 @@ function FocusTopBar({
         >
           退出专注
           <kbd className="rounded bg-[var(--hover)] px-1 text-[10px] text-[var(--muted)]">Esc</kbd>
+        </button>
+
+        {/* 专注模式隐藏了原生标题栏，此处补偿最小化与关闭入口 */}
+        <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+
+        <button
+          type="button"
+          onClick={() => void minimizeMainWindow().catch(() => {})}
+          title="最小化窗口"
+          aria-label="最小化窗口"
+          className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+        >
+          <Minus className="size-3.5" aria-hidden />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void closeMainWindow().catch(() => {})}
+          title="关闭窗口"
+          aria-label="关闭窗口"
+          className="flex size-7 items-center justify-center rounded-full text-[var(--muted)] transition-colors"
+          onMouseEnter={(e) => {
+            e.currentTarget.style.backgroundColor = 'var(--hover)';
+            e.currentTarget.style.color = 'var(--danger)';
+          }}
+          onMouseLeave={(e) => {
+            e.currentTarget.style.backgroundColor = '';
+            e.currentTarget.style.color = '';
+          }}
+        >
+          <X className="size-3.5" aria-hidden />
         </button>
       </div>
     </div>

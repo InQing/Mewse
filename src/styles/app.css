@@ -39,6 +39,12 @@ input:-webkit-autofill:focus {
   user-select: none;
 }
 
+/* 拖拽区域内的可交互元素必须恢复正常的指针与选择行为，
+   否则专注模式顶栏热区会吞掉按钮点击。 */
+[data-tauri-drag-region] :is(button, a, input, textarea, [role='button']) {
+  cursor: pointer;
+}
+
 /* 统一焦点环宽度，保证深色主题下仍可辨识。 */
 :where(button, a, [role='menuitem'], [role='radio'], [role='switch']):focus-visible {
   outline-offset: 2px;

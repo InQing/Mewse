@@ -21,6 +21,7 @@ import {
   reorderOrMoveNodes,
   restoreTrashItem as restoreTrashItemIpc,
   saveBookViewState,
+  setMainWindowDecorations,
   setWatcherOpenDocs,
   softDeleteNode,
   softDeleteVolume,
@@ -533,6 +534,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       },
     });
     useUiStore.getState().setDrawer('none');
+    // 专注模式隐去系统标题栏，换取无干扰的纯净画布；失败不阻断沉浸写作。
+    void setMainWindowDecorations(false).catch(() => {});
   },
 
   exitFocusMode: () => {
@@ -550,6 +553,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
           }
         : {}),
     });
+    // 无论走哪条退出路径都必须恢复原生标题栏，否则窗口会失去系统关闭入口。
+    void setMainWindowDecorations(true).catch(() => {});
   },
 
   toggleFocusMode: () => {
