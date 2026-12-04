@@ -21,10 +21,14 @@ export function DailyQuoteCard() {
       data-daily-quote="true"
       onClick={() => openFromDailyQuote(entry.id)}
       title="点击打开锦囊妙计句子库"
-      className="group mt-8 mb-11 flex w-full items-start gap-3 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-4 py-3 text-left transition-colors hover:border-[var(--line-strong)]"
+      className="mewse-daily-quote group mt-8 mb-11 flex w-fit max-w-full items-stretch gap-2.5 rounded-[var(--r-md)] border py-2 pl-1.5 pr-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] md:max-w-[568px]"
     >
+      <span
+        aria-hidden
+        className="mewse-daily-quote-bar my-0.5 w-[2px] shrink-0 rounded-full transition-colors"
+      />
       <Quote
-        className="mt-0.5 size-4 shrink-0 text-[var(--p-action)] opacity-80 transition-opacity group-hover:opacity-100"
+        className="mt-1 size-3.5 shrink-0 text-[var(--p-action)] opacity-75 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
         aria-hidden
       />
       <div className="min-w-0 flex-1">
@@ -35,7 +39,7 @@ export function DailyQuoteCard() {
           <p className="mb-0 mt-1 text-[12px] text-[var(--muted)]">—— {entry.source}</p>
         ) : null}
       </div>
-      <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-[12px] text-[var(--muted)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 self-start text-[12px] text-[var(--muted)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
         <span>句子库</span>
         <ChevronRight className="size-3.5" aria-hidden />
       </span>
