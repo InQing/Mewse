@@ -21,7 +21,7 @@ export function DailyQuoteCard() {
       data-daily-quote="true"
       onClick={() => openFromDailyQuote(entry.id)}
       title="点击打开锦囊妙计句子库"
-      className="group mb-9 flex w-full items-start gap-3 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)]/75 px-4 py-3 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--card)]"
+      className="group mt-8 mb-11 flex w-full items-start gap-3 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-4 py-3 text-left transition-colors hover:border-[var(--line-strong)]"
     >
       <Quote
         className="mt-0.5 size-4 shrink-0 text-[var(--p-action)] opacity-80 transition-opacity group-hover:opacity-100"

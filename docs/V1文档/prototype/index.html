@@ -68,13 +68,18 @@
       <div class="library-content">
         <div class="library-workspace-bar">
           <button class="library-kicker" data-action="workspace" title="管理书库位置、切换书库或从云端导入"><span class="tiny-dot"></span>我的书库<span class="path" id="libraryWorkspacePath">/ Documents / Mewse</span></button>
-          <button class="library-sync-pill" id="librarySyncStatus" data-action="sync" data-sync="connected" aria-expanded="false" aria-haspopup="dialog" title="查看云备份路径、同步记录与设置">
-            <svg class="icon small" aria-hidden="true"><use href="#i-cloud"/></svg>
-            <span class="sync-dot" aria-hidden="true"></span>
-            <span class="library-sync-text" id="librarySyncText">云备份已同步</span>
-          </button>
+          <div class="library-bar-right">
+            <button class="btn btn--secondary btn--sm" data-action="import"><svg class="icon"><use href="#i-upload"/></svg>导入作品</button>
+            <button class="btn btn--primary btn--sm" data-action="new-book"><svg class="icon"><use href="#i-plus"/></svg>新建作品</button>
+            <button class="library-sync-pill" id="librarySyncStatus" data-action="sync" data-sync="connected" aria-expanded="false" aria-haspopup="dialog" aria-label="云备份已同步" title="云备份已同步">
+              <svg class="icon small" aria-hidden="true"><use href="#i-cloud"/></svg>
+              <span class="sync-dot" aria-hidden="true"></span>
+            </button>
+          </div>
         </div>
-        <div class="library-title-row"><div><h2 id="libraryTitle">故事，从这里继续。</h2><p>上午好，今天也写一点吧。</p></div><div class="library-actions"><button class="btn btn--secondary" data-action="import"><svg class="icon"><use href="#i-upload"/></svg>导入作品</button><button class="btn btn--primary" data-action="new-book"><svg class="icon"><use href="#i-plus"/></svg>新建作品</button></div></div>
+        <figure class="library-quote">
+          <blockquote id="libraryTitle">写下第一个字的时候，人物便有了呼吸，故事也开始替自己走路。</blockquote>
+        </figure>
         <div class="library-meta"><h2>全部作品 <span>3</span></h2><button class="text-button" data-action="calendar"><svg class="icon"><use href="#i-calendar"/></svg>码字日历<svg class="icon small"><use href="#i-arrow"/></svg></button></div>
         <div class="book-grid">
           <article class="book-card" data-book="tide">

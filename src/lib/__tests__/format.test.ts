@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatEditedAt, formatWordCount, greeting, previewSafeName, shortenPath } from '@/lib/format';
+import { formatEditedAt, formatWordCount, previewSafeName, shortenPath } from '@/lib/format';
 import {
   BOOK_STATUS_LABELS,
   COVER_PRESETS,
@@ -95,15 +95,6 @@ describe('文件名安全预览（与 Rust sanitize_title 口径一致）', () =
 
   it('全部非法字符时为空串', () => {
     expect(previewSafeName('///')).toBe('');
-  });
-});
-
-describe('问候语', () => {
-  it('按时段返回', () => {
-    expect(greeting(new Date(2026, 0, 1, 3))).toBe('夜深了');
-    expect(greeting(new Date(2026, 0, 1, 9))).toBe('上午好');
-    expect(greeting(new Date(2026, 0, 1, 15))).toBe('下午好');
-    expect(greeting(new Date(2026, 0, 1, 21))).toBe('晚上好');
   });
 });
 

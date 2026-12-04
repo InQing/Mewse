@@ -259,7 +259,12 @@
     if ($('#syncTipConnected') && meta.tipConnected) $('#syncTipConnected').textContent = meta.tipConnected;
     if ($('#syncTipTitle')) $('#syncTipTitle').textContent = meta.tipTitle;
     if ($('#syncTipDetail')) $('#syncTipDetail').textContent = meta.tipDetail;
-    if (libBtn) libBtn.dataset.sync = meta.state;
+    if (libBtn) {
+      libBtn.dataset.sync = meta.state;
+      const ariaText = meta.tipConnected || `${meta.tipTitle}：${meta.tipDetail}`;
+      libBtn.setAttribute('aria-label', ariaText);
+      libBtn.setAttribute('title', ariaText);
+    }
     if (libText) libText.textContent = meta.libraryText;
     if (activePanel === 'syncPanel') renderSyncPanel();
   }

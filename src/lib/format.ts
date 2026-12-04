@@ -70,12 +70,3 @@ export function previewSafeName(raw: string): string {
     .trim()
     .replace(/^\.+|\.+$/g, '');
 }
-
-/** 问候语：按当前时段给出「上午好 / 下午好 / 晚上好」。 */
-export function greeting(now: Date = new Date()): string {
-  const hour = now.getHours();
-  if (hour < 6) return '夜深了';
-  if (hour < 12) return '上午好';
-  if (hour < 18) return '下午好';
-  return '晚上好';
-}

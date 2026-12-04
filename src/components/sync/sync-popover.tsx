@@ -196,13 +196,21 @@ export function WorkbenchSyncIndicator() {
   );
 }
 
-/** 书架首页右上工作区状态胶囊（匹配原型 `cloud-import.png`）。 */
+/**
+ * 书架首页右上工作区状态胶囊（匹配原型 `cloud-import.png`）。
+ *
+ * 刻意只呈现「云图标 + 状态圆点」而不放文字：本胶囊与「导入作品」「新建作品」
+ * 两个静态按钮同行排布，而同步文案在未关联、同步中、冲突、待确认等状态下长度
+ * 差异明显（6~9 字以上），一旦渲染文字，状态切换会顶动相邻按钮。
+ * 具体状态说明保留在 `title` 与点击后的浮层内。
+ */
 export function LibrarySyncPill() {
   const overview = useSyncStore((state) => state.overview);
   const popover = useUiStore((state) => state.popover);
   const setPopover = useUiStore((state) => state.setPopover);
   const open = popover === 'sync';
   const meta = getEffectiveSyncMeta(overview);
+  const ariaLabel = meta.tipConnected || `${meta.tipTitle}：${meta.tipDetail}`;
 
   return (
     <Popover open={open} onOpenChange={(next) => setPopover(next ? 'sync' : 'none')}>
@@ -213,9 +221,10 @@ export function LibrarySyncPill() {
           data-sync-state={meta.isOk ? 'ok' : 'warn'}
           aria-expanded={open}
           aria-haspopup="dialog"
-          title="查看云备份路径、同步记录与设置"
+          aria-label={ariaLabel}
+          title={ariaLabel}
           className={cn(
-            'inline-flex h-8 items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-3 text-[12px] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--hover)]',
+            'inline-flex size-8 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--hover)]',
             open && 'border-[var(--p-action)] bg-[var(--hover)]',
           )}
         >
@@ -228,7 +237,6 @@ export function LibrarySyncPill() {
               meta.isSyncing && 'animate-pulse',
             )}
           />
-          <span>{meta.libraryText}</span>
         </button>
       </PopoverTrigger>
       <SyncPopoverContent align="end" side="bottom" />

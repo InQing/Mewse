@@ -14,14 +14,14 @@ import { useAppStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { BookSummary } from '@/types/ipc';
-import { formatWordCount, greeting, shortenPath } from '@/lib/format';
+import { formatWordCount, shortenPath } from '@/lib/format';
 import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 
 /**
  * 书架首页。
  *
- * 顶部：应用标识 + 锦囊统一总入口 + 主题切换；书库路径条（点击切换书库）；
- * 中部：标题区、每日一句（全清空时零占位隐退）、新建/导入作品入口；作品网格；底部书库汇总与切换入口。
+ * 顶部：应用标识 + 锦囊统一总入口 + 主题切换；书库路径条（点击切换书库）与作品入口同行；
+ * 中部：每日一句（全清空时零占位隐退，作为首屏视觉重心）、作品网格；底部书库汇总与切换入口。
  *
  * 严格遵循 UI 设计 §4.2：不放置用户头像等冗余入口；「码字日历」是**书库维度**的统计入口，
  * 只在此页作品列表上方提供，工作台顶栏不再重复放置。
@@ -92,8 +92,8 @@ export function LibraryPage() {
 
       <div className="relative mx-auto w-full max-w-[1120px] px-5 pb-7 pt-10 sm:px-8 md:pt-[58px] lg:px-0">
         <ThemePageBackdrop variant="library" />
-        {/* 书库路径条与云备份状态 */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* 书库路径条、作品入口与云备份状态 */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={() => openModal({ type: 'switch-workspace' })}
@@ -109,48 +109,37 @@ export function LibraryPage() {
             </span>
           </button>
 
-          <LibrarySyncPill />
-        </div>
-
-        {/* 标题与主要操作 */}
-        <div
-          className={cn(
-            'mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between',
-            hasDailyQuote ? 'mb-6' : 'mb-12',
-          )}
-        >
-          <div>
-            <h1 className="mb-3 font-serif text-[35px] font-medium leading-tight tracking-[0.04em] text-[var(--ink)] max-[820px]:text-[29px]">
-              故事，从这里继续。
-            </h1>
-            <p className="m-0 text-[14px] text-[var(--muted)]">
-              {greeting()}，今天也写一点吧。
-            </p>
-          </div>
-          <div className="flex gap-2.5 max-[640px]:w-full">
+          {/* 静态按钮与云备份状态同排；云备份胶囊刻意不含文字，避免同步文案切换顶动相邻按钮 */}
+          <div className="flex flex-wrap items-center gap-2.5 max-[640px]:w-full">
             <Button
               variant="secondary"
-              className="h-10 max-[640px]:flex-1"
+              className="h-8 max-[640px]:flex-1"
               onClick={openImport}
             >
-              <Upload className="size-4" aria-hidden />
+              <Upload className="size-3.5" aria-hidden />
               导入作品
             </Button>
             <Button
               variant="primary"
-              className="h-10 max-[640px]:flex-1"
+              className="h-8 max-[640px]:flex-1"
               onClick={() => openModal({ type: 'create-book' })}
             >
-              <Plus className="size-4" aria-hidden />
+              <Plus className="size-3.5" aria-hidden />
               新建作品
             </Button>
+            <LibrarySyncPill />
           </div>
         </div>
 
         <DailyQuoteCard />
 
-        {/* 作品区 */}
-        <div className="mb-[18px] flex items-center justify-between">
+        {/* 作品区：金句卡片清空时自身不渲染，此处补足与上方路径条的间距 */}
+        <div
+          className={cn(
+            'mb-[18px] flex items-center justify-between',
+            !hasDailyQuote && 'mt-8',
+          )}
+        >
           <h2 className="m-0 text-[14px] font-medium text-[var(--ink)]">
             全部作品
             <span className="ml-1.5 text-[12px] font-normal text-[var(--muted)]">
