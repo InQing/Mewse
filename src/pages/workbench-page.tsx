@@ -838,14 +838,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             aria-label="设定台"
             aria-pressed={studioOpen}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              'flex size-8 items-center justify-center rounded-md border transition-colors',
               studioOpen
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
           >
-            <Compass className="size-3.5" aria-hidden />
-            <span>设定台</span>
+            <Compass className="size-4" aria-hidden />
           </button>
 
           {/* V2 阶段二唯一顶栏总入口：手账（含未解决待修/待查轻量状态点，严格排除脂批） */}
@@ -856,18 +855,17 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             aria-label="手账"
             aria-pressed={activeRightDrawer === 'journal'}
             className={cn(
-              'relative flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              'relative flex size-8 items-center justify-center rounded-md border transition-colors',
               activeRightDrawer === 'journal'
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
           >
-            <NotebookPen className="size-3.5" aria-hidden />
-            <span>手账</span>
+            <NotebookPen className="size-4" aria-hidden />
             {journalPendingCount > 0 ? (
               <span
                 aria-label="有未处理的待修或待查批注"
-                className="size-1.5 rounded-full bg-[var(--p-action)]"
+                className="absolute right-1 top-1 size-1.5 rounded-full bg-[var(--p-action)]"
               />
             ) : null}
           </button>
@@ -881,14 +879,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             aria-label="写作辅助"
             aria-pressed={activeRightDrawer === 'assistant'}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              'flex size-8 items-center justify-center rounded-md border transition-colors',
               activeRightDrawer === 'assistant'
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
           >
-            <BookMarked className="size-3.5" aria-hidden />
-            <span>写作辅助</span>
+            <BookMarked className="size-4" aria-hidden />
           </button>
 
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />

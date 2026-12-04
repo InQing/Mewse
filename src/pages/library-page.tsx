@@ -78,14 +78,13 @@ export function LibraryPage() {
             aria-label="写作辅助"
             aria-pressed={assistantOpen}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12.5px] font-medium transition-colors',
+              'flex size-8 items-center justify-center rounded-md border transition-colors',
               assistantOpen
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
           >
-            <BookMarked className="size-3.5" aria-hidden />
-            <span>写作辅助</span>
+            <BookMarked className="size-4" aria-hidden />
           </button>
           <ThemeSwitcher />
         </div>
