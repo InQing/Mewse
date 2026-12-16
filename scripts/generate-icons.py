@@ -1,97 +1,117 @@
 #!/usr/bin/env python3
-"""生成 Mewse 应用图标（PNG + ICO + ICNS）。
+"""生成 Mewse 应用图标（PNG + ICO + ICNS + Windows Store 方形资源）。
 
-造型：鼠尾草绿圆角底板 + 三道奶油色书脊竖线（倾斜 -4°），
-与界面上 `Brand` 组件的 `.brand-symbol` 保持同一视觉语言。
-运行：`python scripts/generate-icons.py`
+以 `scripts/mewse-icon.svg`（流金折页猫耳 M）为单一矢量源，使用 `rsvg-convert`
+按每个目标尺寸直接从矢量原尺寸渲染抗锯齿透明 PNG，并以纯标准库打包
+多分辨率 `icon.ico` 与 `icon.icns`，无需任何第三方 Python 包。
+
+运行：`pnpm icons` 或 `python scripts/generate-icons.py`
 """
 
 from __future__ import annotations
 
-import math
+import os
+import shutil
+import struct
+import subprocess
+import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 ROOT = Path(__file__).resolve().parent.parent
+SVG_SOURCE = ROOT / "scripts" / "mewse-icon.svg"
 ICON_DIR = ROOT / "src-tauri" / "icons"
 
-SAGE = (82, 108, 90, 255)  # --p-action #526c5a
-CREAM = (251, 250, 245, 255)  # --paper  #fbfaf5
 
-S = 1024  # 基准画布
-SUPERSAMPLE = 4  # 先放大绘制再缩小，得到平滑边缘
+def find_rsvg_convert() -> str:
+    """定位 rsvg-convert 可执行文件（自动兼容 Windows MSYS2 路径）。"""
+    for name in ("rsvg-convert", "rsvg-convert.exe"):
+        found = shutil.which(name)
+        if found:
+            return found
+    for candidate in (
+        Path(r"C:\msys64\ucrt64\bin\rsvg-convert.exe"),
+        Path(r"C:\msys64\mingw64\bin\rsvg-convert.exe"),
+    ):
+        if candidate.exists():
+            return str(candidate)
+    raise RuntimeError(
+        "未找到 rsvg-convert，请确保已安装 librsvg（Windows 下位于 C:\\msys64\\ucrt64\\bin）"
+    )
 
 
-def rounded_mask(size: int, radius: int) -> Image.Image:
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius=radius, fill=255)
-    return mask
+def render_svg_png(rsvg: str, svg_path: Path, size: int, out_png: Path) -> bytes:
+    """用 rsvg-convert 将 SVG 直接渲染为 size×size 透明 PNG 并返回字节流。"""
+    env = os.environ.copy()
+    rsvg_dir = str(Path(rsvg).parent)
+    if rsvg_dir not in env.get("PATH", ""):
+        env["PATH"] = f"{rsvg_dir}{os.pathsep}{env.get('PATH', '')}"
+
+    subprocess.run(
+        [
+            rsvg,
+            "-w",
+            str(size),
+            "-h",
+            str(size),
+            str(svg_path),
+            "-o",
+            str(out_png),
+        ],
+        check=True,
+        env=env,
+    )
+    return out_png.read_bytes()
 
 
-def draw_symbol(size: int) -> Image.Image:
-    """以 size×size 画布绘制图标（含透明留白与圆角底板）。"""
-    canvas = size * SUPERSAMPLE
-    image = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
-
-    # 底板：四周留 6% 透明边距，圆角约 22%，符合各平台图标的视觉重量。
-    inset = round(canvas * 0.06)
-    plate = rounded_mask(canvas - inset * 2, round(canvas * 0.22))
-    plate_img = Image.new("RGBA", (canvas - inset * 2, canvas - inset * 2), SAGE)
-    image.paste(plate_img, (inset, inset), plate)
-
-    # 书脊三线：整体倾斜 -4°，从下往上递增高度的柱状条形。
-    layer = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    bar_w = canvas * 0.072
-    gap = canvas * 0.038
-    heights = (0.26, 0.36, 0.20)  # 相对画布高度，与界面 Brand 三笔一致
-    total_w = bar_w * 3 + gap * 2
-    start_x = (canvas - total_w) / 2
-    baseline = canvas * 0.655
-    for index, ratio in enumerate(heights):
-        x0 = start_x + index * (bar_w + gap)
-        h = canvas * ratio
-        d.rounded_rectangle(
-            (x0, baseline - h, x0 + bar_w, baseline),
-            radius=bar_w / 2,
-            fill=CREAM,
+def write_ico(path: Path, frames: list[tuple[int, bytes]]) -> None:
+    """按 Windows PNG-in-ICO 规范写入多分辨率 .ico（支持 16–256px 无损 RGBA）。"""
+    header = struct.pack("<HHH", 0, 1, len(frames))
+    offset = 6 + 16 * len(frames)
+    entries = bytearray()
+    payload = bytearray()
+    for size, png_bytes in frames:
+        dim = 0 if size >= 256 else size
+        entries += struct.pack(
+            "<BBBBHHII",
+            dim,
+            dim,
+            0,
+            0,
+            1,
+            32,
+            len(png_bytes),
+            offset,
         )
+        payload += png_bytes
+        offset += len(png_bytes)
+    path.write_bytes(header + entries + payload)
 
-    layer = layer.rotate(-4, resample=Image.BICUBIC, center=(canvas / 2, canvas / 2))
-    image = Image.alpha_composite(image, layer)
 
-    return image.resize((size, size), Image.LANCZOS)
+def write_icns(path: Path, chunks: list[tuple[bytes, bytes]]) -> None:
+    """按 Apple ICNS 规范写入多分辨率 .icns（含 TOC 索引与 PNG 帧）。"""
+    toc_entries = b"".join(
+        struct.pack(">4sI", tag, len(data) + 8) for tag, data in chunks
+    )
+    toc_chunk = struct.pack(">4sI", b"TOC ", len(toc_entries) + 8) + toc_entries
+    body = toc_chunk + b"".join(
+        struct.pack(">4sI", tag, len(data) + 8) + data for tag, data in chunks
+    )
+    path.write_bytes(struct.pack(">4sI", b"icns", len(body) + 8) + body)
 
 
 def main() -> None:
-    ICON_DIR.mkdir(parents=True, exist_ok=True)
-    master = draw_symbol(S)
+    if not SVG_SOURCE.exists():
+        raise FileNotFoundError(f"缺少矢量源文件: {SVG_SOURCE}")
 
-    png_sizes = {
+    rsvg = find_rsvg_convert()
+    ICON_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 所有需要生成的独立分辨率缓存（避免同一尺寸重复调用 rsvg-convert）
+    output_pngs = {
         "32x32.png": 32,
         "128x128.png": 128,
         "128x128@2x.png": 256,
         "icon.png": 512,
-    }
-    for name, size in png_sizes.items():
-        master.resize((size, size), Image.LANCZOS).save(ICON_DIR / name)
-        print(f"written {name} ({size}px)")
-
-    # Windows .ico：多尺寸打包，保证任务栏/资源管理器/Alt-Tab 都清晰。
-    ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
-    master.save(ICON_DIR / "icon.ico", format="ICO", sizes=ico_sizes)
-    print("written icon.ico")
-
-    # macOS .icns：Pillow 直接写入多分辨率。
-    try:
-        master.save(ICON_DIR / "icon.icns", format="ICNS")
-        print("written icon.icns")
-    except Exception as exc:  # pragma: no cover - 仅当 Pillow 缺少 ICNS 支持
-        print(f"skip icon.icns: {exc}")
-
-    # Windows Store / MSIX 需要的方形 Logo 资源，顺带生成以免后续打包缺图。
-    store_sizes = {
         "Square30x30Logo.png": 30,
         "Square44x44Logo.png": 44,
         "Square71x71Logo.png": 71,
@@ -103,12 +123,44 @@ def main() -> None:
         "Square310x310Logo.png": 310,
         "StoreLogo.png": 50,
     }
-    for name, size in store_sizes.items():
-        master.resize((size, size), Image.LANCZOS).save(ICON_DIR / name)
+    ico_sizes = [16, 24, 32, 48, 64, 128, 256]
+    icns_spec = [
+        (b"ic11", 32),   # 16@2x
+        (b"ic12", 64),   # 32@2x
+        (b"ic07", 128),  # 128x128
+        (b"ic13", 256),  # 128@2x
+        (b"ic08", 256),  # 256x256
+        (b"ic14", 512),  # 256@2x
+        (b"ic09", 512),  # 512x512
+        (b"ic10", 1024), # 512@2x / 1024x1024
+    ]
 
-    print(f"图标已输出到 {ICON_DIR}")
+    needed_sizes = sorted(
+        set(output_pngs.values())
+        | set(ico_sizes)
+        | {size for _, size in icns_spec}
+    )
+
+    rendered: dict[int, bytes] = {}
+    with tempfile.TemporaryDirectory(prefix="mewse-icons-") as tmp_dir:
+        tmp = Path(tmp_dir)
+        for size in needed_sizes:
+            rendered[size] = render_svg_png(
+                rsvg, SVG_SOURCE, size, tmp / f"mewse-{size}.png"
+            )
+
+    for name, size in output_pngs.items():
+        (ICON_DIR / name).write_bytes(rendered[size])
+        print(f"written {name} ({size}px)")
+
+    write_ico(ICON_DIR / "icon.ico", [(s, rendered[s]) for s in ico_sizes])
+    print("written icon.ico")
+
+    write_icns(ICON_DIR / "icon.icns", [(tag, rendered[s]) for tag, s in icns_spec])
+    print("written icon.icns")
+
+    print(f"全平台图标已从 {SVG_SOURCE.name} 输出到 {ICON_DIR}")
 
 
 if __name__ == "__main__":
     main()
-    _ = math  # 保留 math 以便后续调整旋转角算法
