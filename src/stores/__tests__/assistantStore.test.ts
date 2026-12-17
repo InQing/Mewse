@@ -38,8 +38,10 @@ describe('useAssistantStore 与阶段三锦囊逻辑', () => {
     const clampedMax = normalizeAssistantPrefs({
       open: false,
       width: 4000,
+      activeTab: 'semantic',
     });
     expect(clampedMax.width).toBe(560);
+    expect(clampedMax.activeTab).toBe('semantic');
   });
 
   it('快捷键识别 Ctrl/Cmd + Shift + A 且与设定台/手账无冲突', () => {

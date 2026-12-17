@@ -1,16 +1,16 @@
-import { BookMarked, BookOpenText, Sparkles, X } from 'lucide-react';
+import { BookMarked, BookOpenText, Sparkles, WandSparkles, X } from 'lucide-react';
 
 import { AssistantConfirmModal } from '@/components/assistant/assistant-confirm-modal';
 import { DictionaryTab } from '@/components/assistant/dictionary-tab';
 import { PocketTab } from '@/components/assistant/pocket-tab';
+import { SemanticTab } from '@/components/assistant/semantic-tab';
 import { Modal, ModalContent, ModalTitle } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 import { useAssistantStore } from '@/stores/assistant';
 import type { AssistantTab } from '@/types/ipc';
 
 /**
- * 可扩展页签注册表：当前呈现「锦囊妙计」与「描法词典」，
- * 预留未来新增本地 Embedding「据意查词」（`semantic`）的统一扩展位。
+ * 「锦囊」页签注册表：锦囊妙计 / 描法词典 / 织意寻词。
  */
 const ASSISTANT_TABS: Array<{
   id: AssistantTab;
@@ -19,6 +19,7 @@ const ASSISTANT_TABS: Array<{
 }> = [
   { id: 'pocket', label: '锦囊妙计', icon: Sparkles },
   { id: 'dictionary', label: '描法词典', icon: BookOpenText },
+  { id: 'semantic', label: '织意寻词', icon: WandSparkles },
 ];
 
 /**
@@ -98,7 +99,7 @@ export function AssistantPanel({
                         ),
                   )}
                 >
-                  <Icon className="size-3.5 shrink-0" aria-hidden />
+                  <Icon className="mewse-assistant-tab-icon size-3.5 shrink-0" aria-hidden />
                   <span>{tab.label}</span>
                 </button>
               );
@@ -120,7 +121,13 @@ export function AssistantPanel({
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col" role="tabpanel">
-        {activeTab === 'pocket' ? <PocketTab /> : <DictionaryTab />}
+        {activeTab === 'pocket' ? (
+          <PocketTab />
+        ) : activeTab === 'dictionary' ? (
+          <DictionaryTab />
+        ) : (
+          <SemanticTab />
+        )}
       </div>
 
       <AssistantConfirmModal />

@@ -1,0 +1,34 @@
+{
+  "name": "ci_unfiltered",
+  "idiom": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 8,
+    "drop_redirect": true,
+    "min_desc_len": 4
+  },
+  "ci_rules": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 4,
+    "cjk_only": true,
+    "drop_redirect": true,
+    "min_desc_len": 4,
+    "drop_encyclopedia": false
+  },
+  "jieba_align": {
+    "enabled": false,
+    "max_ci_count": 30000
+  },
+  "text_clean": {
+    "strip_citations": true,
+    "max_senses": 2,
+    "max_encode_chars": 120,
+    "include_word_in_encode": true
+  },
+  "ranking": {
+    "use_query_prefix": false,
+    "hybrid_lexical_weight": 0.08,
+    "freq_boost_weight": 0.02
+  }
+}

@@ -16,6 +16,7 @@ pub mod fonts;
 pub mod fs;
 pub mod journal;
 pub mod search;
+pub mod semantic;
 pub mod snapshot;
 pub mod stats;
 pub mod studio;

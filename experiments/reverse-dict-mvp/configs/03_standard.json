@@ -1,0 +1,43 @@
+{
+  "name": "filtered_standard",
+  "idiom": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 8,
+    "drop_redirect": true,
+    "min_desc_len": 4
+  },
+  "ci_rules": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 4,
+    "cjk_only": true,
+    "drop_redirect": true,
+    "min_desc_len": 4,
+    "drop_encyclopedia": true,
+    "encyclopedia_patterns": [
+      "古县名", "古地名", "古国名", "古官名", "古水名", "古山名",
+      "古州名", "古郡名", "古民族", "复姓", "星名", "植物名",
+      "动物名", "鸟名", "鱼名", "虫名", "草名", "木名", "药名", "书名"
+    ]
+  },
+  "jieba_align": {
+    "enabled": true,
+    "require_in_jieba": true,
+    "excluded_pos": ["nr", "nrfg", "nrt", "ns", "nt", "nz", "t", "m", "q", "u", "p", "c", "e", "y"],
+    "min_freq_default": 5,
+    "min_freq_noun": 50,
+    "max_ci_count": 30000
+  },
+  "text_clean": {
+    "strip_citations": true,
+    "max_senses": 2,
+    "max_encode_chars": 120,
+    "include_word_in_encode": true
+  },
+  "ranking": {
+    "use_query_prefix": false,
+    "hybrid_lexical_weight": 0.08,
+    "freq_boost_weight": 0.02
+  }
+}

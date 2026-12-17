@@ -11,6 +11,7 @@
 | 阶段一：设定台（Studio） | 世界书 · 人物卡与关系网 · 大纲与多时间线 · 正文轻联动 · 三端流转与云同步 | **已完成并验收** | 2026-12-01 |
 | 阶段二：手账与修稿辅助 | 专属主题右键菜单 · 右侧手账（批注/伏笔/灵感/体检）· 作者的话 · 草稿箱聚焦 · 设定改名与出场反查 | **已完成并验收** | 2026-12-03 |
 | 阶段三：写作辅助与个人素材沉淀 | 统一入口「写作辅助」· 锦囊（词语/句子/段落/灵感）· 书架每日一句 · 描法词典（内置可修改）· 据意查词占位 | **已完成并验收** | 2026-12-03 |
+| 阶段三增补：织意寻词 | 锦囊第三页签「织意寻词」· Level 1 外置离线包与懒加载 · 精确命中置顶释义（含拼音/出处）· 分组语义联想 | **已完成核心接入与编译验证** | 2026-12-11 |
 
 ---
 
@@ -359,3 +360,37 @@
 
 - pnpm typecheck：通过
 - pnpm test：25 个测试文件、123 项测试全部通过
+
+---
+
+## 「织意寻词」接入交付（2026-12-11）
+
+在「锦囊」既有的 `锦囊妙计` 与 `描法词典` 之上，正式落地 **「织意寻词」** 本地离线据意查词与精确释义能力，保持主安装包轻量与书库同步隔离。
+
+### 交付内容
+
+1. **升级 `MWRDIDX3` 索引与标准离线资源包**（`experiments/reverse-dict-mvp/src/corpus.rs`、`index.rs`）
+   - 成语词条增补 `pinyin` 与 `derivation`（自动清洗 `"无"` 为空串），索引头升级为 `MWRDIDX3`；
+   - 复用既有向量缓存生成 54,909 条词（26,012 成语 + 28,897 词语，44.10 MB `mewse-rdict.bin`），连同 `BAAI/bge-small-zh-v1.5`（`model.safetensors` / `config.json` / `tokenizer.json`）组成 4 文件离线资源包。
+2. **Rust 领域内核**（[`crates/mewse-core/src/semantic/`](../../crates/mewse-core/src/semantic/mod.rs)、[`config/app.rs`](../../crates/mewse-core/src/config/app.rs)）
+   - 在严格遵守 `#![forbid(unsafe_code)]` 与零 `unwrap()` 的前提下，通过 `candle`（`VarBuilder::from_buffered_safetensors`）+ `tokenizers` + `rayon` 实现纯安全本地 `BgeEncoder`、`SemanticIndex` 与 `SemanticCoordinator`；
+   - 实现双轨检索：输入恰好命中词库时返回置顶释义（词头、类别、成语拼音、释义、成语出处），并自动以 `core_desc` 单次编码展开分组联想（排除自身）；未命中时直接按 `成语` / `词语` 分组返回语义联想（MMR 多样性去重）；
+   - 实现轻量化头部校验 `inspect_index_header` 与目录导入 `import_pack`（支持扁平或嵌套布局、校验 `MWRDIDX3` 魔数后原子替换写入 Level 1 目录，并重置缓存引擎）；
+   - `AssistantPrefs::normalized` 扩展放行 `"semantic"` 页签记忆。
+3. **Tauri 桌面壳 IPC**（[`src-tauri/src/semantic_ipc.rs`](../../src-tauri/src/semantic_ipc.rs)、[`src-tauri/src/lib.rs`](../../src-tauri/src/lib.rs)）
+   - `AppState` 挂载指向 `<app_data_dir>/assets/reverse-dict` 的 `SemanticCoordinator`（冷启动零 IO，仅首次查询懒加载模型与索引）；
+   - 注册 `get_semantic_pack_status_cmd`、`import_semantic_pack_cmd`、`search_semantic_words_cmd`，全部下沉至 `spawn_blocking` 执行，未新增任何网络或任意 FS 权限。
+4. **前端界面与文档同步**（[`semantic-tab.tsx`](../../src/components/assistant/semantic-tab.tsx)、[`assistant-panel.tsx`](../../src/components/assistant/assistant-panel.tsx)、[`src/styles/app.css`](../../src/styles/app.css)、[`src/types/ipc.ts`](../../src/types/ipc.ts)、[`src/services/ipc.ts`](../../src/services/ipc.ts)、[`src/services/demo.ts`](../../src/services/demo.ts)、[`src/stores/assistant.ts`](../../src/stores/assistant.ts)）
+   - 「锦囊」面板接入第三个页签 **`织意寻词`**；在 `@container assistant (max-width: 370px)` 自动隐藏页签图标确保 320px 窄抽屉单行不挤压，宽弹窗下联想卡片 2 列排布、窄抽屉自动单列；
+   - 未安装资源包时引导经系统目录选择器「导入本地资源目录」；就绪态提供防 IME 组字回车误触发的单行检索框、置顶精确释义卡、分组联想卡与一键「复制」，适配全部 6 套护眼主题与专注模式；
+   - 同步更新 [`docs/V2文档/阶段三-需求分析.md`](阶段三-需求分析.md) 与 [`scripts/ui-check-v2-s3.mjs`](../../scripts/ui-check-v2-s3.mjs)。
+
+### 验证结果
+
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --target-dir target/semantic-verify --all-targets -- -D warnings`：零告警通过
+- `cargo test -p mewse-core --target-dir target/semantic-verify --lib --tests`：204 项单元测试（含 4 项 `semantic` 测试及真实离线包冒烟）+ 25 项磁盘集成测试全绿
+- `cargo build -p mewse --target-dir target/semantic-verify`：桌面主二进制编译链接通过（注：Windows GNU 下 `--lib` 单测宿主二进制因未嵌入 `tauri-winres` Common Controls v6 清单会在 `comctl32!TaskDialogIndirect` 报 `0xc0000139`）
+- `pnpm typecheck`：通过
+- `pnpm test`：25 个测试文件、122 项测试全部通过
+- `pnpm build`：2394 模块生产构建通过（7.07s）

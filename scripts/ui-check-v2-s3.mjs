@@ -4,7 +4,7 @@
  * 覆盖：
  * 1. 书架首页「每日一句」冷启动呈现、点击直达居中弹窗「锦囊 → 锦囊妙计（句子）」与高亮；
  * 2. 「锦囊」新增词语/句子/灵感、关键词检索、纯文本复制、删光句子后「每日一句」零占位隐藏；
- * 3. 工作台顶栏统一入口「锦囊」、展开为右侧推挤式抽屉（不遮挡正文）、严格无「据意查词」死按钮、页签切换与记忆；
+ * 3. 工作台顶栏统一入口「锦囊」、展开为右侧推挤式抽屉（不遮挡正文）、三页签（「锦囊妙计」「描法词典」「织意寻词」）切换与记忆及织意寻词精确释义/分组联想；
  * 4. 描法词典 28 条预置呈现、窄抽屉主从列表切换、关键词检索、编辑保存个人笔记、删除内置词条与「恢复预置缺失」不覆盖已改词条；
  * 5. 右侧抽屉开启时可直接向正文打字、与「手账」互斥切换、与「设定台」独立窗顺畅共存、拖拽调节抽屉宽度、右键菜单纯净无收录至锦囊、`F11`/`Esc` 专注模式精准还原；
  * 6. 六套护眼主题巡检与零控制台/运行时报错。
@@ -158,10 +158,26 @@ try {
     `document.querySelector('[data-assistant-tab="pocket"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('[data-pocket-cat="sentence"]')?.getAttribute('aria-selected') === 'true'`,
   );
   assert(sentenceTabActive, '直达锦囊且自动选中「句子」分类');
-  const placeholderLeak = await evalJs(
-    `Array.from(document.querySelectorAll('[data-assistant-panel="true"] button')).some((b) => b.textContent?.includes('据意查词'))`,
-  );
-  assert(!placeholderLeak, '界面严守无死按钮红线，不存在「据意查词」占位按钮');
+  const semanticTabOk = await evalJs(`(async () => {
+    const tab = document.querySelector('[data-assistant-tab="semantic"]');
+    if (!tab) return false;
+    tab.click();
+    await new Promise((r) => setTimeout(r, 200));
+    const input = document.querySelector('input[aria-label="织意寻词检索框"]');
+    if (!input) return false;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, '尽态极妍');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    document.querySelector('[data-semantic-search="true"]')?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    const exactOk = document.querySelector('[data-semantic-exact="尽态极妍"]') !== null;
+    const wordsOk = document.querySelectorAll('[data-semantic-word]').length >= 1;
+    document.querySelector('[data-assistant-tab="pocket"]')?.click();
+    await new Promise((r) => setTimeout(r, 150));
+    return exactOk && wordsOk;
+  })()`);
+  assert(semanticTabOk, '「织意寻词」页签可检索并置顶精确释义卡（含拼音出处）与分组联想');
   await shot('v2-s3-library-pocket.png');
 
   // 3. 在锦囊新增词语与灵感、检索并删除句子验证零占位隐藏

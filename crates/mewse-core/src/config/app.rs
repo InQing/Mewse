@@ -288,9 +288,9 @@ fn default_assistant_width() -> u32 {
     380
 }
 
-/// V2 阶段三「写作辅助」右侧抽屉与筛选偏好（Level 1 本机持久化）。
+/// V2 阶段三「锦囊（原写作辅助）」右侧抽屉与筛选偏好（Level 1 本机持久化）。
 ///
-/// `active_tab` 当前取 `"pocket"` | `"dictionary"`，后续扩展「据意查词」时可平滑增挂 `"semantic"`。
+/// `active_tab` 取值 `"pocket"` | `"dictionary"` | `"semantic"`。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AssistantPrefs {
@@ -322,7 +322,10 @@ impl AssistantPrefs {
     /// 钳位写作辅助抽屉偏好至安全区间，非法页签或分类回落默认值。
     pub fn normalized(mut self) -> Self {
         self.width = self.width.clamp(320, 560);
-        if !matches!(self.active_tab.as_str(), "pocket" | "dictionary") {
+        if !matches!(
+            self.active_tab.as_str(),
+            "pocket" | "dictionary" | "semantic"
+        ) {
             self.active_tab = default_assistant_tab();
         }
         if !matches!(
@@ -782,9 +785,11 @@ mod tests {
         assert_eq!(config.assistant_prefs.dict_category, "all");
 
         config.set_assistant_prefs(AssistantPrefs {
+            active_tab: "semantic".into(),
             width: 5000,
             ..config.assistant_prefs.clone()
         });
         assert_eq!(config.assistant_prefs.width, 560);
+        assert_eq!(config.assistant_prefs.active_tab, "semantic");
     }
 }

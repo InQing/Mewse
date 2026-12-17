@@ -28,6 +28,10 @@ import type {
   OccurrenceReport,
   RenameApplyResult,
   RenameSelection,
+  SemanticImportResult,
+  SemanticPackStatus,
+  SemanticSearchResult,
+  SemanticWordEntry,
   SnapshotKind,
   SnapshotMeta,
   SyncOverview,
@@ -1310,5 +1314,142 @@ export function demoApplyRename(
       snapshotId: `snap-demo-${docId}`,
     })),
     updatedDocs: [],
+  };
+}
+
+const DEMO_SEMANTIC_DICT: SemanticWordEntry[] = [
+  {
+    word: '尽态极妍',
+    kind: 'idiom',
+    pinyin: 'jìn tài jí yán',
+    explanation: '尽：极好；态：仪态；妍：美丽。容貌姿态美丽娇艳到极点。',
+    derivation: '唐·杜牧《阿房宫赋》：“一肌一容，尽态极妍。”',
+  },
+  {
+    word: '丰姿冶丽',
+    kind: 'idiom',
+    pinyin: 'fēng zī yě lì',
+    explanation: '容貌姿态艳丽迷人。',
+    derivation: '',
+  },
+  {
+    word: '百媚千娇',
+    kind: 'idiom',
+    pinyin: 'bǎi mèi qiān jiāo',
+    explanation: '形容女子姿态极其娇媚动人。',
+    derivation: '宋·张先《玉树后庭花》词：“一枝花好，百媚千娇。”',
+  },
+  {
+    word: '风姿绰约',
+    kind: 'idiom',
+    pinyin: 'fēng zī chuò yuē',
+    explanation: '风姿：风度姿态；绰约：女子姿态柔美。形容女子风韵姿态柔美动人。',
+    derivation: '',
+  },
+  {
+    word: '仪态万方',
+    kind: 'idiom',
+    pinyin: 'yí tài wàn fāng',
+    explanation: '形容容貌、姿态各方面都很美。',
+    derivation: '汉·张衡《同声歌》：“素女为我师，仪态盈万方。”',
+  },
+  {
+    word: '鲜艳夺目',
+    kind: 'idiom',
+    pinyin: 'xiān yàn duó mù',
+    explanation: '色彩鲜明艳丽，十分耀眼。',
+    derivation: '',
+  },
+  {
+    word: '漂亮',
+    kind: 'word',
+    pinyin: '',
+    explanation: '1. 鲜明；美丽；好看。 2. 精彩，出色。',
+    derivation: '',
+  },
+  {
+    word: '娇艳',
+    kind: 'word',
+    pinyin: '',
+    explanation: '娇媚艳丽，多形容花朵或女子容颜。',
+    derivation: '',
+  },
+  {
+    word: '清丽',
+    kind: 'word',
+    pinyin: '',
+    explanation: '清秀美丽；清新鲜明。',
+    derivation: '',
+  },
+  {
+    word: '萧瑟',
+    kind: 'word',
+    pinyin: '',
+    explanation: '形容风吹树木的声音，也形容秋景或心境冷清凄凉。',
+    derivation: '',
+  },
+  {
+    word: '清辉',
+    kind: 'word',
+    pinyin: '',
+    explanation: '清朗的光辉，多指月光。',
+    derivation: '',
+  },
+  {
+    word: '万籁俱寂',
+    kind: 'idiom',
+    pinyin: 'wàn lài jù jì',
+    explanation: '形容周围环境非常安静，一点儿声响都没有。',
+    derivation: '唐·常建《题破山寺后禅院》诗：“万籁此俱寂，但余钟磬音。”',
+  },
+];
+
+export function demoSemanticPackStatus(): SemanticPackStatus {
+  return {
+    ready: true,
+    loaded: true,
+    packDir: 'demo://assets/reverse-dict',
+    entryCount: 54909,
+    idiomCount: 26012,
+    wordCount: 28897,
+    missingFiles: [],
+    error: null,
+  };
+}
+
+export function demoImportSemanticPack(): SemanticImportResult {
+  return {
+    status: demoSemanticPackStatus(),
+    importedFiles: ['mewse-rdict.bin', 'model.safetensors', 'config.json', 'tokenizer.json'],
+  };
+}
+
+export function demoSearchSemanticWords(query: string, perGroup = 10): SemanticSearchResult {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { query: '', exactMatch: null, idioms: [], words: [], elapsedMs: 0 };
+  }
+
+  const exactMatch = DEMO_SEMANTIC_DICT.find((item) => item.word === trimmed) ?? null;
+  const excludeWord = exactMatch?.word;
+
+  const isAutumnOrWind = /秋|风|凉|凄|萧/.test(trimmed);
+  const isQuiet = /静|声|夜|悄/.test(trimmed);
+  const pool = DEMO_SEMANTIC_DICT.filter((item) => {
+    if (item.word === excludeWord) return false;
+    if (isAutumnOrWind) return item.word === '萧瑟' || item.word === '清辉';
+    if (isQuiet) return item.word === '万籁俱寂' || item.word === '清辉' || item.word === '萧瑟';
+    return item.word !== '万籁俱寂';
+  });
+
+  const idioms = pool.filter((i) => i.kind === 'idiom').slice(0, perGroup);
+  const words = pool.filter((i) => i.kind === 'word').slice(0, perGroup);
+
+  return {
+    query: trimmed,
+    exactMatch,
+    idioms,
+    words,
+    elapsedMs: 18,
   };
 }

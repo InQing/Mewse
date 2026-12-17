@@ -1,0 +1,54 @@
+{
+  "name": "v2_inspiration",
+  "idiom": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 8,
+    "drop_redirect": true,
+    "drop_variant": true,
+    "min_desc_len": 4,
+    "unseen_freq": 5
+  },
+  "ci_rules": {
+    "enabled": true,
+    "min_len": 2,
+    "max_len": 4,
+    "cjk_only": true,
+    "drop_redirect": true,
+    "min_desc_len": 4,
+    "drop_encyclopedia": true
+  },
+  "jieba_align": {
+    "enabled": true,
+    "require_in_jieba": true,
+    "excluded_pos": ["ns", "nt", "t", "m", "q", "u", "p", "c", "e", "y"],
+    "min_freq_default": 5,
+    "min_freq_noun": 50,
+    "max_ci_count": 30000
+  },
+  "literary_rescue": {
+    "enabled": true,
+    "common_char_top_n": 3500,
+    "require_common_chars": true,
+    "max_rescued": 12000
+  },
+  "text_clean": {
+    "strip_citations": true,
+    "strip_gloss_prefix": true,
+    "max_senses": 2,
+    "max_encode_chars": 140,
+    "include_word_in_encode": false
+  },
+  "ranking": {
+    "use_query_prefix": true,
+    "hybrid_lexical_weight": 0.06,
+    "freq_boost_weight": 0.04,
+    "word_lookup_expand": true,
+    "exclude_self": true,
+    "diversity_enabled": true,
+    "max_shared_chars": 2,
+    "char_overlap_penalty": 0.10,
+    "mmr_lambda": 0.85,
+    "min_vec_score": 0.50
+  }
+}

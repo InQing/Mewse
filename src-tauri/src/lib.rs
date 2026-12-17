@@ -4,6 +4,7 @@ mod assistant_ipc;
 mod editor_ipc;
 mod ipc;
 mod journal_ipc;
+mod semantic_ipc;
 mod snapshot_ipc;
 mod studio_ipc;
 mod sync_ipc;
@@ -21,6 +22,7 @@ use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
 use mewse_core::fs::echo_guard::normalize_watch_path;
 use mewse_core::journal::JournalCoordinator;
+use mewse_core::semantic::SemanticCoordinator;
 use mewse_core::studio::StudioCoordinator;
 use mewse_core::sync::{build_cached_overview, SyncCoordinator, SyncOverview};
 use mewse_core::watcher::{ActiveBookWatcher, WatcherFsEventKind};
@@ -91,6 +93,7 @@ pub struct AppState {
     studio_coordinator: Arc<StudioCoordinator>,
     journal_coordinator: Arc<JournalCoordinator>,
     assistant_coordinator: Arc<AssistantCoordinator>,
+    semantic_coordinator: Arc<SemanticCoordinator>,
     studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
     pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
     studio_close_allowed: Arc<AtomicBool>,
@@ -105,6 +108,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(app_data_dir: PathBuf, config: AppConfig) -> Self {
+        let semantic_pack_dir = app_data_dir.join("assets").join("reverse-dict");
         Self {
             app_data_dir,
             config: Mutex::new(config),
@@ -113,6 +117,7 @@ impl AppState {
             studio_coordinator: Arc::new(StudioCoordinator::new()),
             journal_coordinator: Arc::new(JournalCoordinator::new()),
             assistant_coordinator: Arc::new(AssistantCoordinator::new()),
+            semantic_coordinator: Arc::new(SemanticCoordinator::new(semantic_pack_dir)),
             studio_window_ctx: Mutex::new(None),
             pending_studio_nav: Mutex::new(None),
             studio_close_allowed: Arc::new(AtomicBool::new(false)),
@@ -166,6 +171,10 @@ impl AppState {
 
     pub fn assistant_coordinator(&self) -> Arc<AssistantCoordinator> {
         self.assistant_coordinator.clone()
+    }
+
+    pub fn semantic_coordinator(&self) -> Arc<SemanticCoordinator> {
+        self.semantic_coordinator.clone()
     }
 
     pub fn studio_window_context(&self) -> Option<studio_ipc::StudioWindowContext> {
@@ -611,6 +620,9 @@ pub fn run() {
             assistant_ipc::delete_tech_entry_cmd,
             assistant_ipc::restore_preset_techniques_cmd,
             assistant_ipc::update_assistant_prefs_cmd,
+            semantic_ipc::get_semantic_pack_status_cmd,
+            semantic_ipc::import_semantic_pack_cmd,
+            semantic_ipc::search_semantic_words_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

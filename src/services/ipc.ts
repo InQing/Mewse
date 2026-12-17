@@ -77,6 +77,9 @@ import type {
   SaveDocumentResult,
   SearchDirtyOverride,
   SearchMatch,
+  SemanticImportResult,
+  SemanticPackStatus,
+  SemanticSearchResult,
   SnapshotDiff,
   SnapshotMeta,
   SnapshotPayload,
@@ -1126,6 +1129,15 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       }
       return { ...DEMO_CONFIG, assistantPrefs: prefs } as T;
     }
+    case 'get_semantic_pack_status_cmd':
+      return demo.demoSemanticPackStatus() as T;
+    case 'import_semantic_pack_cmd':
+      return demo.demoImportSemanticPack() as T;
+    case 'search_semantic_words_cmd':
+      return demo.demoSearchSemanticWords(
+        String(args?.query ?? ''),
+        typeof args?.perGroup === 'number' ? args.perGroup : 10,
+      ) as T;
     default:
       throw new Error(`预览模式暂不支持命令：${command}`);
   }
@@ -2118,6 +2130,19 @@ export async function listenAssistantSyncReloaded(handler: () => void): Promise<
     handler();
   });
 }
+
+/* -------------------------- 织意寻词（本地语义检词） -------------------------- */
+
+export const getSemanticPackStatus = (): Promise<SemanticPackStatus> =>
+  call('get_semantic_pack_status_cmd');
+
+export const importSemanticPack = (sourceDir: string): Promise<SemanticImportResult> =>
+  call('import_semantic_pack_cmd', { sourceDir });
+
+export const searchSemanticWords = (
+  query: string,
+  perGroup = 10,
+): Promise<SemanticSearchResult> => call('search_semantic_words_cmd', { query, perGroup });
 
 /* --------------------- 主窗口原生标题栏（专注模式） --------------------- */
 

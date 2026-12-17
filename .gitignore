@@ -45,3 +45,7 @@ src-tauri/target/
 shots/
 .taste-skill/
 target/cl-tmp/
+
+# 离线据意查词 MVP 实验产物（大模型/词库/缓存索引/独立 target）
+experiments/reverse-dict-mvp/assets/
+experiments/reverse-dict-mvp/target/

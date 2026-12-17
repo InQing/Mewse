@@ -1343,8 +1343,8 @@ export interface RenameApplyResult {
 
 /* --------------------- V2 阶段三：锦囊（Assistant） --------------------- */
 
-/** 锦囊功能页签；后期开发本地 Embedding「据意查词」时可扩展 `'semantic'`。 */
-export type AssistantTab = 'pocket' | 'dictionary';
+/** 锦囊功能页签：`pocket`（锦囊妙计）| `dictionary`（描法词典）| `semantic`（织意寻词）。 */
+export type AssistantTab = 'pocket' | 'dictionary' | 'semantic';
 
 export type PocketCategory = 'word' | 'sentence' | 'paragraph' | 'idea';
 export type PocketCategoryFilter = 'all' | PocketCategory;
@@ -1413,4 +1413,36 @@ export interface RestorePresetsResult {
   restoredCategories: number;
   restoredEntries: number;
   changedRelPaths: string[];
+}
+
+export interface SemanticPackStatus {
+  ready: boolean;
+  loaded: boolean;
+  packDir: string;
+  entryCount: number | null;
+  idiomCount: number | null;
+  wordCount: number | null;
+  missingFiles: string[];
+  error: string | null;
+}
+
+export interface SemanticWordEntry {
+  word: string;
+  kind: 'idiom' | 'word' | string;
+  pinyin: string;
+  explanation: string;
+  derivation: string;
+}
+
+export interface SemanticSearchResult {
+  query: string;
+  exactMatch: SemanticWordEntry | null;
+  idioms: SemanticWordEntry[];
+  words: SemanticWordEntry[];
+  elapsedMs: number;
+}
+
+export interface SemanticImportResult {
+  status: SemanticPackStatus;
+  importedFiles: string[];
 }

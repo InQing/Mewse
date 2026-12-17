@@ -73,8 +73,13 @@ export function normalizeAssistantPrefs(raw?: Partial<AssistantPrefs> | null): A
     ASSISTANT_MIN_WIDTH,
     Math.min(ASSISTANT_MAX_WIDTH, Math.round(base.width || ASSISTANT_DEFAULT_WIDTH)),
   );
-  // 页签校验，预留后续新增 'semantic'
-  const activeTab: AssistantTab = base.activeTab === 'dictionary' ? 'dictionary' : 'pocket';
+  // 页签校验
+  const activeTab: AssistantTab =
+    base.activeTab === 'dictionary'
+      ? 'dictionary'
+      : base.activeTab === 'semantic'
+        ? 'semantic'
+        : 'pocket';
   const pocketCategory: PocketCategoryFilter =
     base.pocketCategory === 'word' ||
     base.pocketCategory === 'sentence' ||
