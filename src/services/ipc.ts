@@ -77,6 +77,7 @@ import type {
   SaveDocumentResult,
   SearchDirtyOverride,
   SearchMatch,
+  SemanticDownloadProgress,
   SemanticImportResult,
   SemanticPackStatus,
   SemanticSearchResult,
@@ -1133,6 +1134,10 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       return demo.demoSemanticPackStatus() as T;
     case 'import_semantic_pack_cmd':
       return demo.demoImportSemanticPack() as T;
+    case 'download_semantic_pack_cmd':
+      return demo.demoImportSemanticPack() as T;
+    case 'cancel_semantic_pack_download_cmd':
+      return undefined as T;
     case 'search_semantic_words_cmd':
       return demo.demoSearchSemanticWords(
         String(args?.query ?? ''),
@@ -2138,6 +2143,21 @@ export const getSemanticPackStatus = (): Promise<SemanticPackStatus> =>
 
 export const importSemanticPack = (sourceDir: string): Promise<SemanticImportResult> =>
   call('import_semantic_pack_cmd', { sourceDir });
+
+export const downloadSemanticPack = (): Promise<SemanticImportResult> =>
+  call('download_semantic_pack_cmd');
+
+export const cancelSemanticPackDownload = (): Promise<void> =>
+  call('cancel_semantic_pack_download_cmd');
+
+export async function listenSemanticDownloadProgress(
+  handler: (progress: SemanticDownloadProgress) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<SemanticDownloadProgress>('semantic:download-progress', (event) => {
+    handler(event.payload);
+  });
+}
 
 export const searchSemanticWords = (
   query: string,

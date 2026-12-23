@@ -1446,3 +1446,12 @@ export interface SemanticImportResult {
   status: SemanticPackStatus;
   importedFiles: string[];
 }
+
+export interface SemanticDownloadProgress {
+  stage: 'downloading' | 'verifying' | 'extracting' | 'done' | 'cancelled' | string;
+  sourceLabel: string;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  percent: number;
+  message: string;
+}

@@ -4,13 +4,16 @@
 //! - 首次检索时懒加载模型与索引，冷启动零性能开销；
 //! - 全链路遵守 `#![forbid(unsafe_code)]`，禁用 `unwrap()`。
 
+pub mod download;
 pub mod encoder;
 pub mod index;
 pub mod service;
 pub mod types;
 
+pub use download::{SemanticDownloadSource, SEMANTIC_PACK_SOURCES};
 pub use service::SemanticCoordinator;
 pub use types::{
-    SemanticImportResult, SemanticPackStatus, SemanticSearchResult, SemanticWordEntry,
-    SEMANTIC_INDEX_FILE, SEMANTIC_PACK_FILES,
+    SemanticDownloadProgress, SemanticImportResult, SemanticPackStatus, SemanticSearchResult,
+    SemanticWordEntry, SEMANTIC_INDEX_FILE, SEMANTIC_PACK_EXPECTED_BYTES, SEMANTIC_PACK_FILES,
+    SEMANTIC_PACK_ZIP_SHA256,
 };

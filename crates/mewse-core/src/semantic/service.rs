@@ -3,14 +3,18 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::error::{io_err, MewseError, Result};
+use crate::semantic::download::{
+    download_and_extract_pack, SemanticDownloadSource, SEMANTIC_PACK_SOURCES,
+};
 use crate::semantic::encoder::BgeEncoder;
 use crate::semantic::index::{inspect_index_header, SemanticIndex};
 use crate::semantic::types::{
-    SemanticImportResult, SemanticPackStatus, SemanticSearchResult, SEMANTIC_INDEX_FILE,
-    SEMANTIC_PACK_FILES,
+    SemanticDownloadProgress, SemanticImportResult, SemanticPackStatus, SemanticSearchResult,
+    SEMANTIC_INDEX_FILE, SEMANTIC_PACK_FILES, SEMANTIC_PACK_ZIP_SHA256,
 };
 
 struct LoadedEngine {
@@ -18,11 +22,21 @@ struct LoadedEngine {
     index: SemanticIndex,
 }
 
+struct ActiveDownloadGuard(Arc<AtomicBool>);
+
+impl Drop for ActiveDownloadGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 /// 织意寻词后端服务协调器，挂载于桌面端全局状态（冷启动零磁盘/模型加载）。
 pub struct SemanticCoordinator {
     pack_dir: PathBuf,
     engine: Mutex<Option<Arc<LoadedEngine>>>,
     op_lock: Mutex<()>,
+    downloading: Arc<AtomicBool>,
+    download_cancel: Arc<AtomicBool>,
 }
 
 impl SemanticCoordinator {
@@ -32,6 +46,8 @@ impl SemanticCoordinator {
             pack_dir,
             engine: Mutex::new(None),
             op_lock: Mutex::new(()),
+            downloading: Arc::new(AtomicBool::new(false)),
+            download_cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -131,6 +147,65 @@ impl SemanticCoordinator {
             copy_file_atomic(&src_path, &dst_path)?;
             imported_files.push(target_name.to_string());
         }
+
+        if let Ok(mut eng_guard) = self.engine.lock() {
+            *eng_guard = None;
+        }
+
+        Ok(SemanticImportResult {
+            status: self.status(),
+            imported_files,
+        })
+    }
+
+    /// 请求取消当前正在进行的远端离线词库下载。
+    pub fn cancel_download(&self) {
+        self.download_cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// 从内置有序远端源下载、校验 SHA-256 并自动解压安装离线词库包。
+    pub fn download_pack<F>(&self, on_progress: F) -> Result<SemanticImportResult>
+    where
+        F: FnMut(SemanticDownloadProgress),
+    {
+        self.download_pack_from_sources(
+            SEMANTIC_PACK_SOURCES,
+            Some(SEMANTIC_PACK_ZIP_SHA256),
+            on_progress,
+        )
+    }
+
+    pub(crate) fn download_pack_from_sources<F>(
+        &self,
+        sources: &[SemanticDownloadSource],
+        expected_sha256: Option<&str>,
+        on_progress: F,
+    ) -> Result<SemanticImportResult>
+    where
+        F: FnMut(SemanticDownloadProgress),
+    {
+        if self
+            .downloading
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err(MewseError::internal_io("离线词库正在下载中，请稍候"));
+        }
+        self.download_cancel.store(false, Ordering::SeqCst);
+        let _active_guard = ActiveDownloadGuard(Arc::clone(&self.downloading));
+
+        let _guard = self
+            .op_lock
+            .lock()
+            .map_err(|_| MewseError::internal_io("资源包下载锁不可用"))?;
+
+        let imported_files = download_and_extract_pack(
+            &self.pack_dir,
+            sources,
+            expected_sha256,
+            &self.download_cancel,
+            on_progress,
+        )?;
 
         if let Ok(mut eng_guard) = self.engine.lock() {
             *eng_guard = None;

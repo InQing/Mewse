@@ -394,3 +394,33 @@
 - `pnpm typecheck`：通过
 - `pnpm test`：25 个测试文件、122 项测试全部通过
 - `pnpm build`：2394 模块生产构建通过（7.07s）
+
+---
+
+## 「织意寻词」远端一键下载与极简未安装页（2026-12-23）
+
+在既有本地导入基础上，新增从 GitHub Release（`reverse-dict-v1`）一键拉取、强制 SHA-256 校验、防穿越安全解压并原子安装的能力；前端保持零网络权限，未安装卡片收敛为单主按钮 + 极轻文字兜底。
+
+### 交付内容
+
+1. **Rust 远端下载与安全解压内核**（[`crates/mewse-core/src/semantic/download.rs`](../../crates/mewse-core/src/semantic/download.rs)、[`types.rs`](../../crates/mewse-core/src/semantic/types.rs)、[`service.rs`](../../crates/mewse-core/src/semantic/service.rs)）
+   - 基于 `reqwest`（`native-tls` + `system-proxy` + `blocking`，Windows 原生 Schannel TLS 与系统代理自动感知）和 `zip`（`deflate`），严格遵守 `#![forbid(unsafe_code)]` 与零 `unwrap()`；
+   - 预置有序多源列表 `SEMANTIC_PACK_SOURCES`（首项指向 `https://github.com/InQing/Mewse/releases/download/reverse-dict-v1/mewse-reverse-dict-v1.zip`，预留后续追加 ModelScope 等国内源）；
+   - 流式写入临时文件并增量计算 SHA-256（比对 `SEMANTIC_PACK_ZIP_SHA256`），支持实时进度上报（`downloading` / `verifying` / `extracting` / `done` / `cancelled`）与取消清理；
+   - 解压严格按 `SEMANTIC_PACK_FILES` basename 白名单提取（防 Zip Slip）并限制单文件 200 MiB，校验 `MWRDIDX3` 魔数后原子替换至 Level 1 应用数据目录；
+   - 新增 4 项基于本地 `TcpListener` 的零外网单测（正常下载解压进度、SHA-256 失配拦截、多源 500 故障回退、取消中断与临时文件清理）。
+2. **Tauri 桌面壳 IPC**（[`src-tauri/src/semantic_ipc.rs`](../../src-tauri/src/semantic_ipc.rs)、[`src-tauri/src/lib.rs`](../../src-tauri/src/lib.rs)）
+   - 新增 `download_semantic_pack_cmd`（经 `semantic:download-progress` 事件推送进度）与 `cancel_semantic_pack_download_cmd`，`capabilities/default.json` 保持零前端网络权限。
+3. **前端极简未安装页与文档同步**（[`semantic-tab.tsx`](../../src/components/assistant/semantic-tab.tsx)、[`src/types/ipc.ts`](../../src/types/ipc.ts)、[`src/services/ipc.ts`](../../src/services/ipc.ts)、[`docs/V2文档/阶段三-需求分析.md`](阶段三-需求分析.md)）
+   - 未安装卡片只保留单一主按钮「下载离线词库（约 78 MB）」与底部极淡文字入口「从本地目录导入」；下载中切换为平滑进度条、单行阶段文案与「取消」按钮；
+   - 完成后无缝切入检索页并刷新状态。
+
+### 验证结果
+
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --target-dir target/semantic-verify --all-targets -- -D warnings`：零告警通过
+- `cargo test -p mewse-core --target-dir target/semantic-verify --lib --tests`：208 项单元测试（含 8 项 `semantic` 测试与真实离线包冒烟）+ 25 项磁盘集成测试全通过
+- `cargo build -p mewse --target-dir target/semantic-verify`：桌面主二进制编译链接通过
+- `pnpm typecheck`：通过
+- `pnpm test`：25 个测试文件、122 项测试全部通过
+- `pnpm build`：2394 模块生产构建通过（9.46s）

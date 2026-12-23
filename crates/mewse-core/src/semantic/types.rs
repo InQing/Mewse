@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 /// 索引二进制文件名（格式：`MWRDIDX3`）。
 pub const SEMANTIC_INDEX_FILE: &str = "mewse-rdict.bin";
 
+/// 离线资源包 v1 标准压缩包期望 SHA-256（来自 Release `reverse-dict-v1`）。
+pub const SEMANTIC_PACK_ZIP_SHA256: &str =
+    "9075a6fe560f41744ebc4019894353f876d85216b8a858b4ae8e704fdbffc6e4";
+
+/// 离线资源包 v1 标准压缩包字节数（用于兜底进度计算）。
+pub const SEMANTIC_PACK_EXPECTED_BYTES: u64 = 82_125_204;
+
 /// 离线资源包必须包含的 4 个标准文件。
 pub const SEMANTIC_PACK_FILES: [&str; 4] = [
     SEMANTIC_INDEX_FILE,
@@ -62,4 +69,17 @@ pub struct SemanticSearchResult {
 pub struct SemanticImportResult {
     pub status: SemanticPackStatus,
     pub imported_files: Vec<String>,
+}
+
+/// 远端下载、校验与解压安装期间上报的实时进度载荷。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SemanticDownloadProgress {
+    /// 阶段：`"downloading"` | `"verifying"` | `"extracting"` | `"done"` | `"cancelled"`。
+    pub stage: String,
+    pub source_label: String,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub percent: u8,
+    pub message: String,
 }

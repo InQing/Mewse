@@ -622,6 +622,8 @@ pub fn run() {
             assistant_ipc::update_assistant_prefs_cmd,
             semantic_ipc::get_semantic_pack_status_cmd,
             semantic_ipc::import_semantic_pack_cmd,
+            semantic_ipc::download_semantic_pack_cmd,
+            semantic_ipc::cancel_semantic_pack_download_cmd,
             semantic_ipc::search_semantic_words_cmd,
         ])
         .run(tauri::generate_context!())

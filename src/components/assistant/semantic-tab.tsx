@@ -1,17 +1,21 @@
-import { Check, Copy, FolderOpen, Loader2, Search, X } from 'lucide-react';
+import { Check, Copy, Download, Loader2, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import {
+  cancelSemanticPackDownload,
+  downloadSemanticPack,
   getSemanticPackStatus,
   importSemanticPack,
+  listenSemanticDownloadProgress,
   pickDirectory,
   searchSemanticWords,
 } from '@/services/ipc';
 import { toast } from '@/stores';
 import {
   describeError,
+  type SemanticDownloadProgress,
   type SemanticPackStatus,
   type SemanticSearchResult,
   type SemanticWordEntry,
@@ -137,6 +141,8 @@ export function SemanticTab() {
   const [packStatus, setPackStatus] = useState<SemanticPackStatus | null>(null);
   const [checkingPack, setCheckingPack] = useState(true);
   const [importing, setImporting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<SemanticDownloadProgress | null>(null);
 
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -161,12 +167,58 @@ export function SemanticTab() {
 
   useEffect(() => {
     void refreshStatus();
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listenSemanticDownloadProgress((progress) => {
+      if (!disposed) {
+        setDownloadProgress(progress);
+      }
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
     return () => {
+      disposed = true;
+      if (unlisten) unlisten();
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
     };
   }, [refreshStatus]);
+
+  const handleDownloadPack = async () => {
+    setErrorMsg(null);
+    setDownloading(true);
+    setDownloadProgress({
+      stage: 'downloading',
+      sourceLabel: 'GitHub Releases',
+      downloadedBytes: 0,
+      totalBytes: null,
+      percent: 0,
+      message: '正在连接下载源…',
+    });
+    try {
+      const res = await downloadSemanticPack();
+      setPackStatus(res.status);
+      setDownloadProgress(null);
+      toast('离线词库已就绪', 'success');
+    } catch (err) {
+      const msg = describeError(err);
+      setDownloadProgress(null);
+      if (msg.includes('已取消下载')) {
+        toast('已取消下载', 'info');
+      } else {
+        setErrorMsg(msg);
+        toast(msg, 'danger');
+      }
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleCancelDownload = () => {
+    void cancelSemanticPackDownload();
+  };
 
   const handleImportPack = async () => {
     setErrorMsg(null);
@@ -242,59 +294,83 @@ export function SemanticTab() {
   }
 
   if (!packStatus?.ready) {
+    const canCancel = downloading && downloadProgress?.stage === 'downloading';
+    const pct = Math.max(0, Math.min(100, downloadProgress?.percent ?? 0));
     return (
       <div className="mewse-assistant-pad flex flex-1 flex-col items-center justify-center bg-[var(--paper)] py-10">
-        <div className="w-full max-w-[420px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-5 text-center shadow-[var(--shadow-card)]">
+        <div className="w-full max-w-[360px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-6 text-center shadow-[var(--shadow-card)]">
           <h3 className="m-0 font-serif text-[16px] font-medium text-[var(--ink)]">
-            离线词库未安装
+            {downloading ? '正在安装离线词库' : '离线词库未安装'}
           </h3>
 
-          {packStatus && packStatus.missingFiles.length > 0 ? (
-            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-              {packStatus.missingFiles.map((file) => (
-                <code
-                  key={file}
-                  className="rounded bg-[var(--sidebar)] px-1.5 py-0.5 text-[11px] text-[var(--muted)]"
+          {downloading ? (
+            <div className="mt-4 space-y-2.5">
+              <div
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={pct}
+                className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--sidebar)]"
+              >
+                <div
+                  className="h-full rounded-full bg-[var(--p-action)] transition-[width] duration-150"
+                  style={{ width: `${Math.max(4, pct)}%` }}
+                />
+              </div>
+              <p className="m-0 text-[12px] text-[var(--muted)]">
+                {downloadProgress?.message ?? '正在连接下载源…'}
+              </p>
+              <div className="pt-1">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-semantic-cancel="true"
+                  onClick={handleCancelDownload}
+                  disabled={!canCancel}
                 >
-                  {file}
-                </code>
-              ))}
+                  取消
+                </Button>
+              </div>
             </div>
-          ) : null}
+          ) : (
+            <>
+              {packStatus?.error ? (
+                <p role="alert" className="mt-3 mb-0 text-[12px] text-[var(--danger)]">
+                  {packStatus.error}
+                </p>
+              ) : null}
 
-          {packStatus?.error ? (
-            <p role="alert" className="mt-3 mb-0 text-[12px] text-[var(--danger)]">
-              {packStatus.error}
-            </p>
-          ) : null}
+              {errorMsg ? (
+                <p role="alert" className="mt-3 mb-0 text-[12px] text-[var(--danger)]">
+                  {errorMsg}
+                </p>
+              ) : null}
 
-          {errorMsg ? (
-            <p role="alert" className="mt-3 mb-0 text-[12px] text-[var(--danger)]">
-              {errorMsg}
-            </p>
-          ) : null}
+              <div className="mt-5 flex flex-col items-center gap-2.5">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-semantic-download="true"
+                  onClick={() => void handleDownloadPack()}
+                  disabled={importing}
+                  className="h-9 px-4 text-[13px]"
+                >
+                  <Download className="size-3.5" aria-hidden />
+                  <span>下载离线词库（约 78 MB）</span>
+                </Button>
 
-          <div className="mt-4 flex justify-center">
-            <Button
-              variant="primary"
-              size="sm"
-              data-semantic-import="true"
-              onClick={() => void handleImportPack()}
-              disabled={importing}
-            >
-              {importing ? (
-                <>
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  <span>正在校验并导入…</span>
-                </>
-              ) : (
-                <>
-                  <FolderOpen className="size-3.5" aria-hidden />
-                  <span>导入本地资源目录</span>
-                </>
-              )}
-            </Button>
-          </div>
+                <button
+                  type="button"
+                  data-semantic-import="true"
+                  onClick={() => void handleImportPack()}
+                  disabled={importing}
+                  className="border-0 bg-transparent px-2 py-1 text-[12px] text-[var(--muted)] transition-colors hover:text-[var(--ink)] disabled:opacity-50"
+                >
+                  {importing ? '正在校验并导入…' : '从本地目录导入'}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
