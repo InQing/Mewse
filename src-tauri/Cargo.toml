@@ -3,7 +3,7 @@ name = "mewse"
 description = "Mewse（喵织梦）本地优先写作桌面应用"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
 rust-version.workspace = true
 
 [lib]

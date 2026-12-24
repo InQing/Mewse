@@ -171,4 +171,4 @@ cargo clippy --workspace --all-targets         # Rust 静态检查
 
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`）发布。除协议第 2 条明示排除的实体（Anthropic 及其关联方与相关系统）外，任何人均可按 MIT 同等宽松条款自由使用、修改、分发与商用。
