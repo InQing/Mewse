@@ -16,6 +16,9 @@ use mewse_core::config::app::{AppConfig, AssistantPrefs};
 use mewse_core::error::MewseError;
 use mewse_core::stats::today_date_key;
 
+use serde::Serialize;
+use tauri::Emitter;
+
 use crate::ipc::IpcResult;
 use crate::{schedule_slow_sync, AppState};
 
@@ -23,13 +26,24 @@ fn join_err(err: tauri::Error) -> MewseError {
     MewseError::internal_io(format!("后台任务执行失败：{err}"))
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssistantDataUpdatedPayload {
+    workspace_path: String,
+    source_window: String,
+    data: AssistantData,
+}
+
 fn finish_mutation(
     app: &tauri::AppHandle,
     state: &AppState,
-    workspace_root: PathBuf,
+    workspace_path: &str,
+    source_window: &str,
+    data: &AssistantData,
     changed_rel_paths: Vec<String>,
     deleted_rel_paths: Vec<String>,
 ) {
+    let workspace_root = PathBuf::from(workspace_path);
     let sync_coord = state.sync_coordinator();
     if !changed_rel_paths.is_empty() {
         sync_coord.record_local_changes(&workspace_root, changed_rel_paths);
@@ -38,6 +52,14 @@ fn finish_mutation(
         sync_coord.record_intentional_delete(&workspace_root, del_rel, None);
     }
     schedule_slow_sync(app, state, workspace_root);
+    let _ = app.emit(
+        "assistant:data-updated",
+        AssistantDataUpdatedPayload {
+            workspace_path: workspace_path.to_string(),
+            source_window: source_window.to_string(),
+            data: data.clone(),
+        },
+    );
 }
 
 /// 读取书库级「写作辅助」完整数据（惰性读取确定性种子，不污染旧书库）。
@@ -75,12 +97,12 @@ pub async fn get_daily_quote_cmd(
 #[tauri::command]
 pub async fn upsert_pocket_entry_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     entry: PocketEntry,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -92,7 +114,9 @@ pub async fn upsert_pocket_entry_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -103,12 +127,12 @@ pub async fn upsert_pocket_entry_cmd(
 #[tauri::command]
 pub async fn delete_pocket_entry_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     entry_id: String,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -120,7 +144,9 @@ pub async fn delete_pocket_entry_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -131,12 +157,12 @@ pub async fn delete_pocket_entry_cmd(
 #[tauri::command]
 pub async fn save_tech_categories_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     categories: Vec<TechniqueCategory>,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -148,7 +174,9 @@ pub async fn save_tech_categories_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -159,13 +187,13 @@ pub async fn save_tech_categories_cmd(
 #[tauri::command]
 pub async fn delete_tech_category_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     category_id: String,
     strategy: DeleteTechCategoryStrategy,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -183,7 +211,9 @@ pub async fn delete_tech_category_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -194,12 +224,12 @@ pub async fn delete_tech_category_cmd(
 #[tauri::command]
 pub async fn upsert_tech_entry_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     entry: TechniqueEntry,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -211,7 +241,9 @@ pub async fn upsert_tech_entry_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -222,12 +254,12 @@ pub async fn upsert_tech_entry_cmd(
 #[tauri::command]
 pub async fn delete_tech_entry_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     entry_id: String,
 ) -> IpcResult<AssistantData> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -239,7 +271,9 @@ pub async fn delete_tech_entry_cmd(
     finish_mutation(
         &app,
         state.inner(),
-        root_for_sync,
+        &workspace_path,
+        window.label(),
+        &outcome.data,
         outcome.changed_rel_paths,
         outcome.deleted_rel_paths,
     );
@@ -250,11 +284,11 @@ pub async fn delete_tech_entry_cmd(
 #[tauri::command]
 pub async fn restore_preset_techniques_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
 ) -> IpcResult<RestorePresetsResult> {
     let root = PathBuf::from(&workspace_path);
-    let root_for_sync = root.clone();
     let coord = state.assistant_coordinator();
     let echo = state.save_coordinator().echo_guard();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -267,7 +301,9 @@ pub async fn restore_preset_techniques_cmd(
         finish_mutation(
             &app,
             state.inner(),
-            root_for_sync,
+            &workspace_path,
+            window.label(),
+            &result.data,
             result.changed_rel_paths.clone(),
             Vec::new(),
         );
@@ -275,9 +311,10 @@ pub async fn restore_preset_techniques_cmd(
     Ok(result)
 }
 
-/// 持久化写作辅助右侧抽屉与页签偏好到 Level 1 全局配置。
+/// 持久化锦囊窗口与页签偏好到 Level 1 全局配置并跨窗广播。
 #[tauri::command]
 pub async fn update_assistant_prefs_cmd(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     prefs: AssistantPrefs,
 ) -> IpcResult<AppConfig> {
@@ -285,5 +322,6 @@ pub async fn update_assistant_prefs_cmd(
     config.set_assistant_prefs(prefs);
     config.save(&state.config_path())?;
     state.set_config(config.clone());
+    let _ = app.emit("assistant:prefs-updated", &config.assistant_prefs);
     Ok(config)
 }

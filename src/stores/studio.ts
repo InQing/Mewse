@@ -10,24 +10,25 @@
 import { create } from 'zustand';
 
 import {
-  closeStudioWindow,
+  closePanelWindow,
   deleteCharacter as deleteCharacterIpc,
   deleteWorldCategory as deleteWorldCategoryIpc,
   deleteWorldEntry as deleteWorldEntryIpc,
   isTauriRuntime,
   loadStudioData,
-  openStudioWindow,
-  requestStudioMode,
+  openPanelWindow,
+  requestPanelMode,
   saveCharacterGraph as saveCharacterGraphIpc,
   saveMasterOutline as saveMasterOutlineIpc,
   savePlotBeats as savePlotBeatsIpc,
   savePlotTimelines as savePlotTimelinesIpc,
   saveWorldCategories as saveWorldCategoriesIpc,
-  setStudioWindowPinned,
+  setPanelWindowPinned,
   updateStudioPrefs,
   upsertCharacter as upsertCharacterIpc,
   upsertWorldEntry as upsertWorldEntryIpc,
 } from '@/services/ipc';
+import { claimMainPanelSlot, registerMainSlotCloser } from '@/stores/panel-dock';
 import type {
   CharacterEdge,
   CharacterGraph,
@@ -50,8 +51,8 @@ import type {
 import { describeError } from '@/types/ipc';
 
 export const DEFAULT_STUDIO_PREFS: StudioPrefs = {
-  mode: 'floating',
-  lastNonFullMode: 'floating',
+  mode: 'docked',
+  lastNonFullMode: 'docked',
   dockSide: 'right',
   dockWidthPct: 50,
   pinned: false,
@@ -151,8 +152,8 @@ export function normalizeStudioPrefs(raw?: Partial<StudioPrefs> | null): StudioP
   const mode: StudioMode =
     base.mode === 'docked' || base.mode === 'fullscreen' || base.mode === 'floating'
       ? base.mode
-      : 'floating';
-  const lastNonFullMode = base.lastNonFullMode === 'docked' ? 'docked' : 'floating';
+      : 'docked';
+  const lastNonFullMode = base.lastNonFullMode === 'floating' ? 'floating' : 'docked';
   const dockSide = base.dockSide === 'left' ? 'left' : 'right';
   const activeTab: StudioTab =
     base.activeTab === 'character' || base.activeTab === 'plot' || base.activeTab === 'world'
@@ -426,7 +427,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       }));
       // 若桌面端独立悬浮窗正处于打开状态，切换作品时同步更新独立窗上下文。
       if (isTauriRuntime() && !get().isStandaloneWindow && get().open && get().prefs.mode === 'floating') {
-        void openStudioWindow(workspacePath, bookId, bookTitle).catch(() => {});
+        void openPanelWindow('studio', { workspacePath, bookId, bookTitle }).catch(() => {});
       }
     } catch (err) {
       set({ loading: false, saveState: 'error', saveError: describeError(err) });
@@ -476,7 +477,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   clearBook: () => {
     clearAllPendingTimers();
     if (isTauriRuntime() && !get().isStandaloneWindow && get().open && get().prefs.mode === 'floating') {
-      void closeStudioWindow().catch(() => {});
+      void closePanelWindow('studio').catch(() => {});
     }
     set({
       workspacePath: null,
@@ -513,21 +514,24 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (isStandaloneWindow) {
       if (!open) {
         await get().flushAllPending();
-        await closeStudioWindow();
+        await closePanelWindow('studio');
       }
       return;
     }
     if (open) {
       if (!workspacePath || !bookId) return;
+      if (prefs.mode !== 'floating') {
+        claimMainPanelSlot('studio');
+      }
       set({ open: true });
       if (prefs.mode === 'floating' && isTauriRuntime()) {
-        await openStudioWindow(workspacePath, bookId, bookTitle).catch(() => {});
+        await openPanelWindow('studio', { workspacePath, bookId, bookTitle }).catch(() => {});
       }
     } else {
       await get().flushAllPending();
       set({ open: false });
       if (prefs.mode === 'floating' && isTauriRuntime()) {
-        await closeStudioWindow().catch(() => {});
+        await closePanelWindow('studio').catch(() => {});
       }
     }
   },
@@ -547,11 +551,19 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       charSub: nav.charSub ?? prefs.charSub,
       plotSub: nav.plotSub ?? prefs.plotSub,
     });
+    if (!isStandaloneWindow && nextPrefs.mode !== 'floating') {
+      claimMainPanelSlot('studio');
+    }
     set({ open: true, prefs: nextPrefs });
     schedulePrefsPersist(nextPrefs);
 
     if (!isStandaloneWindow && nextPrefs.mode === 'floating' && isTauriRuntime()) {
-      await openStudioWindow(workspacePath, bookId, bookTitle, nav).catch(() => {});
+      await openPanelWindow('studio', {
+        workspacePath,
+        bookId,
+        bookTitle,
+        navigate: nav as unknown as Record<string, unknown>,
+      }).catch(() => {});
     }
   },
 
@@ -589,6 +601,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         : {}),
     });
 
+    if (!isStandaloneWindow && mode !== 'floating') {
+      claimMainPanelSlot('studio');
+    }
     set({ prefs: nextPrefs, open: true });
     await updateStudioPrefs(nextPrefs).catch(() => {});
 
@@ -596,23 +611,22 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
     if (isStandaloneWindow) {
       if (mode !== 'floating') {
-        await requestStudioMode(mode, nextDockSide).catch(() => {});
+        await requestPanelMode('studio', mode, nextDockSide).catch(() => {});
       }
       return;
     }
 
     if (mode === 'floating') {
       if (workspacePath && bookId) {
-        await openStudioWindow(
+        await openPanelWindow('studio', {
           workspacePath,
           bookId,
           bookTitle,
-          null,
-          Boolean(options?.anchorAtCursor),
-        ).catch(() => {});
+          anchorAtCursor: Boolean(options?.anchorAtCursor),
+        }).catch(() => {});
       }
     } else {
-      await closeStudioWindow().catch(() => {});
+      await closePanelWindow('studio').catch(() => {});
     }
   },
 
@@ -628,7 +642,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const nextPrefs = normalizeStudioPrefs({ ...get().prefs, pinned: nextPinned });
     set({ prefs: nextPrefs });
     if (isTauriRuntime()) {
-      await setStudioWindowPinned(nextPinned).catch(() => {});
+      await setPanelWindowPinned('studio', nextPinned).catch(() => {});
     } else {
       schedulePrefsPersist(nextPrefs, 100);
     }
@@ -691,6 +705,9 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   },
 
   handleModeRequestedFromFloating: (mode, dockSide) => {
+    if (mode !== 'floating') {
+      claimMainPanelSlot('studio');
+    }
     const nextPrefs = normalizeStudioPrefs({
       ...get().prefs,
       mode,
@@ -1330,3 +1347,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     return list;
   },
 }));
+
+registerMainSlotCloser('studio', () => {
+  const s = useStudioStore.getState();
+  if (!s.isStandaloneWindow && s.open && s.prefs.mode !== 'floating') {
+    void s.flushAllPending();
+    useStudioStore.setState({ open: false });
+  }
+});

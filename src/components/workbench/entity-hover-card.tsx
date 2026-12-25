@@ -68,7 +68,7 @@ export function EntityHoverCard({
           onClick={() => onOpenDetail(info)}
           className="rounded-[var(--r-sm)] bg-[var(--p-action)] px-2.5 py-1 text-[11px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
         >
-          在设定台查看详情
+          查看设定详情
         </button>
       </div>
     </div>

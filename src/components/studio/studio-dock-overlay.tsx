@@ -1,18 +1,51 @@
-import { AlertCircle, Compass, Maximize2, PanelLeft, PanelRight } from 'lucide-react';
+import {
+  AlertCircle,
+  BookMarked,
+  Compass,
+  Maximize2,
+  NotebookPen,
+  PanelLeft,
+  PanelRight,
+} from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 import { cn } from '@/lib/utils';
-import type { StudioDockPreviewEvent, StudioTab } from '@/types/ipc';
+import type {
+  AssistantTab,
+  JournalTab,
+  PanelId,
+  StudioDockPreviewEvent,
+  StudioTab,
+} from '@/types/ipc';
 
-const TAB_LABELS: Record<StudioTab, string> = {
+const STUDIO_TAB_LABELS: Record<StudioTab, string> = {
   world: '世界书',
   character: '人物卡',
   plot: '大纲与时间线',
 };
 
+const JOURNAL_TAB_LABELS: Record<JournalTab, string> = {
+  annotations: '批注',
+  foreshadows: '伏笔',
+  notes: '灵感',
+  check: '体检',
+};
+
+const ASSISTANT_TAB_LABELS: Record<AssistantTab, string> = {
+  pocket: '锦囊妙计',
+  dictionary: '描法词典',
+  semantic: '织意寻词',
+};
+
+const PANEL_META: Record<PanelId, { label: string; icon: typeof Compass }> = {
+  studio: { label: '设定', icon: Compass },
+  journal: { label: '手账', icon: NotebookPen },
+  assistant: { label: '锦囊', icon: BookMarked },
+};
+
 /**
- * 主窗口写作舞台内的停靠热区预览蒙层：
- * 拖拽设定台进入左右边缘或顶部中央时亮起对应半透明预览框与居中提示胶囊；
+ * 主窗口写作舞台内的停靠热区预览蒙层（设定台 / 手账 / 锦囊三面板共用）：
+ * 拖拽面板进入左右边缘或顶部中央时亮起对应半透明预览框与居中提示胶囊；
  * 若当前舞台已处于停靠分屏态，优先按左右栏实测宽度精准贴齐分隔线，避免留白空隙。
  */
 export function StudioDockOverlay({
@@ -36,7 +69,7 @@ export function StudioDockOverlay({
       const widthPx = Math.max(120, Math.round(targetPx) - 10);
       dockStyle = isLeft ? { left: 6, width: widthPx } : { right: 6, width: widthPx };
     } else {
-      const targetWidth = `calc(max(340px, min(calc(100% - 320px), ${dockWidthPct}%)) - 12px)`;
+      const targetWidth = `calc(max(320px, min(calc(100% - 300px), ${dockWidthPct}%)) - 12px)`;
       dockStyle = isLeft ? { left: 6, width: targetWidth } : { right: 6, width: targetWidth };
     }
   }
@@ -86,7 +119,43 @@ export function StudioDockOverlay({
   );
 }
 
-/** 从停靠/独占态或顶栏入口拖出设定台时跟随鼠标指针的轻量提示浮卡。 */
+/** 从停靠/独占态或顶栏入口拖出面板时跟随鼠标指针的轻量提示浮卡。 */
+export function PanelDragGhost({
+  panelId,
+  x,
+  y,
+  tabLabel,
+}: {
+  panelId: PanelId;
+  x: number;
+  y: number;
+  tabLabel: string;
+}) {
+  const meta = PANEL_META[panelId];
+  const Icon = meta.icon;
+  return (
+    <div
+      aria-hidden
+      style={{ left: x + 14, top: y + 14 }}
+      className="mewse-dock-ghost pointer-events-none fixed z-50 flex items-center gap-2 rounded-[var(--r-md)] px-3 py-1.5 text-[12.5px] font-medium"
+    >
+      <Icon className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
+      <span>{meta.label}</span>
+      <span className="text-[var(--muted)]">·</span>
+      <span className="text-[var(--muted)]">{tabLabel}</span>
+    </div>
+  );
+}
+
+export function getPanelTabLabel(
+  panelId: PanelId,
+  tab: StudioTab | JournalTab | AssistantTab,
+): string {
+  if (panelId === 'studio') return STUDIO_TAB_LABELS[tab as StudioTab] ?? '世界书';
+  if (panelId === 'journal') return JOURNAL_TAB_LABELS[tab as JournalTab] ?? '批注';
+  return ASSISTANT_TAB_LABELS[tab as AssistantTab] ?? '锦囊妙计';
+}
+
 export function StudioDragGhost({
   x,
   y,
@@ -97,15 +166,11 @@ export function StudioDragGhost({
   activeTab: StudioTab;
 }) {
   return (
-    <div
-      aria-hidden
-      style={{ left: x + 14, top: y + 14 }}
-      className="mewse-dock-ghost pointer-events-none fixed z-50 flex items-center gap-2 rounded-[var(--r-md)] px-3 py-1.5 text-[12.5px] font-medium"
-    >
-      <Compass className="size-3.5 shrink-0 text-[var(--p-action)]" aria-hidden />
-      <span>设定台</span>
-      <span className="text-[var(--muted)]">·</span>
-      <span className="text-[var(--muted)]">{TAB_LABELS[activeTab]}</span>
-    </div>
+    <PanelDragGhost
+      panelId="studio"
+      x={x}
+      y={y}
+      tabLabel={STUDIO_TAB_LABELS[activeTab]}
+    />
   );
 }

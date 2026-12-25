@@ -1,4 +1,5 @@
 import { anchorToJumpMatch, reconcileTextAnchor } from '@/editor/softAnchor';
+import { dispatchPanelAction } from '@/services/ipc';
 import { toast } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
@@ -8,10 +9,15 @@ import type { TextAnchor } from '@/types/ipc';
 /**
  * 跨章或同章跳转至给定 `TextAnchor` 并高亮定位目标正文。
  *
+ * - 若当前处于独立悬浮窗，自动通过跨窗指令派发给主窗口执行并聚焦；
  * - 若锚点处于 `orphaned` 游离态，先尝试针对目标章最新内容重吸附一次；
  *   若仍无法吸附则先跳转至该章并给出温和引导提示，绝不静默失效。
  */
 export async function jumpToTextAnchor(anchor: TextAnchor): Promise<void> {
+  if (useJournalStore.getState().isStandaloneWindow) {
+    await dispatchPanelAction({ type: 'jump-anchor', anchor }, true);
+    return;
+  }
   const wb = useWorkbenchStore.getState();
   const docExists =
     wb.tree?.drafts.some((d) => d.docId === anchor.docId) ||

@@ -29,7 +29,12 @@ import { useShallow } from 'zustand/react/shallow';
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
-import { StudioDockOverlay, StudioDragGhost } from '@/components/studio/studio-dock-overlay';
+import { PreviewFloatingPanelHost } from '@/components/panel/preview-floating-panel-host';
+import {
+  getPanelTabLabel,
+  PanelDragGhost,
+  StudioDockOverlay,
+} from '@/components/studio/studio-dock-overlay';
 import { StudioPanel } from '@/components/studio/studio-panel';
 import { WorkbenchSyncIndicator } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
@@ -47,29 +52,30 @@ import { countWords } from '@/editor/wordCount';
 import { formatWordCount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
-  isTauriRuntime,
-  listenStudioDockPreview,
-  reportStudioDockStage,
+  broadcastPanelBookTree,
   closeMainWindow,
+  isTauriRuntime,
+  listenPanelDockPreview,
   minimizeMainWindow,
+  reportPanelDockStage,
   setMainWindowDecorations,
+  syncPanelWorkbenchContext,
 } from '@/services/ipc';
 import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
-import { openAssistantDrawer, openJournalDrawer } from '@/stores/right-drawer';
+import { openJournalDrawer } from '@/stores/right-drawer';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
-import type { BookStatus, BookSummary, StudioDockPreviewEvent } from '@/types/ipc';
+import type {
+  BookStatus,
+  BookSummary,
+  PanelId,
+  PanelWindowPrefs,
+  StudioDockPreviewEvent,
+} from '@/types/ipc';
 import { BOOK_STATUS_LABELS } from '@/types/ipc';
-import {
-  ASSISTANT_MAX_WIDTH,
-  ASSISTANT_MIN_WIDTH,
-  evaluateJournalSpace,
-  JOURNAL_MAX_WIDTH,
-  JOURNAL_MIN_WIDTH,
-} from '@/utils/journalLayout';
 import {
   formatShortcut,
   isAddAnnotationShortcut,
@@ -83,10 +89,24 @@ import {
 import {
   computeFloatingAnchorRect,
   resolveStudioDockZone,
+  SIDEBAR_EXPANDED_EXTRA_WIDTH,
+  STUDIO_DOCK_MIN_STAGE_WIDTH,
   type StudioDockPreview,
 } from '@/utils/studioDock';
 import { splitMinWidth } from '@/utils/writingSession';
 import { formatForPublish } from '@/utils/publishFormat';
+
+const PANEL_DOCK_MIN_WIDTH_PX: Record<PanelId, number> = {
+  studio: 340,
+  journal: 300,
+  assistant: 320,
+};
+
+const PANEL_LABELS: Record<PanelId, string> = {
+  studio: '设定',
+  journal: '手账',
+  assistant: '锦囊',
+};
 
 /**
  * 作品写作工作台（M3 完整纯文本创作闭环）。
@@ -113,27 +133,38 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const focusMode = useWorkbenchStore((state) => state.focusMode);
   const toggleSplit = useWorkbenchStore((state) => state.toggleSplit);
   const enterFocusMode = useWorkbenchStore((state) => state.enterFocusMode);
+  const workspacePath = useAppStore((state) => state.workspace?.workspacePath ?? null);
   const measureWidth = useSettingsStore((state) => state.typography.measureWidth);
   const studioOpen = useStudioStore((state) => state.open);
   const studioPrefs = useStudioStore((state) => state.prefs);
-  const toggleStudioOpen = useStudioStore((state) => state.toggleOpen);
-  const setStudioMode = useStudioStore((state) => state.setMode);
-  const setStudioDockWidthPct = useStudioStore((state) => state.setDockWidthPct);
   const journalPrefs = useJournalStore((state) => state.prefs);
   const journalOpen = journalPrefs.open;
-  const setJournalOpen = useJournalStore((state) => state.setOpen);
-  const setJournalWidth = useJournalStore((state) => state.setWidth);
   const assistantPrefs = useAssistantStore((state) => state.prefs);
   const assistantOpen = assistantPrefs.open;
-  const setAssistantOpen = useAssistantStore((state) => state.setWorkbenchOpen);
-  const setAssistantWidth = useAssistantStore((state) => state.setWidth);
-  const activeRightDrawer: 'none' | 'journal' | 'assistant' = focusMode
-    ? 'none'
-    : journalOpen
-      ? 'journal'
-      : assistantOpen
-        ? 'assistant'
-        : 'none';
+
+  // 主窗单槽位互斥：同一时刻主窗口内仅停靠或独占 1 个面板；独立悬浮窗三者可同时共存。
+  const activeMainPanel: PanelId | null = focusMode
+    ? null
+    : studioOpen && studioPrefs.mode !== 'floating'
+      ? 'studio'
+      : journalOpen && journalPrefs.mode !== 'floating'
+        ? 'journal'
+        : assistantOpen && assistantPrefs.mode !== 'floating'
+          ? 'assistant'
+          : null;
+
+  const activeMainPrefs: PanelWindowPrefs | null =
+    activeMainPanel === 'studio'
+      ? studioPrefs
+      : activeMainPanel === 'journal'
+        ? journalPrefs
+        : activeMainPanel === 'assistant'
+          ? assistantPrefs
+          : null;
+
+  const isMainFullscreen = activeMainPanel !== null && activeMainPrefs?.mode === 'fullscreen';
+  const isMainDocked = activeMainPanel !== null && activeMainPrefs?.mode === 'docked';
+
   // selector 内 filter 每次都会返回新数组，必须做浅/深度无关的稳定取值：
   // 这里改为直接取原始列表，计数放到 useMemo 中计算，避免快照永不相等导致的无限重渲染。
   const journalAnnotations = useJournalStore(
@@ -144,13 +175,12 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     [journalAnnotations],
   );
   const [splitGuardMessage, setSplitGuardMessage] = useState<string | null>(null);
-  const [journalNarrowNotice, setJournalNarrowNotice] = useState<string | null>(null);
-  const [studioResizing, setStudioResizing] = useState(false);
-  const [journalResizing, setJournalResizing] = useState(false);
+  const [panelResizing, setPanelResizing] = useState(false);
   const [remoteDockPreview, setRemoteDockPreview] = useState<StudioDockPreviewEvent | null>(null);
   const [localDockPreview, setLocalDockPreview] = useState<StudioDockPreviewEvent | null>(null);
-  const [localDragging, setLocalDragging] = useState(false);
+  const [localDraggingPanel, setLocalDraggingPanel] = useState<PanelId | null>(null);
   const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
+  const [floatOrder, setFloatOrder] = useState<PanelId[]>(['studio', 'journal', 'assistant']);
   const [dockPreviewPaneWidths, setDockPreviewPaneWidths] = useState<{
     leftPx: number;
     rightPx: number;
@@ -158,29 +188,75 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const mainRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useRef<HTMLDivElement | null>(null);
-  const studioPaneRef = useRef<HTMLDivElement | null>(null);
+  const dockedPaneRef = useRef<HTMLDivElement | null>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  const suppressTopbarClickRef = useRef(false);
+  const suppressTopbarClickRef = useRef<PanelId | null>(null);
+
+  const bringFloatToFront = useCallback((panelId: PanelId) => {
+    setFloatOrder((prev) => [...prev.filter((id) => id !== panelId), panelId]);
+  }, []);
+
+  const getPanelPrefs = useCallback((panelId: PanelId): PanelWindowPrefs => {
+    if (panelId === 'studio') return useStudioStore.getState().prefs;
+    if (panelId === 'journal') return useJournalStore.getState().prefs;
+    return useAssistantStore.getState().prefs;
+  }, []);
+
+  const setPanelMode = useCallback(
+    async (
+      panelId: PanelId,
+      mode: 'floating' | 'docked' | 'fullscreen',
+      options?: {
+        dockSide?: 'left' | 'right';
+        anchorAtCursor?: boolean;
+        previewAnchor?: { x: number; y: number };
+      },
+    ) => {
+      if (panelId === 'studio') {
+        await useStudioStore.getState().setMode(mode, options);
+      } else if (panelId === 'journal') {
+        await useJournalStore.getState().setMode(mode, options);
+      } else {
+        await useAssistantStore.getState().setMode(mode, options);
+      }
+    },
+    [],
+  );
+
+  const setPanelDockWidthPct = useCallback((panelId: PanelId, pct: number, persist: boolean) => {
+    if (panelId === 'studio') useStudioStore.getState().setDockWidthPct(pct, persist);
+    else if (panelId === 'journal') useJournalStore.getState().setDockWidthPct(pct, persist);
+    else useAssistantStore.getState().setDockWidthPct(pct, persist);
+  }, []);
 
   const measureDockedPaneWidths = useCallback((): {
     leftPx: number;
     rightPx: number;
   } | null => {
-    const state = useWorkbenchStore.getState();
-    const studioState = useStudioStore.getState();
-    if (state.focusMode || !studioState.open || studioState.prefs.mode !== 'docked') {
-      return null;
-    }
+    const wb = useWorkbenchStore.getState();
+    if (wb.focusMode) return null;
+    const s = useStudioStore.getState();
+    const j = useJournalStore.getState();
+    const a = useAssistantStore.getState();
+    const activePrefs =
+      s.open && s.prefs.mode === 'docked'
+        ? s.prefs
+        : j.prefs.open && j.prefs.mode === 'docked'
+          ? j.prefs
+          : a.prefs.open && a.prefs.mode === 'docked'
+            ? a.prefs
+            : null;
+    if (!activePrefs) return null;
     const editorW = editorPaneRef.current?.getBoundingClientRect().width ?? 0;
-    const studioW = studioPaneRef.current?.getBoundingClientRect().width ?? 0;
-    if (editorW <= 0 || studioW <= 0) return null;
-    return studioState.prefs.dockSide === 'left'
-      ? { leftPx: studioW, rightPx: editorW }
-      : { leftPx: editorW, rightPx: studioW };
+    const panelW = dockedPaneRef.current?.getBoundingClientRect().width ?? 0;
+    if (editorW <= 0 || panelW <= 0) return null;
+    return activePrefs.dockSide === 'left'
+      ? { leftPx: panelW, rightPx: editorW }
+      : { leftPx: editorW, rightPx: panelW };
   }, []);
 
-  const commitStudioDockDrop = useCallback(
-    (finalPreview: StudioDockPreview, cursor?: { x: number; y: number }) => {
+  const commitPanelDockDrop = useCallback(
+    (panelId: PanelId, finalPreview: StudioDockPreview, cursor?: { x: number; y: number }) => {
       if (finalPreview.zone) {
         if (finalPreview.blocked) {
           toast(finalPreview.reason ?? '窗口较窄，无法停靠分屏', 'info');
@@ -190,28 +266,50 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           useWorkbenchStore.getState().setSidebarCollapsed(true);
         }
         if (finalPreview.zone === 'top') {
-          void setStudioMode('fullscreen');
+          void setPanelMode(panelId, 'fullscreen');
         } else {
-          void setStudioMode('docked', { dockSide: finalPreview.zone });
+          void setPanelMode(panelId, 'docked', { dockSide: finalPreview.zone });
         }
         return;
       }
 
       if (isTauriRuntime()) {
-        void setStudioMode('floating', { anchorAtCursor: true });
+        void setPanelMode(panelId, 'floating', { anchorAtCursor: true });
       } else {
-        const currentPrefs = useStudioStore.getState().prefs;
+        const currentPrefs = getPanelPrefs(panelId);
         const pt = cursor ?? { x: window.innerWidth / 2, y: 120 };
         const previewAnchor = computeFloatingAnchorRect(
           pt,
           { width: window.innerWidth, height: window.innerHeight },
           { w: currentPrefs.floatW, h: currentPrefs.floatH },
         );
-        void setStudioMode('floating', { previewAnchor });
+        bringFloatToFront(panelId);
+        void setPanelMode(panelId, 'floating', { previewAnchor });
       }
     },
-    [setStudioMode],
+    [bringFloatToFront, getPanelPrefs, setPanelMode],
   );
+
+  // 进入工作台时同步衔接书架页打开着的「锦囊」独立悬浮窗。
+  useEffect(() => {
+    void useAssistantStore.getState().syncFloatingOpenOnEnterWorkbench();
+  }, []);
+
+  // 主窗口切书/切章时实时同步上下文到全部已打开的独立悬浮窗。
+  useEffect(() => {
+    if (!workspacePath) return;
+    void syncPanelWorkbenchContext({
+      workspacePath,
+      bookId: book.bookId,
+      bookTitle: book.title,
+      activeDocId,
+    }).catch(() => {});
+  }, [workspacePath, book.bookId, book.title, activeDocId]);
+
+  // 目录树变动时同步给独立悬浮窗（手账批注章节名与伏笔足迹链实时更新）。
+  useEffect(() => {
+    void broadcastPanelBookTree(tree).catch(() => {});
+  }, [tree]);
 
   // 专注模式会隐藏系统标题栏；离开工作台（返回书架、切库等）时必须兜底恢复，
   // 否则原生窗口将永久失去最小化/最大化/关闭三键。
@@ -222,11 +320,11 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     };
   }, []);
 
-  // 桌面端：实时向 Rust 同步主写作舞台矩形，供跨窗拖拽独立设定台进行热区命中判定。
+  // 桌面端：实时向 Rust 同步主写作舞台矩形，供跨窗拖拽独立悬浮窗进行热区命中判定。
   useEffect(() => {
     if (!isTauriRuntime()) return;
     if (focusMode) {
-      void reportStudioDockStage(null).catch(() => {});
+      void reportPanelDockStage(null).catch(() => {});
       return;
     }
     const el = mainRef.current;
@@ -234,7 +332,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
     const pushStage = () => {
       const rect = el.getBoundingClientRect();
-      void reportStudioDockStage({
+      void reportPanelDockStage({
         x: rect.left,
         y: rect.top,
         width: rect.width,
@@ -250,7 +348,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', pushStage);
-      void reportStudioDockStage(null).catch(() => {});
+      void reportPanelDockStage(null).catch(() => {});
     };
   }, [focusMode, sidebarCollapsed]);
 
@@ -259,7 +357,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     if (!isTauriRuntime()) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
-    void listenStudioDockPreview((payload) => {
+    void listenPanelDockPreview((payload) => {
       if (useWorkbenchStore.getState().focusMode) {
         setRemoteDockPreview(null);
         setDockPreviewPaneWidths(null);
@@ -288,9 +386,13 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     };
   }, []);
 
-  // 主窗口内设定台拖拽（既支持从停靠/独占顶栏拖出，也支持初始未分屏时直接按住顶栏「设定台」按钮拖入左右分屏）。
-  const beginMainStudioDrag = useCallback(
-    (event: React.PointerEvent<HTMLElement>, source: 'docked' | 'topbar') => {
+  // 主窗口内面板拖拽（支持三面板的停靠/独占顶栏拖出，也支持直接按住顶栏入口按钮拖入分屏或弹出悬浮窗）。
+  const beginMainPanelDrag = useCallback(
+    (
+      event: React.PointerEvent<HTMLElement>,
+      panelId: PanelId,
+      source: 'docked' | 'topbar',
+    ) => {
       if (event.button !== 0) return;
       if (useWorkbenchStore.getState().focusMode) return;
       dragCleanupRef.current?.();
@@ -324,7 +426,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       };
 
       const resetVisual = () => {
-        setLocalDragging(false);
+        setLocalDraggingPanel(null);
         setGhostPos(null);
         setLocalDockPreview(null);
         setDockPreviewPaneWidths(null);
@@ -343,9 +445,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 8) return;
           active = true;
           if (source === 'topbar') {
-            suppressTopbarClickRef.current = true;
+            suppressTopbarClickRef.current = panelId;
           }
-          setLocalDragging(true);
+          setLocalDraggingPanel(panelId);
           setDockPreviewPaneWidths(measureDockedPaneWidths());
           try {
             handleEl.setPointerCapture(pointerId);
@@ -355,7 +457,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         }
         setGhostPos({ x: ev.clientX, y: ev.clientY });
         const preview = evalPreview(ev.clientX, ev.clientY);
-        setLocalDockPreview(preview.zone ? preview : null);
+        setLocalDockPreview(preview.zone ? { ...preview, panelId } : null);
       };
 
       const onPointerUp = (ev: PointerEvent) => {
@@ -366,7 +468,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
         const finalPreview = evalPreview(ev.clientX, ev.clientY);
         resetVisual();
-        commitStudioDockDrop(finalPreview, { x: ev.clientX, y: ev.clientY });
+        commitPanelDockDrop(panelId, finalPreview, { x: ev.clientX, y: ev.clientY });
       };
 
       const onPointerCancel = () => cancelDrag();
@@ -385,20 +487,66 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       window.addEventListener('keydown', onKeyDown, true);
       window.addEventListener('blur', onBlur);
     },
-    [commitStudioDockDrop, measureDockedPaneWidths],
-  );
-
-  const startDockedStudioDrag = useCallback(
-    (event: React.PointerEvent<HTMLElement>) => beginMainStudioDrag(event, 'docked'),
-    [beginMainStudioDrag],
-  );
-
-  const startTopbarStudioDrag = useCallback(
-    (event: React.PointerEvent<HTMLElement>) => beginMainStudioDrag(event, 'topbar'),
-    [beginMainStudioDrag],
+    [commitPanelDockDrop, measureDockedPaneWidths],
   );
 
   const activeDockPreview = focusMode ? null : (localDockPreview ?? remoteDockPreview);
+  const previewPanelId: PanelId =
+    localDraggingPanel ?? remoteDockPreview?.panelId ?? activeMainPanel ?? 'studio';
+  const previewDockWidthPct =
+    previewPanelId === 'studio'
+      ? studioPrefs.dockWidthPct
+      : previewPanelId === 'journal'
+        ? journalPrefs.dockWidthPct
+        : assistantPrefs.dockWidthPct;
+
+  /** 统一开关三大面板（停靠态窄窗自动折叠左侧目录，仍不足时提示或以悬浮态打开）。 */
+  const tryTogglePanel = useCallback(
+    async (panelId: PanelId) => {
+      const wb = useWorkbenchStore.getState();
+      if (wb.focusMode) return;
+
+      const isCurrentlyOpen =
+        panelId === 'studio'
+          ? useStudioStore.getState().open
+          : panelId === 'journal'
+            ? useJournalStore.getState().prefs.open
+            : useAssistantStore.getState().prefs.open;
+
+      if (isCurrentlyOpen) {
+        if (panelId === 'studio') await useStudioStore.getState().setOpen(false);
+        else if (panelId === 'journal') await useJournalStore.getState().setOpen(false, true);
+        else await useAssistantStore.getState().setOpen(false, true);
+        return;
+      }
+
+      const prefs = getPanelPrefs(panelId);
+      if (prefs.mode === 'docked') {
+        const stageW = mainRef.current?.getBoundingClientRect().width ?? window.innerWidth;
+        if (stageW < STUDIO_DOCK_MIN_STAGE_WIDTH) {
+          if (!wb.sidebarCollapsed && stageW + SIDEBAR_EXPANDED_EXTRA_WIDTH >= STUDIO_DOCK_MIN_STAGE_WIDTH) {
+            wb.setSidebarCollapsed(true);
+            toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
+          } else {
+            toast(`窗口较窄，无法停靠分屏，已改用悬浮窗打开${PANEL_LABELS[panelId]}`, 'info');
+            bringFloatToFront(panelId);
+            await setPanelMode(panelId, 'floating');
+            return;
+          }
+        }
+      } else if (prefs.mode === 'floating') {
+        bringFloatToFront(panelId);
+      }
+
+      if (panelId === 'studio') await useStudioStore.getState().setOpen(true);
+      else if (panelId === 'journal') await useJournalStore.getState().setOpen(true, true);
+      else await useAssistantStore.getState().setOpen(true, true);
+    },
+    [bringFloatToFront, getPanelPrefs, setPanelMode],
+  );
+
+  const tryTogglePanelRef = useRef(tryTogglePanel);
+  tryTogglePanelRef.current = tryTogglePanel;
 
   /** 是否满足双栏最小可用宽度（窄窗口先折叠目录，仍不足则明确拒绝）。 */
   const tryToggleSplit = async () => {
@@ -424,124 +572,6 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     setSplitGuardMessage(null);
     await toggleSplit();
   };
-
-  const tryToggleJournal = useCallback(() => {
-    const wb = useWorkbenchStore.getState();
-    if (wb.focusMode) return;
-    const jState = useJournalStore.getState();
-    if (jState.prefs.open) {
-      setJournalOpen(false);
-      setJournalNarrowNotice(null);
-      return;
-    }
-    const sState = useStudioStore.getState();
-    const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
-    const evalRes = evaluateJournalSpace({
-      viewportWidth: vw,
-      sidebarCollapsed: wb.sidebarCollapsed,
-      journalWidth: jState.prefs.width,
-      studioDocked: sState.open && sState.prefs.mode === 'docked',
-      studioDockWidthPct: sState.prefs.dockWidthPct,
-      splitOpen: wb.splitOpen,
-      drawerLabel: '手账',
-      minWidth: JOURNAL_MIN_WIDTH,
-      maxWidth: JOURNAL_MAX_WIDTH,
-    });
-    if (evalRes.blocked) {
-      toast(evalRes.reason ?? '窗口较窄，无法展开手账', 'info');
-      return;
-    }
-    if (evalRes.autoCollapseSidebar && !wb.sidebarCollapsed) {
-      wb.setSidebarCollapsed(true);
-      toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
-    }
-    setJournalNarrowNotice(null);
-    openJournalDrawer();
-  }, [setJournalOpen]);
-
-  const tryToggleJournalRef = useRef(tryToggleJournal);
-  tryToggleJournalRef.current = tryToggleJournal;
-
-  const tryToggleAssistant = useCallback(() => {
-    const wb = useWorkbenchStore.getState();
-    if (wb.focusMode) return;
-    const aState = useAssistantStore.getState();
-    const jState = useJournalStore.getState();
-    if (aState.prefs.open && !jState.prefs.open) {
-      setAssistantOpen(false, true);
-      setJournalNarrowNotice(null);
-      return;
-    }
-    const sState = useStudioStore.getState();
-    const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
-    const evalRes = evaluateJournalSpace({
-      viewportWidth: vw,
-      sidebarCollapsed: wb.sidebarCollapsed,
-      journalWidth: aState.prefs.width,
-      studioDocked: sState.open && sState.prefs.mode === 'docked',
-      studioDockWidthPct: sState.prefs.dockWidthPct,
-      splitOpen: wb.splitOpen,
-      drawerLabel: '锦囊',
-      minWidth: ASSISTANT_MIN_WIDTH,
-      maxWidth: ASSISTANT_MAX_WIDTH,
-    });
-    if (evalRes.blocked) {
-      toast(evalRes.reason ?? '窗口较窄，无法展开锦囊', 'info');
-      return;
-    }
-    if (evalRes.autoCollapseSidebar && !wb.sidebarCollapsed) {
-      wb.setSidebarCollapsed(true);
-      toast('窗口空间紧凑，已自动收起左侧目录树', 'info');
-    }
-    setJournalNarrowNotice(null);
-    openAssistantDrawer();
-  }, [setAssistantOpen]);
-
-  const tryToggleAssistantRef = useRef(tryToggleAssistant);
-  tryToggleAssistantRef.current = tryToggleAssistant;
-
-  // 监测窗口尺寸与分屏变化，保护右侧抽屉展开时不挤压主写作区低于可读宽度。
-  useEffect(() => {
-    const checkSpace = () => {
-      if (activeRightDrawer === 'none') {
-        setJournalNarrowNotice(null);
-        return;
-      }
-      const vw = typeof window === 'undefined' ? 1440 : window.innerWidth;
-      const isJournal = activeRightDrawer === 'journal';
-      const evalRes = evaluateJournalSpace({
-        viewportWidth: vw,
-        sidebarCollapsed,
-        journalWidth: isJournal ? journalPrefs.width : assistantPrefs.width,
-        studioDocked: studioOpen && studioPrefs.mode === 'docked',
-        studioDockWidthPct: studioPrefs.dockWidthPct,
-        splitOpen,
-        drawerLabel: isJournal ? '手账' : '锦囊',
-        minWidth: isJournal ? JOURNAL_MIN_WIDTH : ASSISTANT_MIN_WIDTH,
-        maxWidth: isJournal ? JOURNAL_MAX_WIDTH : ASSISTANT_MAX_WIDTH,
-      });
-      if (evalRes.autoCollapseSidebar && !sidebarCollapsed) {
-        useWorkbenchStore.getState().setSidebarCollapsed(true);
-      }
-      if (evalRes.blocked) {
-        setJournalNarrowNotice('当前主写作区较窄，建议收起一侧面板或将设定台切为悬浮窗。');
-      } else {
-        setJournalNarrowNotice(null);
-      }
-    };
-    checkSpace();
-    window.addEventListener('resize', checkSpace);
-    return () => window.removeEventListener('resize', checkSpace);
-  }, [
-    activeRightDrawer,
-    journalPrefs.width,
-    assistantPrefs.width,
-    sidebarCollapsed,
-    studioOpen,
-    studioPrefs.mode,
-    studioPrefs.dockWidthPct,
-    splitOpen,
-  ]);
 
   // 工作台全局快捷键捕获栈与窗口失焦刷盘。
   useEffect(() => {
@@ -582,7 +612,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       if (isStudioShortcut(event)) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
-          void useStudioStore.getState().toggleOpen();
+          void tryTogglePanelRef.current('studio');
         }
         return;
       }
@@ -591,7 +621,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       if (isJournalShortcut(event)) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
-          tryToggleJournalRef.current();
+          void tryTogglePanelRef.current('journal');
         }
         return;
       }
@@ -600,7 +630,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       if (isAssistantShortcut(event)) {
         event.preventDefault();
         if (!useWorkbenchStore.getState().focusMode) {
-          tryToggleAssistantRef.current();
+          void tryTogglePanelRef.current('assistant');
         }
         return;
       }
@@ -829,19 +859,19 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
           <span className="mx-1 h-3.5 w-px bg-[var(--line)]" aria-hidden />
 
-          {/* V2 阶段一唯一顶栏总入口：设定台（支持点击开关或直接按住拖入左/右分屏与独占画布） */}
+          {/* V2 三大统一辅助面板入口（均支持单击开关，或直接按住拖入左/右分屏、顶部独占与弹出独立悬浮窗） */}
           <button
             type="button"
-            onPointerDown={startTopbarStudioDrag}
+            onPointerDown={(e) => beginMainPanelDrag(e, 'studio', 'topbar')}
             onClick={() => {
-              if (suppressTopbarClickRef.current) {
-                suppressTopbarClickRef.current = false;
+              if (suppressTopbarClickRef.current === 'studio') {
+                suppressTopbarClickRef.current = null;
                 return;
               }
-              void toggleStudioOpen();
+              void tryTogglePanel('studio');
             }}
-            title={`设定台（${formatShortcut('studio')}）`}
-            aria-label="设定台"
+            title={`设定（${formatShortcut('studio')}）`}
+            aria-label="设定"
             aria-pressed={studioOpen}
             className={cn(
               'flex size-8 items-center justify-center rounded-md border transition-colors',
@@ -853,16 +883,22 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             <Compass className="size-4" aria-hidden />
           </button>
 
-          {/* V2 阶段二唯一顶栏总入口：手账（含未解决待修/待查轻量状态点，严格排除脂批） */}
           <button
             type="button"
-            onClick={() => tryToggleJournal()}
+            onPointerDown={(e) => beginMainPanelDrag(e, 'journal', 'topbar')}
+            onClick={() => {
+              if (suppressTopbarClickRef.current === 'journal') {
+                suppressTopbarClickRef.current = null;
+                return;
+              }
+              void tryTogglePanel('journal');
+            }}
             title={`手账（${formatShortcut('journal')}）`}
             aria-label="手账"
-            aria-pressed={activeRightDrawer === 'journal'}
+            aria-pressed={journalOpen}
             className={cn(
               'relative flex size-8 items-center justify-center rounded-md border transition-colors',
-              activeRightDrawer === 'journal'
+              journalOpen
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
@@ -876,17 +912,23 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
             ) : null}
           </button>
 
-          {/* V2 阶段三统一总入口：锦囊（锦囊妙计与描法词典，与手账共享右侧抽屉槽位） */}
           <button
             type="button"
             data-assistant-trigger="true"
-            onClick={() => tryToggleAssistant()}
+            onPointerDown={(e) => beginMainPanelDrag(e, 'assistant', 'topbar')}
+            onClick={() => {
+              if (suppressTopbarClickRef.current === 'assistant') {
+                suppressTopbarClickRef.current = null;
+                return;
+              }
+              void tryTogglePanel('assistant');
+            }}
             title={`锦囊（${formatShortcut('assistant')}）`}
             aria-label="锦囊"
-            aria-pressed={activeRightDrawer === 'assistant'}
+            aria-pressed={assistantOpen}
             className={cn(
               'flex size-8 items-center justify-center rounded-md border transition-colors',
-              activeRightDrawer === 'assistant'
+              assistantOpen
                 ? 'border-[var(--line-strong)] bg-[var(--tag-bg)] text-[var(--tag-ink)]'
                 : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
             )}
@@ -945,15 +987,6 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         </div>
       ) : null}
 
-      {journalNarrowNotice && !focusMode ? (
-        <div
-          role="status"
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-[var(--line)] bg-[var(--warn-bg)] px-4 py-1.5 text-[12px] text-[var(--warn-ink)]"
-        >
-          {journalNarrowNotice}
-        </div>
-      ) : null}
-
       <div className="flex min-h-0 flex-1">
         {focusMode ? null : (
           <aside
@@ -998,14 +1031,29 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           ref={mainRef}
           className="mewse-ambient-paper relative flex min-w-0 flex-1 flex-col bg-[var(--paper)]"
         >
-          {!focusMode && studioOpen && studioPrefs.mode === 'fullscreen' ? (
-            <StudioPanel dragging={localDragging} onHeaderPointerDown={startDockedStudioDrag} />
+          {isMainFullscreen && activeMainPanel ? (
+            activeMainPanel === 'studio' ? (
+              <StudioPanel
+                dragging={localDraggingPanel === 'studio'}
+                onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'studio', 'docked')}
+              />
+            ) : activeMainPanel === 'journal' ? (
+              <JournalPanel
+                dragging={localDraggingPanel === 'journal'}
+                onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'journal', 'docked')}
+              />
+            ) : (
+              <AssistantPanel
+                dragging={localDraggingPanel === 'assistant'}
+                onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'assistant', 'docked')}
+              />
+            )
           ) : (
             <div
               ref={stageRef}
               className={cn(
                 'flex min-h-0 flex-1',
-                !focusMode && studioOpen && studioPrefs.mode === 'docked' && studioPrefs.dockSide === 'left'
+                isMainDocked && activeMainPrefs?.dockSide === 'left'
                   ? 'flex-row-reverse'
                   : 'flex-row',
               )}
@@ -1032,7 +1080,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     {/* 单章级顶部章节栏（专注模式下完整隐藏，避免与顶部浮动胶囊重叠） */}
                     {!focusMode ? (
                       <div className="group/chapterbar flex h-11 shrink-0 items-center justify-between px-6 sm:px-8">
-                        {splitOpen && !(studioOpen && studioPrefs.mode === 'docked') ? (
+                        {splitOpen && !isMainDocked ? (
                           <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--muted)]/85">
                             <Columns2 className="size-3.5 opacity-75" aria-hidden />
                             双栏对照
@@ -1115,7 +1163,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                       </div>
                     ) : null}
 
-                    {splitOpen && !(!focusMode && studioOpen && studioPrefs.mode === 'docked') ? (
+                    {splitOpen && !isMainDocked ? (
                       <SplitView />
                     ) : (
                       <EditorPane
@@ -1129,31 +1177,35 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                 )}
               </div>
 
-              {/* 停靠分屏态设定台 + 1px 发丝可拖拽分隔条 */}
-              {!focusMode && studioOpen && studioPrefs.mode === 'docked' ? (
+              {/* 主窗单槽位停靠分屏态（设定台 / 手账 / 锦囊共享同一 1px 发丝可拖拽分隔条） */}
+              {isMainDocked && activeMainPanel && activeMainPrefs ? (
                 <>
                   <div
                     role="separator"
                     aria-orientation="vertical"
-                    aria-label="调节设定台分屏宽度"
+                    aria-label={`调节${PANEL_LABELS[activeMainPanel]}分屏宽度`}
+                    data-panel-dock-resizer={activeMainPanel}
                     onMouseDown={(e) => {
                       e.preventDefault();
                       const container = stageRef.current;
                       if (!container) return;
-                      setStudioResizing(true);
+                      const panelId = activeMainPanel;
+                      const dockSide = activeMainPrefs.dockSide;
+                      setPanelResizing(true);
                       const rect = container.getBoundingClientRect();
                       const onMove = (ev: MouseEvent) => {
                         const rawPct =
-                          studioPrefs.dockSide === 'right'
+                          dockSide === 'right'
                             ? ((rect.right - ev.clientX) / rect.width) * 100
                             : ((ev.clientX - rect.left) / rect.width) * 100;
-                        setStudioDockWidthPct(rawPct, false);
+                        setPanelDockWidthPct(panelId, rawPct, false);
                       };
                       const onUp = () => {
-                        setStudioResizing(false);
+                        setPanelResizing(false);
                         window.removeEventListener('mousemove', onMove);
                         window.removeEventListener('mouseup', onUp);
-                        setStudioDockWidthPct(useStudioStore.getState().prefs.dockWidthPct, true);
+                        const latestPct = getPanelPrefs(panelId).dockWidthPct;
+                        setPanelDockWidthPct(panelId, latestPct, true);
                       };
                       window.addEventListener('mousemove', onMove);
                       window.addEventListener('mouseup', onUp);
@@ -1164,7 +1216,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                       aria-hidden
                       className={cn(
                         'pointer-events-none h-full w-px transition-colors duration-150',
-                        studioResizing
+                        panelResizing
                           ? 'bg-[var(--p-action)]'
                           : 'bg-[var(--line)] group-hover:bg-[var(--p-action)]',
                       )}
@@ -1173,19 +1225,36 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                       aria-hidden
                       className={cn(
                         'pointer-events-none absolute h-7 w-[3px] rounded-full bg-[var(--p-action)] transition-opacity duration-150',
-                        studioResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-85',
+                        panelResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-85',
                       )}
                     />
                   </div>
                   <div
-                    ref={studioPaneRef}
-                    className="flex min-w-[340px] min-h-0 flex-col"
-                    style={{ flexBasis: `${studioPrefs.dockWidthPct}%`, flexGrow: 0, flexShrink: 1 }}
+                    ref={dockedPaneRef}
+                    className="flex min-h-0 flex-col"
+                    style={{
+                      minWidth: `${PANEL_DOCK_MIN_WIDTH_PX[activeMainPanel]}px`,
+                      flexBasis: `${activeMainPrefs.dockWidthPct}%`,
+                      flexGrow: 0,
+                      flexShrink: 1,
+                    }}
                   >
-                    <StudioPanel
-                      dragging={localDragging}
-                      onHeaderPointerDown={startDockedStudioDrag}
-                    />
+                    {activeMainPanel === 'studio' ? (
+                      <StudioPanel
+                        dragging={localDraggingPanel === 'studio'}
+                        onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'studio', 'docked')}
+                      />
+                    ) : activeMainPanel === 'journal' ? (
+                      <JournalPanel
+                        dragging={localDraggingPanel === 'journal'}
+                        onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'journal', 'docked')}
+                      />
+                    ) : (
+                      <AssistantPanel
+                        dragging={localDraggingPanel === 'assistant'}
+                        onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'assistant', 'docked')}
+                      />
+                    )}
                   </div>
                 </>
               ) : null}
@@ -1194,100 +1263,49 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
           <StudioDockOverlay
             preview={activeDockPreview}
-            dockWidthPct={studioPrefs.dockWidthPct}
+            dockWidthPct={previewDockWidthPct}
             paneWidths={activeDockPreview?.zone ? dockPreviewPaneWidths : null}
           />
 
-          {localDragging && ghostPos ? (
-            <StudioDragGhost x={ghostPos.x} y={ghostPos.y} activeTab={studioPrefs.activeTab} />
-          ) : null}
-
-          {/* 浏览器预览模式下的页内可拖拽/缩放悬浮窗宿主（桌面端使用原生独立 WebviewWindow） */}
-          {!isTauriRuntime() && !focusMode && studioOpen && studioPrefs.mode === 'floating' ? (
-            <PreviewFloatingStudioHost
-              mainRef={mainRef}
-              onDockPreviewChange={setLocalDockPreview}
+          {localDraggingPanel && ghostPos ? (
+            <PanelDragGhost
+              panelId={localDraggingPanel}
+              x={ghostPos.x}
+              y={ghostPos.y}
+              tabLabel={getPanelTabLabel(
+                localDraggingPanel,
+                localDraggingPanel === 'studio'
+                  ? studioPrefs.activeTab
+                  : localDraggingPanel === 'journal'
+                    ? journalPrefs.activeTab
+                    : assistantPrefs.activeTab,
+              )}
             />
           ) : null}
-        </main>
 
-        {/* V2 阶段二/三：右侧推挤式可调宽共享抽屉槽位（手账 ↔ 锦囊，专注模式自动隐退，退出精准还原） */}
-        {activeRightDrawer !== 'none' ? (
-          <>
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label={activeRightDrawer === 'journal' ? '调节手账面板宽度' : '调节锦囊面板宽度'}
-              data-right-drawer-resizer="true"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                setJournalResizing(true);
-                const startX = e.clientX;
-                const isJournal = activeRightDrawer === 'journal';
-                const startWidth = isJournal
-                  ? useJournalStore.getState().prefs.width
-                  : useAssistantStore.getState().prefs.width;
-                const onMove = (ev: MouseEvent) => {
-                  const nextW = startWidth + (startX - ev.clientX);
-                  if (isJournal) {
-                    setJournalWidth(nextW, false);
-                  } else {
-                    setAssistantWidth(nextW, false);
-                  }
-                };
-                const onUp = () => {
-                  setJournalResizing(false);
-                  window.removeEventListener('mousemove', onMove);
-                  window.removeEventListener('mouseup', onUp);
-                  if (isJournal) {
-                    setJournalWidth(useJournalStore.getState().prefs.width, true);
-                  } else {
-                    setAssistantWidth(useAssistantStore.getState().prefs.width, true);
-                  }
-                };
-                window.addEventListener('mousemove', onMove);
-                window.addEventListener('mouseup', onUp);
-              }}
-              className="group relative flex w-[9px] shrink-0 cursor-col-resize items-center justify-center bg-transparent"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'pointer-events-none h-full w-px transition-colors duration-150',
-                  journalResizing
-                    ? 'bg-[var(--p-action)]'
-                    : 'bg-[var(--line)] group-hover:bg-[var(--p-action)]',
-                )}
-              />
-              <span
-                aria-hidden
-                className={cn(
-                  'pointer-events-none absolute h-7 w-[3px] rounded-full bg-[var(--p-action)] transition-opacity duration-150',
-                  journalResizing ? 'opacity-100' : 'opacity-0 group-hover:opacity-85',
-                )}
-              />
-            </div>
-            <aside
-              aria-label={activeRightDrawer === 'journal' ? '手账' : '锦囊'}
-              style={{
-                width: `${activeRightDrawer === 'journal' ? journalPrefs.width : assistantPrefs.width}px`,
-              }}
-              className="flex min-h-0 shrink-0 flex-col overflow-hidden bg-[var(--sidebar)]"
-            >
-              {activeRightDrawer === 'journal' ? (
-                <JournalPanel onClose={() => setJournalOpen(false)} />
-              ) : (
-                <AssistantPanel
-                  variant="drawer"
-                  onClose={() => {
-                    setAssistantOpen(false, true);
-                    setJournalNarrowNotice(null);
-                  }}
-                />
-              )}
-            </aside>
-          </>
-        ) : null}
+          {/* 浏览器预览模式下的多面板页内悬浮窗宿主（桌面端使用原生独立 WebviewWindow） */}
+          {!isTauriRuntime() && !focusMode
+            ? floatOrder.map((pid, idx) => {
+                const isFloatingOpen =
+                  pid === 'studio'
+                    ? studioOpen && studioPrefs.mode === 'floating'
+                    : pid === 'journal'
+                      ? journalOpen && journalPrefs.mode === 'floating'
+                      : assistantOpen && assistantPrefs.mode === 'floating';
+                if (!isFloatingOpen) return null;
+                return (
+                  <PreviewFloatingPanelHost
+                    key={pid}
+                    panelId={pid}
+                    mainRef={mainRef}
+                    zIndex={40 + idx}
+                    onFocus={() => bringFloatToFront(pid)}
+                    onDockPreviewChange={setLocalDockPreview}
+                  />
+                );
+              })
+            : null}
+        </main>
       </div>
 
       {focusMode ? null : (
@@ -1510,191 +1528,5 @@ function evaluateStageDockPreview(
         }
       : null,
     { sidebarCollapsed: collapsed, viewport },
-  );
-}
-
-/** 浏览器预览模式下的页内悬浮窗宿主（支持同源全窗左/右/顶部热区拖拽吸附与 Esc 取消复位）。 */
-function PreviewFloatingStudioHost({
-  mainRef,
-  onDockPreviewChange,
-}: {
-  mainRef: React.RefObject<HTMLElement | null>;
-  onDockPreviewChange: (preview: StudioDockPreviewEvent | null) => void;
-}) {
-  const prefs = useStudioStore((s) => s.prefs);
-  const setPreviewFloatRect = useStudioStore((s) => s.setPreviewFloatRect);
-  const setStudioMode = useStudioStore((s) => s.setMode);
-  const [dragging, setDragging] = useState(false);
-  const dragCleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      dragCleanupRef.current?.();
-      onDockPreviewChange(null);
-    };
-  }, [onDockPreviewChange]);
-
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1360;
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 860;
-  const w = Math.max(540, Math.min(prefs.floatW, vw - 24));
-  const h = Math.max(420, Math.min(prefs.floatH, vh - 24));
-  const x = Math.max(12, Math.min(prefs.floatX ?? Math.round((vw - w) / 2), vw - w - 12));
-  const y = Math.max(12, Math.min(prefs.floatY ?? 70, vh - h - 12));
-
-  const startDrag = (e: React.PointerEvent<HTMLElement>) => {
-    dragCleanupRef.current?.();
-    const headerEl = e.currentTarget;
-    const pointerId = e.pointerId;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origX = x;
-    const origY = y;
-    let active = false;
-    let finished = false;
-
-    const evalPreview = (clientX: number, clientY: number) =>
-      evaluateStageDockPreview(mainRef.current, clientX, clientY);
-
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onMove, true);
-      window.removeEventListener('pointerup', onUp, true);
-      window.removeEventListener('pointercancel', onCancel, true);
-      window.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('blur', onBlur);
-      if (headerEl.hasPointerCapture(pointerId)) {
-        try {
-          headerEl.releasePointerCapture(pointerId);
-        } catch {
-          // 忽略指针释放异常
-        }
-      }
-      if (dragCleanupRef.current === cancelDrag) {
-        dragCleanupRef.current = null;
-      }
-    };
-
-    const cancelDrag = () => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      setDragging(false);
-      onDockPreviewChange(null);
-      if (active) {
-        setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
-      }
-    };
-
-    const onMove = (ev: PointerEvent) => {
-      if (finished) return;
-      if (!active) {
-        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
-        active = true;
-        setDragging(true);
-        try {
-          headerEl.setPointerCapture(pointerId);
-        } catch {
-          // 忽略捕获失败
-        }
-      }
-      const nextX = Math.max(8, Math.min(origX + (ev.clientX - startX), window.innerWidth - w - 8));
-      const nextY = Math.max(8, Math.min(origY + (ev.clientY - startY), window.innerHeight - h - 8));
-      setPreviewFloatRect({ x: nextX, y: nextY, w, h }, false);
-      const preview = evalPreview(ev.clientX, ev.clientY);
-      onDockPreviewChange(preview.zone ? preview : null);
-    };
-
-    const onUp = (ev: PointerEvent) => {
-      if (finished) return;
-      finished = true;
-      cleanup();
-      setDragging(false);
-      onDockPreviewChange(null);
-      if (!active) return;
-
-      const preview = evalPreview(ev.clientX, ev.clientY);
-      if (preview.zone) {
-        if (preview.blocked) {
-          toast(preview.reason ?? '窗口较窄，无法停靠分屏', 'info');
-          setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
-          return;
-        }
-        // 停靠前恢复悬浮记忆坐标，避免把边缘拖拽临时坐标覆盖持久化。
-        setPreviewFloatRect({ x: origX, y: origY, w, h }, false);
-        if (preview.autoCollapseSidebar) {
-          useWorkbenchStore.getState().setSidebarCollapsed(true);
-        }
-        if (preview.zone === 'top') {
-          void setStudioMode('fullscreen');
-        } else {
-          void setStudioMode('docked', { dockSide: preview.zone });
-        }
-        return;
-      }
-
-      const latest = useStudioStore.getState().prefs;
-      setPreviewFloatRect(
-        { x: latest.floatX ?? x, y: latest.floatY ?? y, w: latest.floatW, h: latest.floatH },
-        true,
-      );
-    };
-
-    const onCancel = () => cancelDrag();
-    const onBlur = () => cancelDrag();
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' && active) {
-        ev.preventDefault();
-        cancelDrag();
-      }
-    };
-
-    dragCleanupRef.current = cancelDrag;
-    window.addEventListener('pointermove', onMove, true);
-    window.addEventListener('pointerup', onUp, true);
-    window.addEventListener('pointercancel', onCancel, true);
-    window.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('blur', onBlur);
-  };
-
-  const startResize = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origW = w;
-    const origH = h;
-    const onMove = (ev: MouseEvent) => {
-      const nextW = Math.max(540, Math.min(origW + (ev.clientX - startX), window.innerWidth - x - 8));
-      const nextH = Math.max(420, Math.min(origH + (ev.clientY - startY), window.innerHeight - y - 8));
-      setPreviewFloatRect({ x, y, w: nextW, h: nextH }, false);
-    };
-    const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      const latest = useStudioStore.getState().prefs;
-      setPreviewFloatRect(
-        { x: latest.floatX ?? x, y: latest.floatY ?? y, w: latest.floatW, h: latest.floatH },
-        true,
-      );
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-  };
-
-  return (
-    <div
-      data-preview-float-host="true"
-      style={{ left: x, top: y, width: w, height: h }}
-      className={cn(
-        'fixed z-40 flex flex-col overflow-hidden rounded-[var(--r-lg)] border border-[var(--line-strong)] bg-[var(--paper)] shadow-[var(--shadow)]',
-        prefs.pinned && 'ring-1 ring-[var(--p-action)]',
-      )}
-    >
-      <StudioPanel dragging={dragging} onHeaderPointerDown={startDrag} />
-      <div
-        onMouseDown={startResize}
-        title="调整大小"
-        className="absolute bottom-0 right-0 size-3.5 cursor-nwse-resize"
-      />
-    </div>
   );
 }

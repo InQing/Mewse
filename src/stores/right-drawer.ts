@@ -1,27 +1,17 @@
 /**
- * 工作台右侧共享抽屉槽位互斥协调（手账 ↔ 锦囊）：
- *
- * - 工作台内「手账」与「锦囊」统一表现为右侧推挤式抽屉，同一时刻仅展开其一；
- * - 独立模块单向依赖 `useJournalStore` 与 `useAssistantStore`，避免双向引用循环。
+ * 兼容入口：保留旧版 `openJournalDrawer` / `openAssistantDrawer` 导出，
+ * 底层委托给统一的 `useJournalStore` / `useAssistantStore`（含主窗单槽位互斥）。
  */
 
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
 
-/** 展开右侧「手账」抽屉，若「锦囊」当前处于打开态则先收起。 */
+/** 展开「手账」（停靠态会自动替换主窗当前停靠面板，悬浮态则直接激活独立窗）。 */
 export function openJournalDrawer(persist = true): void {
-  const assistant = useAssistantStore.getState();
-  if (assistant.prefs.open) {
-    assistant.setWorkbenchOpen(false, persist);
-  }
-  useJournalStore.getState().setOpen(true, persist);
+  void useJournalStore.getState().setOpen(true, persist);
 }
 
-/** 展开右侧「锦囊」抽屉，若「手账」当前处于打开态则先收起。 */
+/** 展开「锦囊」（停靠态会自动替换主窗当前停靠面板，悬浮态则直接激活独立窗）。 */
 export function openAssistantDrawer(persist = true): void {
-  const journal = useJournalStore.getState();
-  if (journal.prefs.open) {
-    journal.setOpen(false, persist);
-  }
-  useAssistantStore.getState().setWorkbenchOpen(true, persist);
+  void useAssistantStore.getState().setWorkbenchOpen(true, persist);
 }

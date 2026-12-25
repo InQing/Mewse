@@ -1,15 +1,16 @@
 import { BookMarked, CalendarDays, ChevronRight, Folder, Plus, Upload } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 
-import { AssistantLibraryModal } from '@/components/assistant/assistant-panel';
 import { DailyQuoteCard } from '@/components/assistant/daily-quote-card';
 import { BookCard } from '@/components/library/book-card';
 import { Brand } from '@/components/layout/brand';
 import { ThemePageBackdrop } from '@/components/layout/theme-backdrop';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
+import { PreviewFloatingPanelHost } from '@/components/panel/preview-floating-panel-host';
 import { LibrarySyncPill } from '@/components/sync/sync-popover';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { isTauriRuntime } from '@/services/ipc';
 import { useAppStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -34,13 +35,21 @@ export function LibraryPage() {
   const setAssistantOpen = useAssistantStore((state) => state.setLibraryOpen);
   const hasDailyQuote = useAssistantStore((state) => Boolean(state.dailyQuote?.entry));
 
+  const syncFloatingOnEnterLibrary = useAssistantStore(
+    (state) => state.syncFloatingOpenOnEnterLibrary,
+  );
+
+  useEffect(() => {
+    void syncFloatingOnEnterLibrary();
+  }, [syncFloatingOnEnterLibrary]);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (useUiStore.getState().modal.type !== 'none') return;
       if (isAssistantShortcut(event)) {
         event.preventDefault();
         const s = useAssistantStore.getState();
-        s.setLibraryOpen(!s.libraryOpen);
+        void s.setLibraryOpen(!s.libraryOpen);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -54,8 +63,7 @@ export function LibraryPage() {
   }, [books]);
 
   const handleOpenBook = (book: BookSummary) => {
-    // 路由切换后由 WorkbenchRoute 统一触发目录树加载，避免重复请求。
-    setAssistantOpen(false);
+    // 路由切换后由 WorkbenchRoute 统一触发目录树加载；若「锦囊」独立悬浮窗正开着则无缝保持。
     useWorkbenchStore.setState({ bookId: book.bookId });
     enterWorkbench();
   };
@@ -73,7 +81,7 @@ export function LibraryPage() {
           <button
             type="button"
             data-assistant-trigger="true"
-            onClick={() => setAssistantOpen(!assistantOpen)}
+            onClick={() => void setAssistantOpen(!assistantOpen)}
             title={`锦囊（${formatShortcut('assistant')}）`}
             aria-label="锦囊"
             aria-pressed={assistantOpen}
@@ -188,7 +196,13 @@ export function LibraryPage() {
         </div>
       </div>
 
-      <AssistantLibraryModal />
+      {!isTauriRuntime() && assistantOpen ? (
+        <PreviewFloatingPanelHost
+          panelId="assistant"
+          surface="library"
+          onClose={() => void setAssistantOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

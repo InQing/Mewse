@@ -107,11 +107,11 @@ impl Default for WindowState {
 }
 
 fn default_studio_mode() -> String {
-    "floating".to_string()
+    "docked".to_string()
 }
 
 fn default_studio_non_full_mode() -> String {
-    "floating".to_string()
+    "docked".to_string()
 }
 
 fn default_studio_dock_side() -> String {
@@ -226,22 +226,46 @@ impl StudioPrefs {
     }
 }
 
-fn default_journal_width() -> u32 {
-    348
+fn default_journal_dock_width_pct() -> u32 {
+    36
+}
+
+fn default_journal_float_w() -> u32 {
+    480
+}
+
+fn default_journal_float_h() -> u32 {
+    640
 }
 
 fn default_journal_tab() -> String {
     "annotations".to_string()
 }
 
-/// V2 阶段二「手账」右侧面板偏好与正文视觉装饰开关（Level 1 本机持久化）。
+/// V2 阶段二「手账」窗口形态偏好与正文视觉装饰开关（Level 1 本机持久化，与设定台统一三态模型）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct JournalPrefs {
     #[serde(default)]
     pub open: bool,
-    #[serde(default = "default_journal_width")]
-    pub width: u32,
+    #[serde(default = "default_studio_mode")]
+    pub mode: String,
+    #[serde(default = "default_studio_non_full_mode")]
+    pub last_non_full_mode: String,
+    #[serde(default = "default_studio_dock_side")]
+    pub dock_side: String,
+    #[serde(default = "default_journal_dock_width_pct")]
+    pub dock_width_pct: u32,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    #[serde(default = "default_journal_float_w")]
+    pub float_w: u32,
+    #[serde(default = "default_journal_float_h")]
+    pub float_h: u32,
     #[serde(default = "default_journal_tab")]
     pub active_tab: String,
     #[serde(default = "default_true")]
@@ -254,7 +278,15 @@ impl Default for JournalPrefs {
     fn default() -> Self {
         Self {
             open: false,
-            width: default_journal_width(),
+            mode: default_studio_mode(),
+            last_non_full_mode: default_studio_non_full_mode(),
+            dock_side: default_studio_dock_side(),
+            dock_width_pct: default_journal_dock_width_pct(),
+            pinned: false,
+            float_x: None,
+            float_y: None,
+            float_w: default_journal_float_w(),
+            float_h: default_journal_float_h(),
             active_tab: default_journal_tab(),
             show_annotations: true,
             show_foreshadows: true,
@@ -263,9 +295,20 @@ impl Default for JournalPrefs {
 }
 
 impl JournalPrefs {
-    /// 钳位手账偏好至安全区间，非法页签回落到默认值。
+    /// 钳位手账偏好至安全区间，非法枚举与页签回落到默认值。
     pub fn normalized(mut self) -> Self {
-        self.width = self.width.clamp(280, 480);
+        if !matches!(self.mode.as_str(), "floating" | "docked" | "fullscreen") {
+            self.mode = default_studio_mode();
+        }
+        if !matches!(self.last_non_full_mode.as_str(), "floating" | "docked") {
+            self.last_non_full_mode = default_studio_non_full_mode();
+        }
+        if !matches!(self.dock_side.as_str(), "left" | "right") {
+            self.dock_side = default_studio_dock_side();
+        }
+        self.dock_width_pct = self.dock_width_pct.clamp(28, 72);
+        self.float_w = self.float_w.clamp(360, 3840);
+        self.float_h = self.float_h.clamp(420, 2160);
         if !matches!(
             self.active_tab.as_str(),
             "annotations" | "foreshadows" | "notes" | "check"
@@ -284,11 +327,19 @@ fn default_assistant_all() -> String {
     "all".to_string()
 }
 
-fn default_assistant_width() -> u32 {
-    380
+fn default_assistant_dock_width_pct() -> u32 {
+    40
 }
 
-/// V2 阶段三「锦囊（原写作辅助）」右侧抽屉与筛选偏好（Level 1 本机持久化）。
+fn default_assistant_float_w() -> u32 {
+    780
+}
+
+fn default_assistant_float_h() -> u32 {
+    600
+}
+
+/// V2 阶段三「锦囊（原写作辅助）」窗口形态与筛选偏好（Level 1 本机持久化，与设定台统一三态模型）。
 ///
 /// `active_tab` 取值 `"pocket"` | `"dictionary"` | `"semantic"`。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -296,8 +347,24 @@ fn default_assistant_width() -> u32 {
 pub struct AssistantPrefs {
     #[serde(default)]
     pub open: bool,
-    #[serde(default = "default_assistant_width")]
-    pub width: u32,
+    #[serde(default = "default_studio_mode")]
+    pub mode: String,
+    #[serde(default = "default_studio_non_full_mode")]
+    pub last_non_full_mode: String,
+    #[serde(default = "default_studio_dock_side")]
+    pub dock_side: String,
+    #[serde(default = "default_assistant_dock_width_pct")]
+    pub dock_width_pct: u32,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    #[serde(default = "default_assistant_float_w")]
+    pub float_w: u32,
+    #[serde(default = "default_assistant_float_h")]
+    pub float_h: u32,
     #[serde(default = "default_assistant_tab")]
     pub active_tab: String,
     #[serde(default = "default_assistant_all")]
@@ -310,7 +377,15 @@ impl Default for AssistantPrefs {
     fn default() -> Self {
         Self {
             open: false,
-            width: default_assistant_width(),
+            mode: default_studio_mode(),
+            last_non_full_mode: default_studio_non_full_mode(),
+            dock_side: default_studio_dock_side(),
+            dock_width_pct: default_assistant_dock_width_pct(),
+            pinned: false,
+            float_x: None,
+            float_y: None,
+            float_w: default_assistant_float_w(),
+            float_h: default_assistant_float_h(),
             active_tab: default_assistant_tab(),
             pocket_category: default_assistant_all(),
             dict_category: default_assistant_all(),
@@ -319,9 +394,20 @@ impl Default for AssistantPrefs {
 }
 
 impl AssistantPrefs {
-    /// 钳位写作辅助抽屉偏好至安全区间，非法页签或分类回落默认值。
+    /// 钳位锦囊窗口与筛选偏好至安全区间，非法枚举、页签或分类回落默认值。
     pub fn normalized(mut self) -> Self {
-        self.width = self.width.clamp(320, 560);
+        if !matches!(self.mode.as_str(), "floating" | "docked" | "fullscreen") {
+            self.mode = default_studio_mode();
+        }
+        if !matches!(self.last_non_full_mode.as_str(), "floating" | "docked") {
+            self.last_non_full_mode = default_studio_non_full_mode();
+        }
+        if !matches!(self.dock_side.as_str(), "left" | "right") {
+            self.dock_side = default_studio_dock_side();
+        }
+        self.dock_width_pct = self.dock_width_pct.clamp(28, 72);
+        self.float_w = self.float_w.clamp(420, 3840);
+        self.float_h = self.float_h.clamp(420, 2160);
         if !matches!(
             self.active_tab.as_str(),
             "pocket" | "dictionary" | "semantic"
@@ -697,7 +783,7 @@ mod tests {
         )
         .unwrap();
         let mut config = AppConfig::load(&path).unwrap().unwrap();
-        assert_eq!(config.studio_prefs.mode, "floating");
+        assert_eq!(config.studio_prefs.mode, "docked");
         assert_eq!(config.studio_prefs.dock_side, "right");
         assert_eq!(config.studio_prefs.dock_width_pct, 50);
         assert!(config.studio_prefs.entity_highlight);
@@ -709,7 +795,7 @@ mod tests {
             float_h: 99999,
             ..StudioPrefs::default()
         });
-        assert_eq!(config.studio_prefs.mode, "floating");
+        assert_eq!(config.studio_prefs.mode, "docked");
         assert_eq!(config.studio_prefs.dock_width_pct, 72);
         assert_eq!(config.studio_prefs.float_w, 540);
         assert_eq!(config.studio_prefs.float_h, 2160);
@@ -721,25 +807,35 @@ mod tests {
         let path = config_path(dir.path());
         std::fs::write(
             &path,
-            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机","journalPrefs":{"open":true,"width":400}}"#.as_bytes(),
         )
         .unwrap();
         let mut config = AppConfig::load(&path).unwrap().unwrap();
-        assert!(!config.journal_prefs.open);
-        assert_eq!(config.journal_prefs.width, 348);
+        assert!(config.journal_prefs.open);
+        assert_eq!(config.journal_prefs.mode, "docked");
+        assert_eq!(config.journal_prefs.dock_side, "right");
+        assert_eq!(config.journal_prefs.dock_width_pct, 36);
+        assert_eq!(config.journal_prefs.float_w, 480);
         assert_eq!(config.journal_prefs.active_tab, "annotations");
         assert!(config.journal_prefs.show_annotations);
         assert!(config.journal_prefs.show_foreshadows);
 
         config.set_journal_prefs(JournalPrefs {
             open: true,
-            width: 999,
+            mode: "bad-mode".into(),
+            dock_width_pct: 99,
+            float_w: 100,
+            float_h: 99999,
             active_tab: "bad-tab".into(),
             show_annotations: false,
             show_foreshadows: true,
+            ..JournalPrefs::default()
         });
         assert!(config.journal_prefs.open);
-        assert_eq!(config.journal_prefs.width, 480);
+        assert_eq!(config.journal_prefs.mode, "docked");
+        assert_eq!(config.journal_prefs.dock_width_pct, 72);
+        assert_eq!(config.journal_prefs.float_w, 360);
+        assert_eq!(config.journal_prefs.float_h, 2160);
         assert_eq!(config.journal_prefs.active_tab, "annotations");
         assert!(!config.journal_prefs.show_annotations);
     }
@@ -755,41 +851,52 @@ mod tests {
         .unwrap();
         let mut config = AppConfig::load(&path).unwrap().unwrap();
         assert!(!config.assistant_prefs.open);
-        assert_eq!(config.assistant_prefs.width, 380);
+        assert_eq!(config.assistant_prefs.mode, "docked");
+        assert_eq!(config.assistant_prefs.dock_side, "right");
+        assert_eq!(config.assistant_prefs.dock_width_pct, 40);
+        assert_eq!(config.assistant_prefs.float_w, 780);
         assert_eq!(config.assistant_prefs.active_tab, "pocket");
         assert_eq!(config.assistant_prefs.pocket_category, "all");
         assert_eq!(config.assistant_prefs.dict_category, "all");
 
-        // 带旧版浮窗字段的配置反序列化应平滑忽略 floatX/Y/W/H 并补齐默认抽屉宽度 380。
-        let legacy_path = dir.path().join("legacy_float.json");
+        // 带旧版抽屉 width 字段的配置反序列化应平滑忽略并补齐默认停靠态与独立窗尺寸。
+        let legacy_path = dir.path().join("legacy_drawer.json");
         std::fs::write(
             &legacy_path,
-            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机","assistantPrefs":{"open":true,"floatX":100,"floatY":80,"floatW":760,"floatH":540}}"#.as_bytes(),
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机","assistantPrefs":{"open":true,"width":420}}"#.as_bytes(),
         )
         .unwrap();
         let legacy_config = AppConfig::load(&legacy_path).unwrap().unwrap();
         assert!(legacy_config.assistant_prefs.open);
-        assert_eq!(legacy_config.assistant_prefs.width, 380);
+        assert_eq!(legacy_config.assistant_prefs.mode, "docked");
+        assert_eq!(legacy_config.assistant_prefs.dock_width_pct, 40);
 
         config.set_assistant_prefs(AssistantPrefs {
             open: true,
-            width: 100,
+            mode: "invalid".into(),
+            dock_width_pct: 10,
+            float_w: 100,
             active_tab: "bad-tab".into(),
             pocket_category: "bad-cat".into(),
             dict_category: " ".into(),
+            ..AssistantPrefs::default()
         });
         assert!(config.assistant_prefs.open);
-        assert_eq!(config.assistant_prefs.width, 320);
+        assert_eq!(config.assistant_prefs.mode, "docked");
+        assert_eq!(config.assistant_prefs.dock_width_pct, 28);
+        assert_eq!(config.assistant_prefs.float_w, 420);
         assert_eq!(config.assistant_prefs.active_tab, "pocket");
         assert_eq!(config.assistant_prefs.pocket_category, "all");
         assert_eq!(config.assistant_prefs.dict_category, "all");
 
         config.set_assistant_prefs(AssistantPrefs {
             active_tab: "semantic".into(),
-            width: 5000,
+            dock_width_pct: 99,
+            float_w: 5000,
             ..config.assistant_prefs.clone()
         });
-        assert_eq!(config.assistant_prefs.width, 560);
+        assert_eq!(config.assistant_prefs.dock_width_pct, 72);
+        assert_eq!(config.assistant_prefs.float_w, 3840);
         assert_eq!(config.assistant_prefs.active_tab, "semantic");
     }
 }

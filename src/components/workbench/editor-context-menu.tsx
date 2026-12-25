@@ -142,7 +142,7 @@ export function EditorContextMenu({
         const entity = menu.hitEntity;
         hitItems.push({
           id: 'ctx-view-entity',
-          label: `在设定台查看：${entity.title}`,
+          label: `查看设定：${entity.title}`,
           icon: Compass,
           priority: true,
           action: () => onViewEntity(entity),

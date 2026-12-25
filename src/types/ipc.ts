@@ -117,13 +117,16 @@ export interface WindowState {
   splitRatio: number;
 }
 
-export type StudioMode = 'floating' | 'docked' | 'fullscreen';
+export type PanelId = 'studio' | 'journal' | 'assistant';
+export type PanelMode = 'floating' | 'docked' | 'fullscreen';
+export type StudioMode = PanelMode;
 export type StudioTab = 'world' | 'character' | 'plot';
 export type CharSubView = 'profiles' | 'graph';
 export type PlotSubView = 'outline' | 'timeline';
 
-export interface StudioPrefs {
-  mode: StudioMode;
+/** 设定台 / 手账 / 锦囊三模块共享的窗口形态与几何记忆偏好。 */
+export interface PanelWindowPrefs {
+  mode: PanelMode;
   lastNonFullMode: 'floating' | 'docked';
   dockSide: 'left' | 'right';
   dockWidthPct: number;
@@ -132,6 +135,9 @@ export interface StudioPrefs {
   floatY: number | null;
   floatW: number;
   floatH: number;
+}
+
+export interface StudioPrefs extends PanelWindowPrefs {
   activeTab: StudioTab;
   charSub: CharSubView;
   plotSub: PlotSubView;
@@ -140,9 +146,8 @@ export interface StudioPrefs {
 
 export type JournalTab = 'annotations' | 'foreshadows' | 'notes' | 'check';
 
-export interface JournalPrefs {
+export interface JournalPrefs extends PanelWindowPrefs {
   open: boolean;
-  width: number;
   activeTab: JournalTab;
   showAnnotations: boolean;
   showForeshadows: boolean;
@@ -1071,17 +1076,22 @@ export interface StudioNavigatePayload {
   charId?: string | null;
 }
 
-export interface StudioWindowContext {
+export interface PanelWindowContext {
   workspacePath: string;
-  bookId: string;
-  bookTitle: string;
+  bookId: string | null;
+  bookTitle: string | null;
+  activeDocId: string | null;
 }
 
-export interface StudioWindowBootstrap {
-  context: StudioWindowContext | null;
+export interface PanelWindowBootstrap {
+  panelId: PanelId;
+  context: PanelWindowContext | null;
   config: AppConfig;
-  data: StudioData | null;
-  pendingNavigate: StudioNavigatePayload | null;
+  studioData: StudioData | null;
+  journalData: JournalData | null;
+  assistantData: AssistantData | null;
+  bookTree: BookTree | null;
+  pendingNavigate: Record<string, unknown> | null;
 }
 
 export interface StudioDataUpdatedEvent {
@@ -1090,10 +1100,27 @@ export interface StudioDataUpdatedEvent {
   data: StudioData;
 }
 
-export interface StudioModeRequestedEvent {
-  mode: StudioMode;
+export interface JournalDataUpdatedEvent {
+  bookId: string;
+  sourceWindow: string;
+  data: JournalData;
+}
+
+export interface AssistantDataUpdatedEvent {
+  workspacePath: string;
+  sourceWindow: string;
+  data: AssistantData;
+}
+
+export interface PanelModeRequestedEvent {
+  panelId: PanelId;
+  mode: PanelMode;
   dockSide: 'left' | 'right' | null;
   collapseSidebar?: boolean;
+}
+
+export interface PanelWindowClosedEvent {
+  panelId: PanelId;
 }
 
 export interface StudioDockStage {
@@ -1107,6 +1134,7 @@ export interface StudioDockStage {
 export type StudioDockZone = 'left' | 'right' | 'top';
 
 export interface StudioDockPreviewEvent {
+  panelId?: PanelId;
   zone: StudioDockZone | null;
   blocked: boolean;
   reason: string | null;
@@ -1115,12 +1143,31 @@ export interface StudioDockPreviewEvent {
 
 export interface StudioDragEndResult {
   action: 'dock' | 'floating' | 'cancelled';
-  mode: StudioMode | null;
+  mode: PanelMode | null;
   dockSide: 'left' | 'right' | null;
   collapseSidebar: boolean;
 }
 
 export type StudioResizeDirection = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+/** 独立悬浮窗派发给主窗口的工作台联动指令。 */
+export type PanelWorkbenchAction =
+  | { type: 'jump-anchor'; anchor: TextAnchor }
+  | { type: 'open-doc'; docId: string }
+  | {
+      type: 'open-doc-match';
+      docId: string;
+      paragraphIndex: number;
+      utf16Offset: number;
+      utf16Len: number;
+    }
+  | { type: 'set-check-word'; word: string | null }
+  | { type: 'rebind-annotation'; id: string }
+  | { type: 'rebind-foreshadow'; foreshadowId: string; anchorId: string }
+  | {
+      type: 'studio-renamed';
+      updates: Array<{ docId: string; content: string; wordCount: number }>;
+    };
 
 /* ------------------------------------------------------------------ *
  * V2 阶段二：手账与修稿辅助（批注 / 伏笔 / 灵感 / 作话 / 体检忽略词）
@@ -1356,9 +1403,8 @@ export const POCKET_CATEGORY_LABELS: Record<PocketCategory, string> = {
   idea: '灵感',
 };
 
-export interface AssistantPrefs {
+export interface AssistantPrefs extends PanelWindowPrefs {
   open: boolean;
-  width: number;
   activeTab: AssistantTab;
   pocketCategory: PocketCategoryFilter;
   dictCategory: string;

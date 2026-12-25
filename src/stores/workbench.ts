@@ -284,7 +284,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
 
       // 加载作品级设定台与手账数据（不阻塞正文打开）。
       void useStudioStore.getState().loadForBook(workspacePath(), bookId, tree.title);
-      void useJournalStore.getState().loadForBook(workspacePath(), bookId);
+      void useJournalStore.getState().loadForBook(workspacePath(), bookId, tree.title);
 
       // 若已关联云备份目录且开启打开检测，进入作品时自动做一次轻量一致检查。
       const sync = useSyncStore.getState();

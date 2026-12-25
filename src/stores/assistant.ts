@@ -9,23 +9,31 @@
 import { create } from 'zustand';
 
 import {
+  closePanelWindow,
   deletePocketEntry as deletePocketEntryIpc,
   deleteTechCategory as deleteTechCategoryIpc,
   deleteTechEntry as deleteTechEntryIpc,
   getDailyQuote as getDailyQuoteIpc,
+  isPanelWindowOpen,
+  isTauriRuntime,
   loadAssistantData as loadAssistantDataIpc,
+  openPanelWindow,
+  requestPanelMode,
   restorePresetTechniques as restorePresetTechniquesIpc,
   saveTechCategories as saveTechCategoriesIpc,
+  setPanelWindowPinned,
   updateAssistantPrefs as updateAssistantPrefsIpc,
   upsertPocketEntry as upsertPocketEntryIpc,
   upsertTechEntry as upsertTechEntryIpc,
 } from '@/services/ipc';
+import { claimMainPanelSlot, registerMainSlotCloser } from '@/stores/panel-dock';
 import type {
   AssistantData,
   AssistantPrefs,
   AssistantTab,
   DailyQuoteResult,
   DeleteTechCategoryStrategy,
+  PanelMode,
   PocketCategory,
   PocketCategoryFilter,
   PocketEntry,
@@ -34,15 +42,18 @@ import type {
   TechniqueEntry,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
-import {
-  ASSISTANT_DEFAULT_WIDTH,
-  ASSISTANT_MAX_WIDTH,
-  ASSISTANT_MIN_WIDTH,
-} from '@/utils/journalLayout';
 
 export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = {
   open: false,
-  width: ASSISTANT_DEFAULT_WIDTH,
+  mode: 'docked',
+  lastNonFullMode: 'docked',
+  dockSide: 'right',
+  dockWidthPct: 40,
+  pinned: false,
+  floatX: null,
+  floatY: null,
+  floatW: 780,
+  floatH: 600,
   activeTab: 'pocket',
   pocketCategory: 'all',
   dictCategory: 'all',
@@ -69,11 +80,13 @@ function uid(prefix: string): string {
 
 export function normalizeAssistantPrefs(raw?: Partial<AssistantPrefs> | null): AssistantPrefs {
   const base = { ...DEFAULT_ASSISTANT_PREFS, ...raw };
-  const width = Math.max(
-    ASSISTANT_MIN_WIDTH,
-    Math.min(ASSISTANT_MAX_WIDTH, Math.round(base.width || ASSISTANT_DEFAULT_WIDTH)),
-  );
-  // 页签校验
+  const mode: PanelMode =
+    base.mode === 'docked' || base.mode === 'fullscreen' || base.mode === 'floating'
+      ? base.mode
+      : 'docked';
+  const lastNonFullMode: 'floating' | 'docked' =
+    base.lastNonFullMode === 'floating' ? 'floating' : 'docked';
+  const dockSide: 'left' | 'right' = base.dockSide === 'left' ? 'left' : 'right';
   const activeTab: AssistantTab =
     base.activeTab === 'dictionary'
       ? 'dictionary'
@@ -94,7 +107,15 @@ export function normalizeAssistantPrefs(raw?: Partial<AssistantPrefs> | null): A
 
   return {
     open: Boolean(base.open),
-    width,
+    mode,
+    lastNonFullMode,
+    dockSide,
+    dockWidthPct: Math.max(28, Math.min(72, Math.round(base.dockWidthPct || 40))),
+    pinned: Boolean(base.pinned),
+    floatX: typeof base.floatX === 'number' ? Math.round(base.floatX) : null,
+    floatY: typeof base.floatY === 'number' ? Math.round(base.floatY) : null,
+    floatW: Math.max(420, Math.round(base.floatW || 780)),
+    floatH: Math.max(420, Math.round(base.floatH || 600)),
     activeTab,
     pocketCategory,
     dictCategory,
@@ -108,28 +129,49 @@ interface AssistantState {
   loading: boolean;
   saveState: AssistantSaveState;
   saveError: string | null;
+  isStandaloneWindow: boolean;
   prefs: AssistantPrefs;
-  /** 书架页独立弹出开关态，关闭不会污染工作台记忆的 `prefs.open`。 */
+  /** 书架页悬浮窗开关态（桌面端联动系统级独立悬浮窗，切入工作台可无缝保持）。 */
   libraryOpen: boolean;
   /** 从书架「每日一句」直达句子库时高亮的条目 ID。 */
   focusPocketEntryId: string | null;
   confirmState: AssistantConfirmState;
 
-  /* 生命周期与偏好 */
+  /* 生命周期、跨窗同步与偏好 */
+  setStandaloneWindow: (standalone: boolean) => void;
   applyPrefsFromConfig: (raw?: Partial<AssistantPrefs> | null) => void;
   loadForWorkspace: (workspacePath: string) => Promise<void>;
+  applyExternalData: (workspacePath: string, data: AssistantData) => void;
+  applyNavigate: (nav: Record<string, unknown>) => void;
   clearWorkspace: () => void;
   reloadFromDisk: () => Promise<void>;
   refreshDailyQuote: () => Promise<void>;
   flushAllPending: () => Promise<boolean>;
 
-  /* 窗口与页签导航 */
-  setLibraryOpen: (open: boolean) => void;
-  openFromDailyQuote: (entryId?: string | null) => void;
+  /* 窗口、三态流转与页签导航 */
+  setLibraryOpen: (open: boolean) => Promise<void>;
+  openFromDailyQuote: (entryId?: string | null) => Promise<void>;
+  syncFloatingOpenOnEnterWorkbench: () => Promise<void>;
+  syncFloatingOpenOnEnterLibrary: () => Promise<void>;
   clearFocusPocketEntry: () => void;
-  setWorkbenchOpen: (open: boolean, persist?: boolean) => void;
-  toggleWorkbenchOpen: () => void;
-  setWidth: (width: number, persist?: boolean) => void;
+  setOpen: (open: boolean, persist?: boolean) => Promise<void>;
+  toggleOpen: () => Promise<void>;
+  setWorkbenchOpen: (open: boolean, persist?: boolean) => Promise<void>;
+  toggleWorkbenchOpen: () => Promise<void>;
+  setMode: (
+    mode: PanelMode,
+    options?: {
+      dockSide?: 'left' | 'right';
+      anchorAtCursor?: boolean;
+      previewAnchor?: { x: number; y: number };
+    },
+  ) => Promise<void>;
+  toggleMaximize: () => Promise<void>;
+  togglePin: () => Promise<void>;
+  setDockWidthPct: (pct: number, persist?: boolean) => void;
+  setPreviewFloatRect: (rect: { x: number; y: number; w: number; h: number }, persist?: boolean) => void;
+  notifyFloatingWindowClosed: () => void;
+  handleModeRequestedFromFloating: (mode: PanelMode, dockSide?: 'left' | 'right' | null) => void;
   setActiveTab: (tab: AssistantTab) => void;
   setPocketCategory: (category: PocketCategoryFilter) => void;
   setDictCategory: (category: string) => void;
@@ -190,10 +232,13 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
   loading: false,
   saveState: 'saved',
   saveError: null,
+  isStandaloneWindow: false,
   prefs: DEFAULT_ASSISTANT_PREFS,
   libraryOpen: false,
   focusPocketEntryId: null,
   confirmState: null,
+
+  setStandaloneWindow: (standalone) => set({ isStandaloneWindow: standalone }),
 
   applyPrefsFromConfig: (raw) => {
     set({ prefs: normalizeAssistantPrefs(raw) });
@@ -228,12 +273,42 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     return promise;
   },
 
+  applyExternalData: (workspacePath, data) => {
+    if (get().workspacePath !== workspacePath) return;
+    set({ data });
+    void get().refreshDailyQuote();
+  },
+
+  applyNavigate: (nav) => {
+    const tab = nav.tab;
+    const pocketCategory = nav.pocketCategory;
+    const focusEntryId = typeof nav.focusEntryId === 'string' ? nav.focusEntryId : null;
+    const nextPrefs = normalizeAssistantPrefs({
+      ...get().prefs,
+      ...(tab === 'pocket' || tab === 'dictionary' || tab === 'semantic' ? { activeTab: tab } : {}),
+      ...(pocketCategory === 'all' ||
+      pocketCategory === 'word' ||
+      pocketCategory === 'sentence' ||
+      pocketCategory === 'paragraph' ||
+      pocketCategory === 'idea'
+        ? { pocketCategory }
+        : {}),
+    });
+    set({
+      prefs: nextPrefs,
+      ...(focusEntryId ? { focusPocketEntryId: focusEntryId } : {}),
+    });
+  },
+
   clearWorkspace: () => {
     if (prefsSaveTimer) {
       clearTimeout(prefsSaveTimer);
       prefsSaveTimer = null;
     }
     loadInFlight = null;
+    if (isTauriRuntime() && !get().isStandaloneWindow) {
+      void closePanelWindow('assistant').catch(() => {});
+    }
     set({
       workspacePath: null,
       data: null,
@@ -289,14 +364,29 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     return true;
   },
 
-  setLibraryOpen: (open) => {
-    set({
-      libraryOpen: open,
-      ...(open ? {} : { confirmState: null, focusPocketEntryId: null }),
-    });
+  setLibraryOpen: async (open) => {
+    const { workspacePath, isStandaloneWindow } = get();
+    if (isStandaloneWindow) {
+      if (!open) {
+        await get().flushAllPending();
+        await closePanelWindow('assistant');
+      }
+      return;
+    }
+    if (open) {
+      set({ libraryOpen: true });
+      if (isTauriRuntime() && workspacePath) {
+        await openPanelWindow('assistant', { workspacePath }).catch(() => {});
+      }
+    } else {
+      set({ libraryOpen: false, confirmState: null, focusPocketEntryId: null });
+      if (isTauriRuntime()) {
+        await closePanelWindow('assistant').catch(() => {});
+      }
+    }
   },
 
-  openFromDailyQuote: (entryId) => {
+  openFromDailyQuote: async (entryId) => {
     const nextPrefs = normalizeAssistantPrefs({
       ...get().prefs,
       activeTab: 'pocket',
@@ -308,23 +398,227 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
       focusPocketEntryId: entryId ?? null,
     });
     schedulePrefsPersist(get, true);
+
+    const { workspacePath, isStandaloneWindow } = get();
+    if (!isStandaloneWindow && isTauriRuntime() && workspacePath) {
+      await openPanelWindow('assistant', {
+        workspacePath,
+        navigate: {
+          tab: 'pocket',
+          pocketCategory: 'sentence',
+          focusEntryId: entryId ?? null,
+        },
+      }).catch(() => {});
+    }
+  },
+
+  syncFloatingOpenOnEnterWorkbench: async () => {
+    if (get().isStandaloneWindow) return;
+    if (isTauriRuntime()) {
+      const floatingAlive = await isPanelWindowOpen('assistant').catch(() => false);
+      if (floatingAlive) {
+        const nextPrefs = normalizeAssistantPrefs({
+          ...get().prefs,
+          open: true,
+          mode: 'floating',
+        });
+        set({ prefs: nextPrefs, libraryOpen: true });
+        return;
+      }
+      if (get().prefs.open && get().prefs.mode === 'floating') {
+        const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, open: false });
+        set({ prefs: nextPrefs, libraryOpen: false });
+      }
+      return;
+    }
+    // 浏览器预览模式：若书架页正开着悬浮锦囊，进入作品时无缝衔接为工作台悬浮态。
+    if (get().libraryOpen) {
+      const nextPrefs = normalizeAssistantPrefs({
+        ...get().prefs,
+        open: true,
+        mode: 'floating',
+      });
+      set({ prefs: nextPrefs, libraryOpen: false });
+    }
+  },
+
+  syncFloatingOpenOnEnterLibrary: async () => {
+    if (get().isStandaloneWindow) return;
+    if (isTauriRuntime()) {
+      const floatingAlive = await isPanelWindowOpen('assistant').catch(() => false);
+      set({ libraryOpen: floatingAlive });
+      return;
+    }
+    if (get().prefs.open && get().prefs.mode === 'floating') {
+      set({ libraryOpen: true });
+    }
   },
 
   clearFocusPocketEntry: () => set({ focusPocketEntryId: null }),
 
-  setWorkbenchOpen: (open, persist = true) => {
-    const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, open });
+  setOpen: async (open, persist = true) => {
+    const { workspacePath, prefs, isStandaloneWindow } = get();
+    if (isStandaloneWindow) {
+      if (!open) {
+        await get().flushAllPending();
+        await closePanelWindow('assistant');
+      }
+      return;
+    }
+    if (open) {
+      if (prefs.mode !== 'floating') {
+        claimMainPanelSlot('assistant');
+      }
+      const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, open: true });
+      set({ prefs: nextPrefs });
+      if (persist) schedulePrefsPersist(get, true);
+      if (nextPrefs.mode === 'floating' && isTauriRuntime() && workspacePath) {
+        set({ libraryOpen: true });
+        await openPanelWindow('assistant', { workspacePath }).catch(() => {});
+      }
+    } else {
+      await get().flushAllPending();
+      const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, open: false });
+      set({
+        prefs: nextPrefs,
+        libraryOpen: false,
+        confirmState: null,
+        focusPocketEntryId: null,
+      });
+      if (persist) schedulePrefsPersist(get, true);
+      if (nextPrefs.mode === 'floating' && isTauriRuntime()) {
+        await closePanelWindow('assistant').catch(() => {});
+      }
+    }
+  },
+
+  toggleOpen: async () => {
+    await get().setOpen(!get().prefs.open, true);
+  },
+
+  setWorkbenchOpen: async (open, persist = true) => {
+    await get().setOpen(open, persist);
+  },
+
+  toggleWorkbenchOpen: async () => {
+    await get().toggleOpen();
+  },
+
+  setMode: async (mode, options) => {
+    const { workspacePath, prefs, isStandaloneWindow } = get();
+    await get().flushAllPending();
+
+    const nextDockSide = options?.dockSide ?? prefs.dockSide;
+    const nextNonFull: 'floating' | 'docked' =
+      mode === 'fullscreen' ? prefs.lastNonFullMode : mode;
+    const nextPrefs = normalizeAssistantPrefs({
+      ...prefs,
+      open: true,
+      mode,
+      dockSide: nextDockSide,
+      lastNonFullMode: nextNonFull,
+      ...(mode === 'floating' && options?.previewAnchor
+        ? {
+            floatX: Math.round(options.previewAnchor.x),
+            floatY: Math.round(options.previewAnchor.y),
+          }
+        : {}),
+    });
+
+    if (!isStandaloneWindow && mode !== 'floating') {
+      claimMainPanelSlot('assistant');
+    }
+    set({ prefs: nextPrefs, libraryOpen: mode === 'floating' });
+    await updateAssistantPrefsIpc(nextPrefs).catch(() => {});
+
+    if (!isTauriRuntime()) return;
+
+    if (isStandaloneWindow) {
+      if (mode !== 'floating') {
+        await requestPanelMode('assistant', mode, nextDockSide).catch(() => {});
+      }
+      return;
+    }
+
+    if (mode === 'floating') {
+      if (workspacePath) {
+        await openPanelWindow('assistant', {
+          workspacePath,
+          anchorAtCursor: Boolean(options?.anchorAtCursor),
+        }).catch(() => {});
+      }
+    } else {
+      await closePanelWindow('assistant').catch(() => {});
+    }
+  },
+
+  toggleMaximize: async () => {
+    const { prefs } = get();
+    const target: PanelMode =
+      prefs.mode === 'fullscreen' ? prefs.lastNonFullMode : 'fullscreen';
+    await get().setMode(target);
+  },
+
+  togglePin: async () => {
+    const nextPinned = !get().prefs.pinned;
+    const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, pinned: nextPinned });
+    set({ prefs: nextPrefs });
+    if (isTauriRuntime()) {
+      await setPanelWindowPinned('assistant', nextPinned).catch(() => {});
+    } else {
+      schedulePrefsPersist(get, false);
+    }
+  },
+
+  setDockWidthPct: (pct, persist = true) => {
+    const clamped = Math.max(28, Math.min(72, Math.round(pct)));
+    const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, dockWidthPct: clamped });
+    set({ prefs: nextPrefs });
+    if (persist) schedulePrefsPersist(get, false);
+  },
+
+  setPreviewFloatRect: (rect, persist = true) => {
+    const nextPrefs = normalizeAssistantPrefs({
+      ...get().prefs,
+      floatX: Math.round(rect.x),
+      floatY: Math.round(rect.y),
+      floatW: Math.max(420, Math.round(rect.w)),
+      floatH: Math.max(420, Math.round(rect.h)),
+    });
+    set({ prefs: nextPrefs });
+    if (persist) schedulePrefsPersist(get, false);
+  },
+
+  notifyFloatingWindowClosed: () => {
+    const current = get().prefs;
+    const shouldClosePrefs = current.mode === 'floating' && current.open;
+    const nextPrefs = shouldClosePrefs
+      ? normalizeAssistantPrefs({ ...current, open: false })
+      : current;
     set({
       prefs: nextPrefs,
-      ...(open ? {} : { confirmState: null }),
+      libraryOpen: false,
+      confirmState: null,
+      focusPocketEntryId: null,
     });
-    if (persist) {
+    if (shouldClosePrefs) {
       schedulePrefsPersist(get, true);
     }
   },
 
-  toggleWorkbenchOpen: () => {
-    get().setWorkbenchOpen(!get().prefs.open, true);
+  handleModeRequestedFromFloating: (mode, dockSide) => {
+    if (mode !== 'floating') {
+      claimMainPanelSlot('assistant');
+    }
+    const nextPrefs = normalizeAssistantPrefs({
+      ...get().prefs,
+      open: true,
+      mode,
+      dockSide: dockSide ?? get().prefs.dockSide,
+      lastNonFullMode: mode === 'fullscreen' ? get().prefs.lastNonFullMode : mode,
+    });
+    set({ prefs: nextPrefs, libraryOpen: false });
+    schedulePrefsPersist(get, false);
   },
 
   setActiveTab: (activeTab) => {
@@ -343,14 +637,6 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, dictCategory });
     set({ prefs: nextPrefs });
     schedulePrefsPersist(get, false);
-  },
-
-  setWidth: (width, persist = true) => {
-    const nextPrefs = normalizeAssistantPrefs({ ...get().prefs, width });
-    set({ prefs: nextPrefs });
-    if (persist) {
-      schedulePrefsPersist(get, false);
-    }
   },
 
   openConfirm: (confirmState) => set({ confirmState }),
@@ -546,3 +832,16 @@ export const useAssistantStore = create<AssistantState>((set, get) => ({
     }
   },
 }));
+
+registerMainSlotCloser('assistant', () => {
+  const s = useAssistantStore.getState();
+  if (!s.isStandaloneWindow && s.prefs.open && s.prefs.mode !== 'floating') {
+    const nextPrefs = normalizeAssistantPrefs({ ...s.prefs, open: false });
+    useAssistantStore.setState({
+      prefs: nextPrefs,
+      confirmState: null,
+      focusPocketEntryId: null,
+    });
+    schedulePrefsPersist(useAssistantStore.getState, true);
+  }
+});

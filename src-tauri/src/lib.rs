@@ -4,17 +4,20 @@ mod assistant_ipc;
 mod editor_ipc;
 mod ipc;
 mod journal_ipc;
+mod panel_window_ipc;
 mod semantic_ipc;
 mod snapshot_ipc;
 mod studio_ipc;
 mod sync_ipc;
 mod workbench;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+use serde_json::Value as JsonValue;
 
 use mewse_core::assistant::AssistantCoordinator;
 use mewse_core::book::library::current_time_ms;
@@ -71,7 +74,7 @@ fn resolve_app_data_dir() -> PathBuf {
 ///
 /// 与前端 `styles/tokens.css` 中各主题的 `--bg` 保持一致，用于在 WebView
 /// 尚未绘制任何内容时让原生窗口就呈现正确的底色，消除冷启动白屏。
-fn theme_background_color(theme: &str) -> tauri::window::Color {
+pub(crate) fn theme_background_color(theme: &str) -> tauri::window::Color {
     let (r, g, b) = match theme {
         "white" => (0xf4, 0xf6, 0xf9),
         "green" => (0xec, 0xf2, 0xea),
@@ -94,11 +97,11 @@ pub struct AppState {
     journal_coordinator: Arc<JournalCoordinator>,
     assistant_coordinator: Arc<AssistantCoordinator>,
     semantic_coordinator: Arc<SemanticCoordinator>,
-    studio_window_ctx: Mutex<Option<studio_ipc::StudioWindowContext>>,
-    pending_studio_nav: Mutex<Option<studio_ipc::StudioNavigatePayload>>,
-    studio_close_allowed: Arc<AtomicBool>,
-    studio_dock_stage: Mutex<Option<studio_ipc::StudioDockStage>>,
-    studio_drag_session: Mutex<Option<studio_ipc::StudioDragSession>>,
+    panel_window_ctxs: Mutex<HashMap<String, panel_window_ipc::PanelWindowContext>>,
+    pending_panel_navs: Mutex<HashMap<String, JsonValue>>,
+    panel_close_allowed: Mutex<HashMap<String, bool>>,
+    panel_dock_stage: Mutex<Option<panel_window_ipc::PanelDockStage>>,
+    panel_drag_session: Mutex<Option<panel_window_ipc::PanelDragSession>>,
     active_workspace: Mutex<Option<PathBuf>>,
     active_watcher: Mutex<Option<ActiveBookWatcher>>,
     open_doc_ids: Mutex<HashSet<String>>,
@@ -118,11 +121,11 @@ impl AppState {
             journal_coordinator: Arc::new(JournalCoordinator::new()),
             assistant_coordinator: Arc::new(AssistantCoordinator::new()),
             semantic_coordinator: Arc::new(SemanticCoordinator::new(semantic_pack_dir)),
-            studio_window_ctx: Mutex::new(None),
-            pending_studio_nav: Mutex::new(None),
-            studio_close_allowed: Arc::new(AtomicBool::new(false)),
-            studio_dock_stage: Mutex::new(None),
-            studio_drag_session: Mutex::new(None),
+            panel_window_ctxs: Mutex::new(HashMap::new()),
+            pending_panel_navs: Mutex::new(HashMap::new()),
+            panel_close_allowed: Mutex::new(HashMap::new()),
+            panel_dock_stage: Mutex::new(None),
+            panel_drag_session: Mutex::new(None),
             active_workspace: Mutex::new(None),
             active_watcher: Mutex::new(None),
             open_doc_ids: Mutex::new(HashSet::new()),
@@ -177,59 +180,89 @@ impl AppState {
         self.semantic_coordinator.clone()
     }
 
-    pub fn studio_window_context(&self) -> Option<studio_ipc::StudioWindowContext> {
-        self.studio_window_ctx.lock().ok().and_then(|g| g.clone())
-    }
-
-    pub fn set_studio_window_context(&self, ctx: Option<studio_ipc::StudioWindowContext>) {
-        if let Ok(mut guard) = self.studio_window_ctx.lock() {
-            *guard = ctx;
-        }
-    }
-
-    pub fn set_pending_studio_nav(&self, nav: Option<studio_ipc::StudioNavigatePayload>) {
-        if let Ok(mut guard) = self.pending_studio_nav.lock() {
-            *guard = nav;
-        }
-    }
-
-    pub fn take_pending_studio_nav(&self) -> Option<studio_ipc::StudioNavigatePayload> {
-        self.pending_studio_nav
+    pub fn panel_window_context(
+        &self,
+        label: &str,
+    ) -> Option<panel_window_ipc::PanelWindowContext> {
+        self.panel_window_ctxs
             .lock()
             .ok()
-            .and_then(|mut g| g.take())
+            .and_then(|g| g.get(label).cloned())
     }
 
-    pub fn is_studio_close_allowed(&self) -> bool {
-        self.studio_close_allowed.load(Ordering::SeqCst)
+    pub fn set_panel_window_context(
+        &self,
+        label: &str,
+        ctx: Option<panel_window_ipc::PanelWindowContext>,
+    ) {
+        if let Ok(mut guard) = self.panel_window_ctxs.lock() {
+            match ctx {
+                Some(v) => {
+                    guard.insert(label.to_string(), v);
+                }
+                None => {
+                    guard.remove(label);
+                }
+            }
+        }
     }
 
-    pub fn set_studio_close_allowed(&self, allowed: bool) {
-        self.studio_close_allowed.store(allowed, Ordering::SeqCst);
+    pub fn set_pending_panel_nav(&self, label: &str, nav: Option<JsonValue>) {
+        if let Ok(mut guard) = self.pending_panel_navs.lock() {
+            match nav {
+                Some(v) => {
+                    guard.insert(label.to_string(), v);
+                }
+                None => {
+                    guard.remove(label);
+                }
+            }
+        }
     }
 
-    pub fn studio_dock_stage(&self) -> Option<studio_ipc::StudioDockStage> {
-        self.studio_dock_stage.lock().ok().and_then(|g| g.clone())
+    pub fn take_pending_panel_nav(&self, label: &str) -> Option<JsonValue> {
+        self.pending_panel_navs
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(label))
     }
 
-    pub fn set_studio_dock_stage(&self, stage: Option<studio_ipc::StudioDockStage>) {
-        if let Ok(mut guard) = self.studio_dock_stage.lock() {
+    pub fn is_panel_close_allowed(&self, label: &str) -> bool {
+        self.panel_close_allowed
+            .lock()
+            .ok()
+            .and_then(|g| g.get(label).copied())
+            .unwrap_or(false)
+    }
+
+    pub fn set_panel_close_allowed(&self, label: &str, allowed: bool) {
+        if let Ok(mut guard) = self.panel_close_allowed.lock() {
+            guard.insert(label.to_string(), allowed);
+        }
+    }
+
+    pub fn panel_dock_stage(&self) -> Option<panel_window_ipc::PanelDockStage> {
+        self.panel_dock_stage.lock().ok().and_then(|g| g.clone())
+    }
+
+    pub fn set_panel_dock_stage(&self, stage: Option<panel_window_ipc::PanelDockStage>) {
+        if let Ok(mut guard) = self.panel_dock_stage.lock() {
             *guard = stage;
         }
     }
 
-    pub fn take_studio_drag_session(&self) -> Option<studio_ipc::StudioDragSession> {
-        self.studio_drag_session
+    pub fn take_panel_drag_session(&self) -> Option<panel_window_ipc::PanelDragSession> {
+        self.panel_drag_session
             .lock()
             .ok()
             .and_then(|mut g| g.take())
     }
 
-    pub fn with_studio_drag_session<F, R>(&self, f: F) -> Option<R>
+    pub fn with_panel_drag_session<F, R>(&self, f: F) -> Option<R>
     where
-        F: FnOnce(&mut Option<studio_ipc::StudioDragSession>) -> R,
+        F: FnOnce(&mut Option<panel_window_ipc::PanelDragSession>) -> R,
     {
-        self.studio_drag_session
+        self.panel_drag_session
             .lock()
             .ok()
             .map(|mut guard| f(&mut guard))
@@ -367,6 +400,7 @@ pub fn emit_sync_overview(app: &tauri::AppHandle, overview: &SyncOverview, emit_
     let _ = app.emit("sync:status-changed", overview);
     if overview.workspace_changed {
         let _ = app.emit("studio:sync-reloaded", ());
+        let _ = app.emit("journal:sync-reloaded", ());
         let _ = app.emit("assistant:sync-reloaded", ());
     }
     if emit_alerts {
@@ -476,21 +510,26 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             let label = window.label();
-            if label == studio_ipc::STUDIO_WINDOW_LABEL {
+            if panel_window_ipc::is_panel_window_label(label) {
                 let state = window.state::<AppState>();
                 match event {
                     tauri::WindowEvent::CloseRequested { api, .. } => {
-                        if !state.is_studio_close_allowed() {
+                        if !state.is_panel_close_allowed(label) {
                             api.prevent_close();
-                            studio_ipc::persist_studio_window_rect(
+                            panel_window_ipc::persist_panel_window_rect(
                                 window.app_handle(),
                                 state.inner(),
+                                label,
                             );
-                            let _ = window.emit("studio:close-requested", ());
+                            let _ = window.emit("panel:close-requested", ());
                         }
                     }
                     tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
-                        studio_ipc::capture_studio_window_rect(window.app_handle(), state.inner());
+                        panel_window_ipc::capture_panel_window_rect(
+                            window.app_handle(),
+                            state.inner(),
+                            label,
+                        );
                     }
                     _ => {}
                 }
@@ -587,18 +626,22 @@ pub fn run() {
             studio_ipc::save_plot_beats_cmd,
             studio_ipc::save_plot_timelines_cmd,
             studio_ipc::update_studio_prefs_cmd,
-            studio_ipc::get_studio_window_context_cmd,
-            studio_ipc::open_studio_window_cmd,
-            studio_ipc::close_studio_window_cmd,
-            studio_ipc::confirm_studio_close_cmd,
-            studio_ipc::set_studio_window_pinned_cmd,
-            studio_ipc::request_studio_mode_cmd,
-            studio_ipc::report_studio_dock_stage_cmd,
-            studio_ipc::begin_studio_window_drag_cmd,
-            studio_ipc::update_studio_window_drag_cmd,
-            studio_ipc::end_studio_window_drag_cmd,
-            studio_ipc::start_studio_resize_cmd,
-            studio_ipc::toggle_studio_maximize_cmd,
+            panel_window_ipc::get_panel_window_context_cmd,
+            panel_window_ipc::open_panel_window_cmd,
+            panel_window_ipc::close_panel_window_cmd,
+            panel_window_ipc::confirm_panel_close_cmd,
+            panel_window_ipc::set_panel_window_pinned_cmd,
+            panel_window_ipc::request_panel_mode_cmd,
+            panel_window_ipc::report_panel_dock_stage_cmd,
+            panel_window_ipc::begin_panel_window_drag_cmd,
+            panel_window_ipc::update_panel_window_drag_cmd,
+            panel_window_ipc::end_panel_window_drag_cmd,
+            panel_window_ipc::start_panel_resize_cmd,
+            panel_window_ipc::toggle_panel_maximize_cmd,
+            panel_window_ipc::sync_panel_workbench_context_cmd,
+            panel_window_ipc::broadcast_panel_book_tree_cmd,
+            panel_window_ipc::dispatch_panel_action_cmd,
+            panel_window_ipc::is_panel_window_open_cmd,
             journal_ipc::load_journal_data_cmd,
             journal_ipc::save_journal_annotations_cmd,
             journal_ipc::save_journal_foreshadows_cmd,

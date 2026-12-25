@@ -6,30 +6,51 @@ import {
   normalizeAssistantPrefs,
   useAssistantStore,
 } from '@/stores/assistant';
-import { DEFAULT_JOURNAL_PREFS, useJournalStore } from '@/stores/journal';
+import { DEFAULT_JOURNAL_PREFS, normalizeJournalPrefs, useJournalStore } from '@/stores/journal';
 import { openAssistantDrawer, openJournalDrawer } from '@/stores/right-drawer';
+import { DEFAULT_STUDIO_PREFS, useStudioStore } from '@/stores/studio';
 import { formatShortcut, isAssistantShortcut } from '@/utils/shortcuts';
 
-describe('useAssistantStore 与阶段三锦囊逻辑', () => {
+describe('useAssistantStore 与三面板统一窗口形态逻辑', () => {
   beforeEach(() => {
     localStorage.clear();
+    useStudioStore.getState().clearBook();
+    useStudioStore.getState().applyPrefsFromConfig(DEFAULT_STUDIO_PREFS);
     useAssistantStore.getState().clearWorkspace();
     useAssistantStore.getState().applyPrefsFromConfig(DEFAULT_ASSISTANT_PREFS);
     useJournalStore.getState().clearBook();
     useJournalStore.getState().applyPrefsFromConfig(DEFAULT_JOURNAL_PREFS);
   });
 
-  it('偏好钳位与旧配置缺省兜底准确', () => {
+  it('三面板默认均为右侧停靠，偏好钳位与旧配置缺省兜底准确', () => {
+    expect(DEFAULT_STUDIO_PREFS.mode).toBe('docked');
+    expect(DEFAULT_STUDIO_PREFS.dockSide).toBe('right');
+    expect(DEFAULT_JOURNAL_PREFS.mode).toBe('docked');
+    expect(DEFAULT_JOURNAL_PREFS.dockSide).toBe('right');
+    expect(DEFAULT_ASSISTANT_PREFS.mode).toBe('docked');
+    expect(DEFAULT_ASSISTANT_PREFS.dockSide).toBe('right');
+
     const clampedMin = normalizeAssistantPrefs({
       open: true,
-      width: 120,
+      mode: 'unknown' as never,
+      dockWidthPct: 10,
+      floatW: 120,
+      floatH: 100,
       activeTab: 'unknown' as never,
       pocketCategory: 'bad' as never,
       dictCategory: '   ',
     });
     expect(clampedMin).toEqual({
       open: true,
-      width: 320,
+      mode: 'docked',
+      lastNonFullMode: 'docked',
+      dockSide: 'right',
+      dockWidthPct: 28,
+      pinned: false,
+      floatX: null,
+      floatY: null,
+      floatW: 420,
+      floatH: 420,
       activeTab: 'pocket',
       pocketCategory: 'all',
       dictCategory: 'all',
@@ -37,11 +58,25 @@ describe('useAssistantStore 与阶段三锦囊逻辑', () => {
 
     const clampedMax = normalizeAssistantPrefs({
       open: false,
-      width: 4000,
+      mode: 'floating',
+      dockWidthPct: 95,
+      floatW: 1000,
       activeTab: 'semantic',
     });
-    expect(clampedMax.width).toBe(560);
+    expect(clampedMax.mode).toBe('floating');
+    expect(clampedMax.dockWidthPct).toBe(72);
+    expect(clampedMax.floatW).toBe(1000);
     expect(clampedMax.activeTab).toBe('semantic');
+
+    const journalClamped = normalizeJournalPrefs({
+      open: true,
+      mode: 'invalid' as never,
+      dockWidthPct: 5,
+      floatW: 200,
+    });
+    expect(journalClamped.mode).toBe('docked');
+    expect(journalClamped.dockWidthPct).toBe(28);
+    expect(journalClamped.floatW).toBe(360);
   });
 
   it('快捷键识别 Ctrl/Cmd + Shift + A 且与设定台/手账无冲突', () => {
@@ -146,27 +181,65 @@ describe('useAssistantStore 与阶段三锦囊逻辑', () => {
     expect(useAssistantStore.getState().data?.techEntries.length).toBe(28);
   });
 
-  it('书架点击每日一句直达锦囊妙计句子库而不污染工作台抽屉开关态', () => {
-    useAssistantStore.getState().openFromDailyQuote('seed-quote-001');
+  it('书架点击每日一句直达锦囊妙计句子库，切入工作台无缝衔接为悬浮态', async () => {
+    await useAssistantStore.getState().openFromDailyQuote('seed-quote-001');
     const s = useAssistantStore.getState();
     expect(s.libraryOpen).toBe(true);
     expect(s.prefs.activeTab).toBe('pocket');
     expect(s.prefs.pocketCategory).toBe('sentence');
     expect(s.focusPocketEntryId).toBe('seed-quote-001');
     expect(s.prefs.open).toBe(false);
+
+    // 切进作品工作台后自动无缝保持悬浮打开
+    await useAssistantStore.getState().syncFloatingOpenOnEnterWorkbench();
+    const afterEnter = useAssistantStore.getState();
+    expect(afterEnter.prefs.open).toBe(true);
+    expect(afterEnter.prefs.mode).toBe('floating');
+    expect(afterEnter.libraryOpen).toBe(false);
   });
 
-  it('工作台右侧共享抽屉槽位：手账与锦囊严格互斥切换', () => {
+  it('主窗单槽位互斥（设定台/手账/锦囊停靠或独占互替），独立悬浮窗互不干扰可共存', async () => {
+    await useStudioStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01', '雾港来信');
+    await useJournalStore.getState().loadForBook('D:/Writing/MewseLibrary', 'book-demo01', '雾港来信');
+    await useAssistantStore.getState().loadForWorkspace('D:/Writing/MewseLibrary');
+
+    // 1. 主窗内停靠：三者严格互斥
     openAssistantDrawer(false);
     expect(useAssistantStore.getState().prefs.open).toBe(true);
     expect(useJournalStore.getState().prefs.open).toBe(false);
+    expect(useStudioStore.getState().open).toBe(false);
 
     openJournalDrawer(false);
     expect(useJournalStore.getState().prefs.open).toBe(true);
     expect(useAssistantStore.getState().prefs.open).toBe(false);
 
-    openAssistantDrawer(false);
-    expect(useAssistantStore.getState().prefs.open).toBe(true);
+    await useStudioStore.getState().setOpen(true);
+    expect(useStudioStore.getState().open).toBe(true);
     expect(useJournalStore.getState().prefs.open).toBe(false);
+
+    // 2. 将设定台切为独立悬浮窗后，再打开停靠手账与独立悬浮锦囊：三者共存
+    await useStudioStore.getState().setMode('floating');
+    expect(useStudioStore.getState().open).toBe(true);
+    expect(useStudioStore.getState().prefs.mode).toBe('floating');
+
+    await useJournalStore.getState().setMode('docked', { dockSide: 'left' });
+    expect(useJournalStore.getState().prefs.open).toBe(true);
+    expect(useJournalStore.getState().prefs.dockSide).toBe('left');
+    // 独立悬浮设定台不受停靠手账影响
+    expect(useStudioStore.getState().open).toBe(true);
+
+    await useAssistantStore.getState().setMode('floating');
+    expect(useAssistantStore.getState().prefs.open).toBe(true);
+    expect(useAssistantStore.getState().prefs.mode).toBe('floating');
+    // 停靠手账和悬浮设定台都保持打开
+    expect(useJournalStore.getState().prefs.open).toBe(true);
+    expect(useStudioStore.getState().open).toBe(true);
+
+    // 3. 锦囊切回主窗独占时，替换停靠手账，但保留悬浮设定台
+    await useAssistantStore.getState().setMode('fullscreen');
+    expect(useAssistantStore.getState().prefs.open).toBe(true);
+    expect(useAssistantStore.getState().prefs.mode).toBe('fullscreen');
+    expect(useJournalStore.getState().prefs.open).toBe(false);
+    expect(useStudioStore.getState().open).toBe(true);
   });
 });

@@ -15,11 +15,38 @@ use mewse_core::journal::{
     CheckTextOverride, ForeshadowItem, JournalData, NoteItem,
 };
 
+use serde::Serialize;
+use tauri::Emitter;
+
 use crate::ipc::IpcResult;
-use crate::AppState;
+use crate::{schedule_slow_sync, AppState};
 
 fn join_err(err: tauri::Error) -> MewseError {
     MewseError::internal_io(format!("后台任务执行失败：{err}"))
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JournalDataUpdatedPayload {
+    book_id: String,
+    source_window: String,
+    data: JournalData,
+}
+
+fn emit_journal_updated(
+    app: &tauri::AppHandle,
+    book_id: &str,
+    source_window: &str,
+    data: &JournalData,
+) {
+    let _ = app.emit(
+        "journal:data-updated",
+        JournalDataUpdatedPayload {
+            book_id: book_id.to_string(),
+            source_window: source_window.to_string(),
+            data: data.clone(),
+        },
+    );
 }
 
 /// 读取作品级手账全部数据（旧作品无 `_journal/` 时返回默认空结构）。
@@ -39,12 +66,16 @@ pub async fn load_journal_data_cmd(
 /// 保存全书批注台账。
 #[tauri::command]
 pub async fn save_journal_annotations_cmd(
+    app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     annotations: Vec<AnnotationItem>,
 ) -> IpcResult<JournalData> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let bid = book_id.clone();
     let journal_coord = state.journal_coordinator();
     let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -52,18 +83,27 @@ pub async fn save_journal_annotations_cmd(
     })
     .await
     .map_err(join_err)??;
+    state
+        .sync_coordinator()
+        .record_book_activity(&root_sync, &bid);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    emit_journal_updated(&app, &bid, window.label(), &outcome.data);
     Ok(outcome.data)
 }
 
 /// 保存全书伏笔台账。
 #[tauri::command]
 pub async fn save_journal_foreshadows_cmd(
+    app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     foreshadows: Vec<ForeshadowItem>,
 ) -> IpcResult<JournalData> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let bid = book_id.clone();
     let journal_coord = state.journal_coordinator();
     let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -71,18 +111,27 @@ pub async fn save_journal_foreshadows_cmd(
     })
     .await
     .map_err(join_err)??;
+    state
+        .sync_coordinator()
+        .record_book_activity(&root_sync, &bid);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    emit_journal_updated(&app, &bid, window.label(), &outcome.data);
     Ok(outcome.data)
 }
 
 /// 保存作品级「灵感」列表。
 #[tauri::command]
 pub async fn save_journal_notes_cmd(
+    app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     notes: Vec<NoteItem>,
 ) -> IpcResult<JournalData> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let bid = book_id.clone();
     let journal_coord = state.journal_coordinator();
     let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -90,6 +139,11 @@ pub async fn save_journal_notes_cmd(
     })
     .await
     .map_err(join_err)??;
+    state
+        .sync_coordinator()
+        .record_book_activity(&root_sync, &bid);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    emit_journal_updated(&app, &bid, window.label(), &outcome.data);
     Ok(outcome.data)
 }
 
@@ -101,6 +155,7 @@ pub async fn save_journal_notes_cmd(
 #[tauri::command]
 pub async fn save_chapter_journal_meta_cmd(
     app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
@@ -138,21 +193,26 @@ pub async fn save_chapter_journal_meta_cmd(
             queue.save(&q_path)
         });
         sync_coord.record_book_activity(&root_sync, &bid);
-        crate::schedule_slow_sync(&app, state.inner(), root_sync);
+        schedule_slow_sync(&app, state.inner(), root_sync);
     }
 
+    emit_journal_updated(&app, &bid, window.label(), &outcome.data);
     Ok(outcome.data)
 }
 
 /// 保存作品级体检忽略词表。
 #[tauri::command]
 pub async fn save_journal_check_prefs_cmd(
+    app: tauri::AppHandle,
+    window: tauri::Window,
     state: tauri::State<'_, AppState>,
     workspace_path: String,
     book_id: String,
     check_prefs: CheckPrefs,
 ) -> IpcResult<JournalData> {
     let root = PathBuf::from(workspace_path);
+    let root_sync = root.clone();
+    let bid = book_id.clone();
     let journal_coord = state.journal_coordinator();
     let echo = std::sync::Arc::new(state.save_coordinator().echo_guard());
     let outcome = tauri::async_runtime::spawn_blocking(move || {
@@ -160,6 +220,11 @@ pub async fn save_journal_check_prefs_cmd(
     })
     .await
     .map_err(join_err)??;
+    state
+        .sync_coordinator()
+        .record_book_activity(&root_sync, &bid);
+    schedule_slow_sync(&app, state.inner(), root_sync);
+    emit_journal_updated(&app, &bid, window.label(), &outcome.data);
     Ok(outcome.data)
 }
 
@@ -237,9 +302,10 @@ pub async fn locate_check_word_cmd(
     .map_err(join_err)?
 }
 
-/// 持久化手账右侧面板与正文标记视觉开关偏好。
+/// 持久化手账窗口与正文标记视觉开关偏好，并跨窗同步。
 #[tauri::command]
 pub async fn update_journal_prefs_cmd(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     prefs: JournalPrefs,
 ) -> IpcResult<AppConfig> {
@@ -247,5 +313,6 @@ pub async fn update_journal_prefs_cmd(
     config.set_journal_prefs(prefs);
     config.save(&state.config_path())?;
     state.set_config(config.clone());
+    let _ = app.emit("journal:prefs-updated", &config.journal_prefs);
     Ok(config)
 }

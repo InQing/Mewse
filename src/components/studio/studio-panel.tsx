@@ -45,7 +45,7 @@ export function StudioPanel({
 
   return (
     <section
-      aria-label="设定台"
+      aria-label="设定"
       data-studio-mode={standalone ? 'floating' : prefs.mode}
       className={cn(
         'mewse-studio-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)] transition-opacity duration-150',
@@ -55,6 +55,7 @@ export function StudioPanel({
       {/* 设定台极简标题与拖拽手柄栏 */}
       <header
         data-studio-drag-handle="true"
+        data-panel-drag-handle="studio"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           if ((e.target as HTMLElement).closest('button, input, select, [role="tab"]')) return;
@@ -80,12 +81,12 @@ export function StudioPanel({
               aria-hidden
             />
             <Compass className="size-4 text-[var(--p-action)]" aria-hidden />
-            <span className="mewse-studio-brand-text">设定台</span>
+            <span className="mewse-studio-brand-text">设定</span>
           </div>
 
           <nav
             role="tablist"
-            aria-label="设定台功能模块"
+            aria-label="设定功能模块"
             className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
           >
             {TABS.map((tab) => {
@@ -127,7 +128,7 @@ export function StudioPanel({
             </button>
           ) : (
             <span
-              title={saveState === 'saving' ? '正在自动保存…' : '设定台已保存'}
+              title={saveState === 'saving' ? '正在自动保存…' : '设定已保存'}
               className="mr-1 flex items-center gap-1.5 text-[11px] text-[var(--muted)]"
             >
               <span
@@ -166,8 +167,8 @@ export function StudioPanel({
 
           <button
             type="button"
-            title="收起设定台"
-            aria-label="收起设定台"
+            title="收起设定"
+            aria-label="收起设定"
             onClick={() => void setOpen(false)}
             className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
           >
@@ -179,7 +180,7 @@ export function StudioPanel({
       {/* 内容主体 */}
       {loading ? (
         <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
-          正在载入设定台…
+          正在载入设定…
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { createAnchorFromEditorSelection } from '@/editor/softAnchor';
 import { formatEditedAt } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { dispatchPanelAction } from '@/services/ipc';
 import { toast } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
@@ -99,6 +100,10 @@ export function AnnotationsTab() {
   };
 
   const handleRebindToSelection = async (ann: AnnotationItem) => {
+    if (useJournalStore.getState().isStandaloneWindow) {
+      await dispatchPanelAction({ type: 'rebind-annotation', id: ann.id }, true);
+      return;
+    }
     const session = useDocumentSessionStore.getState();
     const editor = session.activeEditor;
     const targetDocId = session.activeDocId;

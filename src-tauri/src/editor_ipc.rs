@@ -84,7 +84,7 @@ pub async fn confirm_app_close(
     window: tauri::Window,
     state: tauri::State<'_, AppState>,
 ) -> IpcResult<()> {
-    crate::studio_ipc::force_close_studio_window(&app, state.inner());
+    crate::panel_window_ipc::force_close_all_panel_windows(&app, state.inner());
     state.stop_watcher();
     state.allow_window_close();
 

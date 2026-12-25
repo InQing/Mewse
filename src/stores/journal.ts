@@ -11,14 +11,21 @@ import { create } from 'zustand';
 import { anchorsEqual, reconcileTextAnchor } from '@/editor/softAnchor';
 import {
   buildJournalCheckReport,
+  closePanelWindow,
+  dispatchPanelAction,
+  isTauriRuntime,
   loadJournalData,
+  openPanelWindow,
+  requestPanelMode,
   saveChapterJournalMeta,
   saveJournalAnnotations,
   saveJournalCheckPrefs,
   saveJournalForeshadows,
   saveJournalNotes,
+  setPanelWindowPinned,
   updateJournalPrefs,
 } from '@/services/ipc';
+import { claimMainPanelSlot, registerMainSlotCloser } from '@/stores/panel-dock';
 import type {
   AnnotationItem,
   AnnotationType,
@@ -34,14 +41,22 @@ import type {
   JournalPrefs,
   JournalTab,
   NoteItem,
+  PanelMode,
   TextAnchor,
 } from '@/types/ipc';
 import { describeError } from '@/types/ipc';
-import { JOURNAL_DEFAULT_WIDTH, JOURNAL_MAX_WIDTH, JOURNAL_MIN_WIDTH } from '@/utils/journalLayout';
 
 export const DEFAULT_JOURNAL_PREFS: JournalPrefs = {
   open: false,
-  width: JOURNAL_DEFAULT_WIDTH,
+  mode: 'docked',
+  lastNonFullMode: 'docked',
+  dockSide: 'right',
+  dockWidthPct: 36,
+  pinned: false,
+  floatX: null,
+  floatY: null,
+  floatW: 480,
+  floatH: 640,
   activeTab: 'annotations',
   showAnnotations: true,
   showForeshadows: true,
@@ -80,10 +95,13 @@ function uid(prefix: string): string {
 
 export function normalizeJournalPrefs(raw?: Partial<JournalPrefs> | null): JournalPrefs {
   const base = { ...DEFAULT_JOURNAL_PREFS, ...raw };
-  const width = Math.max(
-    JOURNAL_MIN_WIDTH,
-    Math.min(JOURNAL_MAX_WIDTH, Math.round(base.width || JOURNAL_DEFAULT_WIDTH)),
-  );
+  const mode: PanelMode =
+    base.mode === 'docked' || base.mode === 'fullscreen' || base.mode === 'floating'
+      ? base.mode
+      : 'docked';
+  const lastNonFullMode: 'floating' | 'docked' =
+    base.lastNonFullMode === 'floating' ? 'floating' : 'docked';
+  const dockSide: 'left' | 'right' = base.dockSide === 'left' ? 'left' : 'right';
   const activeTab: JournalTab =
     base.activeTab === 'foreshadows' ||
     base.activeTab === 'notes' ||
@@ -93,7 +111,15 @@ export function normalizeJournalPrefs(raw?: Partial<JournalPrefs> | null): Journ
       : 'annotations';
   return {
     open: Boolean(base.open),
-    width,
+    mode,
+    lastNonFullMode,
+    dockSide,
+    dockWidthPct: Math.max(28, Math.min(72, Math.round(base.dockWidthPct || 36))),
+    pinned: Boolean(base.pinned),
+    floatX: typeof base.floatX === 'number' ? Math.round(base.floatX) : null,
+    floatY: typeof base.floatY === 'number' ? Math.round(base.floatY) : null,
+    floatW: Math.max(360, Math.round(base.floatW || 480)),
+    floatH: Math.max(420, Math.round(base.floatH || 640)),
     activeTab,
     showAnnotations: base.showAnnotations !== false,
     showForeshadows: base.showForeshadows !== false,
@@ -126,10 +152,12 @@ export function parseNoteInput(raw: string): { text: string; tags: string[] } | 
 interface JournalState {
   workspacePath: string | null;
   bookId: string | null;
+  bookTitle: string;
   data: JournalData | null;
   loading: boolean;
   saveState: JournalSaveState;
   saveError: string | null;
+  isStandaloneWindow: boolean;
   prefs: JournalPrefs;
   /** 每次批注/伏笔或视觉开关变动递增，通知正文装饰刷新。 */
   markRevision: number;
@@ -155,16 +183,32 @@ interface JournalState {
   /** 每次体检报告刷新时递增，供面板触发重新拉取。 */
   checkRevision: number;
 
-  /* 生命周期 */
+  /* 生命周期与跨窗同步 */
+  setStandaloneWindow: (standalone: boolean) => void;
   applyPrefsFromConfig: (raw?: Partial<JournalPrefs> | null) => void;
-  loadForBook: (workspacePath: string, bookId: string) => Promise<void>;
+  loadForBook: (workspacePath: string, bookId: string, bookTitle?: string) => Promise<void>;
+  reloadFromDisk: () => Promise<void>;
+  applyExternalData: (bookId: string, data: JournalData) => void;
   clearBook: () => void;
   flushAllPending: () => Promise<boolean>;
 
-  /* 面板开关与偏好 */
-  setOpen: (open: boolean, persist?: boolean) => void;
-  toggleOpen: () => void;
-  setWidth: (width: number, persist?: boolean) => void;
+  /* 面板开关、三态流转与偏好 */
+  setOpen: (open: boolean, persist?: boolean) => Promise<void>;
+  toggleOpen: () => Promise<void>;
+  setMode: (
+    mode: PanelMode,
+    options?: {
+      dockSide?: 'left' | 'right';
+      anchorAtCursor?: boolean;
+      previewAnchor?: { x: number; y: number };
+    },
+  ) => Promise<void>;
+  toggleMaximize: () => Promise<void>;
+  togglePin: () => Promise<void>;
+  setDockWidthPct: (pct: number, persist?: boolean) => void;
+  setPreviewFloatRect: (rect: { x: number; y: number; w: number; h: number }, persist?: boolean) => void;
+  notifyFloatingWindowClosed: () => void;
+  handleModeRequestedFromFloating: (mode: PanelMode, dockSide?: 'left' | 'right' | null) => void;
   setActiveTab: (tab: JournalTab) => void;
   setShowAnnotations: (show: boolean) => void;
   setShowForeshadows: (show: boolean) => void;
@@ -423,10 +467,12 @@ export const useJournalStore = create<JournalState>((set, get) => {
   return {
     workspacePath: null,
     bookId: null,
+    bookTitle: '',
     data: null,
     loading: false,
     saveState: 'saved',
     saveError: null,
+    isStandaloneWindow: false,
     prefs: DEFAULT_JOURNAL_PREFS,
     markRevision: 0,
 
@@ -446,6 +492,8 @@ export const useJournalStore = create<JournalState>((set, get) => {
     activeCheckWord: null,
     checkRevision: 0,
 
+    setStandaloneWindow: (standalone) => set({ isStandaloneWindow: standalone }),
+
     applyPrefsFromConfig: (raw) => {
       set((s) => ({
         prefs: normalizeJournalPrefs(raw),
@@ -453,11 +501,19 @@ export const useJournalStore = create<JournalState>((set, get) => {
       }));
     },
 
-    loadForBook: async (workspacePath, bookId) => {
+    loadForBook: async (workspacePath, bookId, bookTitle = '') => {
       clearAllPendingTimers();
+      const prevPrefs = get().prefs;
+      // 避免进入作品时从历史配置突兀弹出独立悬浮窗（仅停靠/独占态自动恢复，独立窗按需开启）。
+      const nextPrefs =
+        !get().isStandaloneWindow && prevPrefs.open && prevPrefs.mode === 'floating'
+          ? normalizeJournalPrefs({ ...prevPrefs, open: false })
+          : prevPrefs;
       set((s) => ({
         workspacePath,
         bookId,
+        bookTitle,
+        prefs: nextPrefs,
         loading: true,
         saveState: 'saved',
         saveError: null,
@@ -492,11 +548,33 @@ export const useJournalStore = create<JournalState>((set, get) => {
       }
     },
 
+    reloadFromDisk: async () => {
+      const { workspacePath, bookId } = get();
+      if (!workspacePath || !bookId) return;
+      try {
+        const data = await loadJournalData(workspacePath, bookId);
+        if (get().bookId === bookId) {
+          set((s) => ({ data, markRevision: s.markRevision + 1 }));
+        }
+      } catch {
+        // 忽略后台刷新异常
+      }
+    },
+
+    applyExternalData: (bookId, data) => {
+      if (get().bookId !== bookId) return;
+      set((s) => ({ data, markRevision: s.markRevision + 1 }));
+    },
+
     clearBook: () => {
       clearAllPendingTimers();
+      if (isTauriRuntime() && !get().isStandaloneWindow && get().prefs.open && get().prefs.mode === 'floating') {
+        void closePanelWindow('journal').catch(() => {});
+      }
       set((s) => ({
         workspacePath: null,
         bookId: null,
+        bookTitle: '',
         data: null,
         loading: false,
         saveState: 'saved',
@@ -517,6 +595,11 @@ export const useJournalStore = create<JournalState>((set, get) => {
     },
 
     flushAllPending: async () => {
+      if (prefsSaveTimer) {
+        clearTimeout(prefsSaveTimer);
+        prefsSaveTimer = null;
+        await updateJournalPrefs(get().prefs).catch(() => {});
+      }
       const tasks = [...pendingTasks.values()];
       pendingTasks.clear();
       for (const task of tasks) {
@@ -536,20 +619,148 @@ export const useJournalStore = create<JournalState>((set, get) => {
       }
     },
 
-    setOpen: (open, persist = true) => {
-      const next = normalizeJournalPrefs({ ...get().prefs, open });
-      set({ prefs: next });
-      if (persist) schedulePrefsPersist(next, true);
+    setOpen: async (open, persist = true) => {
+      const { workspacePath, bookId, bookTitle, prefs, isStandaloneWindow } = get();
+      if (isStandaloneWindow) {
+        if (!open) {
+          await get().flushAllPending();
+          await closePanelWindow('journal');
+        }
+        return;
+      }
+      if (open) {
+        if (prefs.mode !== 'floating') {
+          claimMainPanelSlot('journal');
+        }
+        const next = normalizeJournalPrefs({ ...get().prefs, open: true });
+        set({ prefs: next });
+        if (persist) schedulePrefsPersist(next, true);
+        if (next.mode === 'floating' && isTauriRuntime() && workspacePath && bookId) {
+          await openPanelWindow('journal', { workspacePath, bookId, bookTitle }).catch(() => {});
+        }
+      } else {
+        await get().flushAllPending();
+        const next = normalizeJournalPrefs({ ...get().prefs, open: false });
+        set({ prefs: next });
+        if (persist) schedulePrefsPersist(next, true);
+        if (next.mode === 'floating' && isTauriRuntime()) {
+          await closePanelWindow('journal').catch(() => {});
+        }
+      }
     },
 
-    toggleOpen: () => {
-      get().setOpen(!get().prefs.open, true);
+    toggleOpen: async () => {
+      await get().setOpen(!get().prefs.open, true);
     },
 
-    setWidth: (width, persist = true) => {
-      const next = normalizeJournalPrefs({ ...get().prefs, width });
+    setMode: async (mode, options) => {
+      const { workspacePath, bookId, bookTitle, prefs, isStandaloneWindow } = get();
+      await get().flushAllPending();
+
+      const nextDockSide = options?.dockSide ?? prefs.dockSide;
+      const nextNonFull: 'floating' | 'docked' =
+        mode === 'fullscreen' ? prefs.lastNonFullMode : mode;
+      const nextPrefs = normalizeJournalPrefs({
+        ...prefs,
+        open: true,
+        mode,
+        dockSide: nextDockSide,
+        lastNonFullMode: nextNonFull,
+        ...(mode === 'floating' && options?.previewAnchor
+          ? {
+              floatX: Math.round(options.previewAnchor.x),
+              floatY: Math.round(options.previewAnchor.y),
+            }
+          : {}),
+      });
+
+      if (!isStandaloneWindow && mode !== 'floating') {
+        claimMainPanelSlot('journal');
+      }
+      set({ prefs: nextPrefs });
+      await updateJournalPrefs(nextPrefs).catch(() => {});
+
+      if (!isTauriRuntime()) return;
+
+      if (isStandaloneWindow) {
+        if (mode !== 'floating') {
+          await requestPanelMode('journal', mode, nextDockSide).catch(() => {});
+        }
+        return;
+      }
+
+      if (mode === 'floating') {
+        if (workspacePath && bookId) {
+          await openPanelWindow('journal', {
+            workspacePath,
+            bookId,
+            bookTitle,
+            anchorAtCursor: Boolean(options?.anchorAtCursor),
+          }).catch(() => {});
+        }
+      } else {
+        await closePanelWindow('journal').catch(() => {});
+      }
+    },
+
+    toggleMaximize: async () => {
+      const { prefs } = get();
+      const target: PanelMode =
+        prefs.mode === 'fullscreen' ? prefs.lastNonFullMode : 'fullscreen';
+      await get().setMode(target);
+    },
+
+    togglePin: async () => {
+      const nextPinned = !get().prefs.pinned;
+      const nextPrefs = normalizeJournalPrefs({ ...get().prefs, pinned: nextPinned });
+      set({ prefs: nextPrefs });
+      if (isTauriRuntime()) {
+        await setPanelWindowPinned('journal', nextPinned).catch(() => {});
+      } else {
+        schedulePrefsPersist(nextPrefs, false);
+      }
+    },
+
+    setDockWidthPct: (pct, persist = true) => {
+      const clamped = Math.max(28, Math.min(72, Math.round(pct)));
+      const next = normalizeJournalPrefs({ ...get().prefs, dockWidthPct: clamped });
       set({ prefs: next });
       if (persist) schedulePrefsPersist(next, false);
+    },
+
+    setPreviewFloatRect: (rect, persist = true) => {
+      const next = normalizeJournalPrefs({
+        ...get().prefs,
+        floatX: Math.round(rect.x),
+        floatY: Math.round(rect.y),
+        floatW: Math.max(360, Math.round(rect.w)),
+        floatH: Math.max(420, Math.round(rect.h)),
+      });
+      set({ prefs: next });
+      if (persist) schedulePrefsPersist(next, false);
+    },
+
+    notifyFloatingWindowClosed: () => {
+      if (get().prefs.mode === 'floating' && get().prefs.open) {
+        const next = normalizeJournalPrefs({ ...get().prefs, open: false });
+        set({ prefs: next });
+        schedulePrefsPersist(next, true);
+      }
+    },
+
+    handleModeRequestedFromFloating: (mode, dockSide) => {
+      if (mode !== 'floating') {
+        claimMainPanelSlot('journal');
+      }
+      const next = normalizeJournalPrefs({
+        ...get().prefs,
+        open: true,
+        mode,
+        dockSide: dockSide ?? get().prefs.dockSide,
+        lastNonFullMode: mode === 'fullscreen' ? get().prefs.lastNonFullMode : mode,
+      });
+      set({ prefs: next });
+      schedulePrefsPersist(next, false);
     },
 
     setActiveTab: (tab) => {
@@ -1106,7 +1317,12 @@ export const useJournalStore = create<JournalState>((set, get) => {
       }
     },
 
-    setActiveCheckWord: (word) => set({ activeCheckWord: word }),
+    setActiveCheckWord: (word) => {
+      set({ activeCheckWord: word });
+      if (get().isStandaloneWindow) {
+        void dispatchPanelAction({ type: 'set-check-word', word }, false).catch(() => {});
+      }
+    },
 
     ignoreCheckWord: async (word) => {
       const trimmed = word.trim();
@@ -1145,4 +1361,13 @@ export const useJournalStore = create<JournalState>((set, get) => {
       }
     },
   };
+});
+
+registerMainSlotCloser('journal', () => {
+  const s = useJournalStore.getState();
+  if (!s.isStandaloneWindow && s.prefs.open && s.prefs.mode !== 'floating') {
+    const next = normalizeJournalPrefs({ ...s.prefs, open: false });
+    useJournalStore.setState({ prefs: next });
+    schedulePrefsPersist(next, true);
+  }
 });

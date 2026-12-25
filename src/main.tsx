@@ -2,7 +2,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 
 import App from '@/App';
-import { StudioWindowPage } from '@/pages/studio-window-page';
+import { PanelWindowPage } from '@/pages/panel-window-page';
+import type { PanelId } from '@/types/ipc';
 import '@/styles/tokens.css';
 import '@/styles/app.css';
 
@@ -11,12 +12,19 @@ if (!container) {
   throw new Error('找不到应用挂载节点 #root');
 }
 
-const isStudioWindow =
-  typeof window !== 'undefined' &&
-  new URLSearchParams(window.location.search).get('window') === 'studio';
+function resolvePanelWindowParam(): PanelId | null {
+  if (typeof window === 'undefined') return null;
+  const param = new URLSearchParams(window.location.search).get('window');
+  if (param === 'studio' || param === 'journal' || param === 'assistant') {
+    return param;
+  }
+  return null;
+}
+
+const standalonePanel = resolvePanelWindowParam();
 
 ReactDOM.createRoot(container).render(
   <React.StrictMode>
-    {isStudioWindow ? <StudioWindowPage /> : <App />}
+    {standalonePanel ? <PanelWindowPage panelId={standalonePanel} /> : <App />}
   </React.StrictMode>,
 );

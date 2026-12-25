@@ -74,9 +74,11 @@ pub async fn select_or_create_workspace(
 /// 切换书库：切换前尝试在 1500ms 窗口内快速推送当前书库待备份队列（不阻塞切换）。
 #[tauri::command]
 pub async fn switch_workspace(
+    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     path: String,
 ) -> IpcResult<WorkspaceSnapshot> {
+    crate::panel_window_ipc::force_close_all_panel_windows(&app, state.inner());
     state.stop_watcher();
     if let Some(prev_ws) = state.active_workspace() {
         if prev_ws.as_path() != std::path::Path::new(&path) {

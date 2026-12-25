@@ -10,7 +10,15 @@ export const DEFAULT_SEED_QUOTE_ID = 'seed-quote-001';
 
 export const DEFAULT_ASSISTANT_PREFS: AssistantPrefs = {
   open: false,
-  width: 380,
+  mode: 'docked',
+  lastNonFullMode: 'docked',
+  dockSide: 'right',
+  dockWidthPct: 40,
+  pinned: false,
+  floatX: null,
+  floatY: null,
+  floatW: 780,
+  floatH: 600,
   activeTab: 'pocket',
   pocketCategory: 'all',
   dictCategory: 'all',

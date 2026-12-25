@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import { cn } from '@/lib/utils';
+import { dispatchPanelAction } from '@/services/ipc';
 import { toast } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
@@ -75,7 +76,28 @@ export function CheckTab() {
 
   const jumpToLongParagraph = async (paragraphIndex: number) => {
     if (!activeDocId) return;
+    if (useJournalStore.getState().isStandaloneWindow) {
+      await dispatchPanelAction(
+        {
+          type: 'open-doc-match',
+          docId: activeDocId,
+          paragraphIndex,
+          utf16Offset: 0,
+          utf16Len: 0,
+        },
+        true,
+      );
+      return;
+    }
     await openDocAtMatch(activeDocId, paragraphIndex, 0, 0);
+  };
+
+  const openTrendChapter = async (docId: string) => {
+    if (useJournalStore.getState().isStandaloneWindow) {
+      await dispatchPanelAction({ type: 'open-doc', docId }, true);
+      return;
+    }
+    await setActiveDoc(docId);
   };
 
   const pickWord = (word: string) => {
@@ -141,7 +163,7 @@ export function CheckTab() {
                   type="button"
                   title={`${point.title}：${point.wordCount} 字`}
                   aria-label={`${point.title} ${point.wordCount} 字`}
-                  onClick={() => void setActiveDoc(point.docId)}
+                  onClick={() => void openTrendChapter(point.docId)}
                   className="group flex h-[76px] min-w-0 flex-1 items-end justify-center"
                 >
                   <span

@@ -6,16 +6,23 @@ import { Toaster } from '@/components/ui/toaster';
 import { LibraryPage } from '@/pages/library-page';
 import { BootErrorScreen, OnboardingPage } from '@/pages/onboarding-page';
 import { WorkbenchPage } from '@/pages/workbench-page';
+import { createAnchorFromEditorSelection } from '@/editor/softAnchor';
 import {
   confirmAppClose,
+  listenAssistantDataUpdated,
+  listenAssistantPrefsUpdated,
   listenAssistantSyncReloaded,
   listenCloseRequested,
   listenCloudUpdatesDetected,
+  listenJournalDataUpdated,
+  listenJournalPrefsUpdated,
+  listenJournalSyncReloaded,
+  listenPanelModeRequested,
+  listenPanelWindowClosed,
+  listenPanelWorkbenchAction,
   listenStudioDataUpdated,
-  listenStudioModeRequested,
   listenStudioPrefsUpdated,
   listenStudioSyncReloaded,
-  listenStudioWindowClosed,
   listenSyncConflictDetected,
   listenSyncStatusChanged,
   listenTrashAutoPurged,
@@ -32,6 +39,7 @@ import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import { useWorkbenchStore } from '@/stores/workbench';
 import { describeError } from '@/types/ipc';
+import { jumpToTextAnchor } from '@/utils/journalJump';
 
 /**
  * 应用根：视图路由（启动中 / 引导页 / 书架 / 工作台 / 启动失败）、
@@ -161,31 +169,161 @@ export default function App() {
     );
 
     register(
-      listenStudioWindowClosed(() => {
-        useStudioStore.getState().notifyFloatingWindowClosed();
-      }),
-    );
-
-    register(
-      listenStudioModeRequested((payload) => {
-        if (payload.collapseSidebar) {
-          useWorkbenchStore.getState().setSidebarCollapsed(true);
-        }
-        useStudioStore
-          .getState()
-          .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
-      }),
-    );
-
-    register(
       listenStudioSyncReloaded(() => {
         void useStudioStore.getState().reloadFromDisk();
       }),
     );
 
     register(
+      listenJournalDataUpdated((payload) => {
+        if (payload.sourceWindow !== 'main') {
+          useJournalStore.getState().applyExternalData(payload.bookId, payload.data);
+        }
+      }),
+    );
+
+    register(
+      listenJournalPrefsUpdated((prefs) => {
+        useJournalStore.getState().applyPrefsFromConfig(prefs);
+      }),
+    );
+
+    register(
+      listenJournalSyncReloaded(() => {
+        void useJournalStore.getState().reloadFromDisk();
+      }),
+    );
+
+    register(
+      listenAssistantDataUpdated((payload) => {
+        if (payload.sourceWindow !== 'main') {
+          useAssistantStore.getState().applyExternalData(payload.workspacePath, payload.data);
+        }
+      }),
+    );
+
+    register(
+      listenAssistantPrefsUpdated((prefs) => {
+        useAssistantStore.getState().applyPrefsFromConfig(prefs);
+      }),
+    );
+
+    register(
       listenAssistantSyncReloaded(() => {
         void useAssistantStore.getState().reloadFromDisk();
+      }),
+    );
+
+    register(
+      listenPanelWindowClosed(({ panelId }) => {
+        if (panelId === 'studio') {
+          useStudioStore.getState().notifyFloatingWindowClosed();
+        } else if (panelId === 'journal') {
+          useJournalStore.getState().notifyFloatingWindowClosed();
+        } else if (panelId === 'assistant') {
+          useAssistantStore.getState().notifyFloatingWindowClosed();
+        }
+      }),
+    );
+
+    register(
+      listenPanelModeRequested((payload) => {
+        if (payload.collapseSidebar) {
+          useWorkbenchStore.getState().setSidebarCollapsed(true);
+        }
+        if (payload.panelId === 'studio') {
+          useStudioStore
+            .getState()
+            .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
+        } else if (payload.panelId === 'journal') {
+          useJournalStore
+            .getState()
+            .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
+        } else if (payload.panelId === 'assistant') {
+          useAssistantStore
+            .getState()
+            .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
+        }
+      }),
+    );
+
+    register(
+      listenPanelWorkbenchAction(async (action) => {
+        if (action.type === 'jump-anchor') {
+          await jumpToTextAnchor(action.anchor);
+          return;
+        }
+        if (action.type === 'open-doc') {
+          await useWorkbenchStore.getState().setActiveDoc(action.docId);
+          return;
+        }
+        if (action.type === 'open-doc-match') {
+          await useWorkbenchStore
+            .getState()
+            .openDocAtMatch(
+              action.docId,
+              action.paragraphIndex,
+              action.utf16Offset,
+              action.utf16Len,
+            );
+          return;
+        }
+        if (action.type === 'set-check-word') {
+          useJournalStore.getState().setActiveCheckWord(action.word);
+          return;
+        }
+        if (action.type === 'studio-renamed') {
+          const session = useDocumentSessionStore.getState();
+          for (const doc of action.updates) {
+            session.applyExternalContent(doc.docId, doc.content);
+          }
+          return;
+        }
+        if (action.type === 'rebind-annotation') {
+          const session = useDocumentSessionStore.getState();
+          const editor = session.activeEditor;
+          const targetDocId = session.activeDocId;
+          if (!editor || editor.isDestroyed || !targetDocId) {
+            toast('请先打开章节并在正文中选中目标文句', 'info');
+            return;
+          }
+          const { from, to, empty } = editor.state.selection;
+          const anchor = createAnchorFromEditorSelection(
+            targetDocId,
+            editor.state.doc,
+            from,
+            to,
+            empty ? 'paragraph' : 'range',
+          );
+          await useJournalStore.getState().rebindAnnotationAnchor(action.id, anchor);
+          toast(empty ? '已重新锚定至当前光标所在段落' : '已重新锚定至当前选区', 'success');
+          return;
+        }
+        if (action.type === 'rebind-foreshadow') {
+          const session = useDocumentSessionStore.getState();
+          const editor = session.activeEditor;
+          const targetDocId = session.activeDocId;
+          if (!editor || editor.isDestroyed || !targetDocId) {
+            toast('请先打开章节并在正文中选中目标文句', 'info');
+            return;
+          }
+          const { from, to, empty } = editor.state.selection;
+          if (empty) {
+            toast('请先在正文中拖选要绑定的片段', 'info');
+            return;
+          }
+          const anchor = createAnchorFromEditorSelection(
+            targetDocId,
+            editor.state.doc,
+            from,
+            to,
+            'range',
+          );
+          await useJournalStore
+            .getState()
+            .rebindForeshadowAnchor(action.foreshadowId, action.anchorId, anchor);
+          toast('已重新锚定伏笔节点至当前选区', 'success');
+        }
       }),
     );
 

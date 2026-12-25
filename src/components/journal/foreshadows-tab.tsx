@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
 import { createAnchorFromEditorSelection } from '@/editor/softAnchor';
 import { cn } from '@/lib/utils';
+import { dispatchPanelAction } from '@/services/ipc';
 import { toast } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
@@ -140,6 +141,13 @@ export function ForeshadowsTab() {
   };
 
   const handleRebindAnchor = async (fsId: string, anchorId: string) => {
+    if (useJournalStore.getState().isStandaloneWindow) {
+      await dispatchPanelAction(
+        { type: 'rebind-foreshadow', foreshadowId: fsId, anchorId },
+        true,
+      );
+      return;
+    }
     const session = useDocumentSessionStore.getState();
     const editor = session.activeEditor;
     const targetDocId = session.activeDocId;

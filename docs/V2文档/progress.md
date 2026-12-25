@@ -424,3 +424,40 @@
 - `pnpm typecheck`：通过
 - `pnpm test`：25 个测试文件、122 项测试全部通过
 - `pnpm build`：2394 模块生产构建通过（9.46s）
+
+---
+
+## 三面板窗口模式全面统一（设定台 / 手账 / 锦囊，2026-12-25）
+
+将「设定台」「手账」「锦囊」三大辅助模块全面统一至原设定台的 **VS Code 风格拖拽停靠（左分屏 / 右分屏 / 顶部独占主画布）+ 系统级无边框独立悬浮窗** 模式，彻底消除工作台多套交互形态与书架模态弹窗的割裂感。
+
+### 核心设计决策与行为规则
+
+1. **主窗单槽位互斥 + 独立窗共存**：主窗口内同一时刻仅停靠（`docked`）或独占（`fullscreen`）一个面板（新面板进入停靠/独占时自动收起原停靠面板，各自保留记忆形态与比例）；拖出为系统级独立悬浮窗（`floating`）后三者各自独立，可同时开启与跨副屏摆放。
+2. **三者统一默认右侧停靠**：无历史配置时，「设定台」「手账」「锦囊」默认均以右侧停靠分屏形态打开（默认宽度比例分别为 50% / 36% / 40%，均支持 1px 发丝分隔条 28%–72% 自由调节）；兼容旧版 `app_config.json` 中 `journalPrefs.width` / `assistantPrefs.width` 字段自动平滑迁移。
+3. **书架「锦囊」直达独立悬浮窗并无缝衔接工作台**：书架首页点击顶栏「锦囊」或「每日一句」直接拉起同一个系统级 `assistant` 独立悬浮窗（预览模式同步使用通用页内悬浮窗），点击进入作品工作台时保持开启状态无缝衔接，且可随时拖入工作台边缘停靠。
+4. **入口命名统一为双字**：将用户可见界面中的「设定台」统一收敛为「**设定**」（涵盖顶栏入口、面板标题、独立窗标题、拖拽浮卡、正文右键菜单与词条悬停卡），与「手账」「锦囊」保持整齐的双字命名体系；代码标识符、组件名与 `_worldbook/` 磁盘结构保持不变。
+
+### 交付内容
+
+1. **Rust 全局配置统一**（[`crates/mewse-core/src/config/app.rs`](../../crates/mewse-core/src/config/app.rs)）
+   - `StudioPrefs` 默认 `mode` / `last_non_full_mode` 调整为 `"docked"`；
+   - `JournalPrefs` 与 `AssistantPrefs` 扩展统一平铺窗口字段（`mode`、`last_non_full_mode`、`dock_side`、`dock_width_pct`、`pinned`、`float_x`、`float_y`、`float_w`、`float_h`）及安全钳位，旧版 `width` 配置反序列化平滑忽略；同步更新配置单测。
+2. **Tauri 通用多窗与跨窗联动引擎**（[`src-tauri/src/panel_window_ipc.rs`](../../src-tauri/src/panel_window_ipc.rs)、[`studio_ipc.rs`](../../src-tauri/src/studio_ipc.rs)、[`journal_ipc.rs`](../../src-tauri/src/journal_ipc.rs)、[`assistant_ipc.rs`](../../src-tauri/src/assistant_ipc.rs)、[`editor_ipc.rs`](../../src-tauri/src/editor_ipc.rs)、[`ipc.rs`](../../src-tauri/src/ipc.rs)、[`lib.rs`](../../src-tauri/src/lib.rs)）
+   - 将原先硬编码于设定台的独立窗生命周期、多屏可见回落、指针锚定弹出、跨窗 rAF 拖拽热区预览、八向边缘缩放与最大化切换抽象为统一 `panel_window_ipc` 模块，同时服务 `studio` / `journal` / `assistant` 三窗并设置主题背景色消除冷启闪白；
+   - 补齐 `journal:data-updated` / `journal:prefs-updated` / `journal:sync-reloaded` 与 `assistant:data-updated` / `assistant:prefs-updated` 跨窗广播，以及 `sync_panel_workbench_context_cmd`、`broadcast_panel_book_tree_cmd`、`dispatch_panel_action_cmd`、`is_panel_window_open_cmd` 跨窗工作台联动桥接；
+   - 应用退出（`confirm_app_close`）与切换书库（`switch_workspace`）统一强刷盘并关闭全部独立悬浮窗；返回书架时仅关闭作品级 `studio` / `journal` 独立窗，保留书库级 `assistant` 独立窗。
+3. **前端统一状态机、面板容器与主舞台集成**（[`src/types/ipc.ts`](../../src/types/ipc.ts)、[`src/services/ipc.ts`](../../src/services/ipc.ts)、[`src/stores/panel-dock.ts`](../../src/stores/panel-dock.ts)、[`src/stores/studio.ts`](../../src/stores/studio.ts)、[`src/stores/journal.ts`](../../src/stores/journal.ts)、[`src/stores/assistant.ts`](../../src/stores/assistant.ts)、[`src/pages/panel-window-page.tsx`](../../src/pages/panel-window-page.tsx)、[`src/components/panel/preview-floating-panel-host.tsx`](../../src/components/panel/preview-floating-panel-host.tsx)、[`src/pages/workbench-page.tsx`](../../src/pages/workbench-page.tsx)、[`src/pages/library-page.tsx`](../../src/pages/library-page.tsx)、[`src/App.tsx`](../../src/App.tsx)）
+   - 新增无循环依赖的主窗单槽位互斥协调器 `panel-dock.ts`；三模块 Store 具备完全对称的三态切换、置顶、分屏调宽、跨窗同步与预览几何持久化接口；
+   - `JournalPanel` 与 `AssistantPanel` 对齐 `StudioPanel` 极简可拖拽标题栏（握把 + 图标/名称 + 页签 + 悬浮置顶 + 收起），移除旧右侧推挤抽屉与 `AssistantLibraryModal`，补齐 `.mewse-journal-shell` 容器查询适配；
+   - 工作台顶栏三入口全部支持单击开关或按住直接拖入左/右分屏、顶部独占与弹出悬浮窗；补齐独立窗内批注/伏笔跨章跳链、游离重锚定、体检超长段/章节波动定位与高频词 Layer 5 正文高亮、设定台出场反查跳章与改名热刷新等跨窗联动；
+   - 同步更新 V2 需求文档（[`需求概览.md`](需求概览.md)、[`阶段一-需求分析.md`](阶段一-需求分析.md)、[`阶段二-需求分析.md`](阶段二-需求分析.md)、[`阶段三-需求分析.md`](阶段三-需求分析.md)）。
+
+### 验证结果
+
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+- `cargo test -p mewse-core --lib --tests`：208 项单元测试 + 25 项磁盘集成测试全绿
+- `pnpm typecheck`：通过
+- `pnpm test`：25 个测试文件、122 项测试全部通过（扩展 `assistantStore.test.ts` 覆盖三面板默认右侧停靠、主窗单槽位互斥、独立窗三者共存及书架→工作台悬浮窗无缝衔接）
+- `pnpm build`：2395 模块生产构建通过（7.47s）

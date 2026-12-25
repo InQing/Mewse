@@ -13,6 +13,7 @@ import type {
   AppConfig,
   ApplyCloudUpdatesResult,
   AssistantData,
+  AssistantDataUpdatedEvent,
   AssistantPrefs,
   BookMeta,
   BookSummary,
@@ -53,12 +54,20 @@ import type {
   ImportPreviewInput,
   ImportReport,
   JournalData,
+  JournalDataUpdatedEvent,
   JournalPrefs,
   MissingItem,
   MissingResolutionAction,
   MoveNodeInput,
   NoteItem,
   OccurrenceReport,
+  PanelId,
+  PanelMode,
+  PanelModeRequestedEvent,
+  PanelWindowBootstrap,
+  PanelWindowClosedEvent,
+  PanelWindowContext,
+  PanelWorkbenchAction,
   PathProbeResult,
   PlotBeat,
   PlotTimelines,
@@ -90,13 +99,8 @@ import type {
   StudioDockPreviewEvent,
   StudioDockStage,
   StudioDragEndResult,
-  StudioMode,
-  StudioModeRequestedEvent,
-  StudioNavigatePayload,
   StudioPrefs,
   StudioResizeDirection,
-  StudioWindowBootstrap,
-  StudioWindowContext,
   SyncConflictItem,
   SyncConflictResolution,
   SyncOverview,
@@ -874,43 +878,82 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
       }
       return { ...DEMO_CONFIG, studioPrefs: prefs } as T;
     }
-    case 'open_studio_window_cmd':
-    case 'close_studio_window_cmd':
-    case 'confirm_studio_close_cmd':
-    case 'request_studio_mode_cmd':
-    case 'report_studio_dock_stage_cmd':
-    case 'begin_studio_window_drag_cmd':
-    case 'start_studio_resize_cmd':
+    case 'open_panel_window_cmd':
+    case 'close_panel_window_cmd':
+    case 'confirm_panel_close_cmd':
+    case 'request_panel_mode_cmd':
+    case 'report_panel_dock_stage_cmd':
+    case 'begin_panel_window_drag_cmd':
+    case 'start_panel_resize_cmd':
+    case 'sync_panel_workbench_context_cmd':
+    case 'broadcast_panel_book_tree_cmd':
+    case 'dispatch_panel_action_cmd':
       return undefined as T;
-    case 'update_studio_window_drag_cmd':
+    case 'is_panel_window_open_cmd':
+      return false as T;
+    case 'update_panel_window_drag_cmd':
       return {
         zone: null,
         blocked: false,
         reason: null,
         autoCollapseSidebar: false,
       } satisfies StudioDockPreviewEvent as T;
-    case 'end_studio_window_drag_cmd':
+    case 'end_panel_window_drag_cmd':
       return {
         action: args?.cancelled ? 'cancelled' : 'floating',
         mode: null,
         dockSide: null,
         collapseSidebar: false,
       } satisfies StudioDragEndResult as T;
-    case 'toggle_studio_maximize_cmd':
+    case 'toggle_panel_maximize_cmd':
       return false as T;
-    case 'set_studio_window_pinned_cmd':
-      return { ...DEMO_CONFIG, studioPrefs: { ...demo.DEFAULT_DEMO_STUDIO_PREFS, pinned: Boolean(args?.pinned) } } as T;
-    case 'get_studio_window_context_cmd':
+    case 'set_panel_window_pinned_cmd': {
+      const pid = String(args?.panelId ?? 'studio');
+      const pinned = Boolean(args?.pinned);
+      if (pid === 'journal') {
+        return {
+          ...DEMO_CONFIG,
+          journalPrefs: { ...(DEMO_CONFIG.journalPrefs ?? demo.DEFAULT_DEMO_JOURNAL_PREFS), pinned },
+        } as T;
+      }
+      if (pid === 'assistant') {
+        const presets = await import('@/services/assistant-presets');
+        return {
+          ...DEMO_CONFIG,
+          assistantPrefs: {
+            ...(DEMO_CONFIG.assistantPrefs ?? presets.DEFAULT_ASSISTANT_PREFS),
+            pinned,
+          },
+        } as T;
+      }
       return {
+        ...DEMO_CONFIG,
+        studioPrefs: { ...(DEMO_CONFIG.studioPrefs ?? demo.DEFAULT_DEMO_STUDIO_PREFS), pinned },
+      } as T;
+    }
+    case 'get_panel_window_context_cmd': {
+      const panelId = (String(args?.panelId ?? 'studio') as PanelId);
+      const presets =
+        panelId === 'assistant' ? await import('@/services/assistant-presets') : null;
+      return {
+        panelId,
         context: {
           workspacePath: DEMO_CONFIG.lastWorkspacePath ?? 'D:/Writing/MewseLibrary',
           bookId: 'book-demo01',
           bookTitle: '雾港来信',
+          activeDocId: 'doc-c01',
         },
         config: DEMO_CONFIG,
-        data: loadPreviewStudioData('book-demo01', demo.demoStudioData),
+        studioData: panelId === 'studio' ? loadPreviewStudioData('book-demo01', demo.demoStudioData) : null,
+        journalData: panelId === 'journal' ? loadPreviewJournalData('book-demo01', demo.demoJournalData) : null,
+        assistantData:
+          panelId === 'assistant' && presets
+            ? loadPreviewAssistantData(presets.defaultPreviewAssistantData)
+            : null,
+        bookTree: panelId === 'journal' ? structuredClone(demo.DEMO_TREE) : null,
         pendingNavigate: null,
-      } as T;
+      } satisfies PanelWindowBootstrap as T;
+    }
     case 'load_journal_data_cmd': {
       const bookId = String(args?.bookId ?? 'book-demo01');
       return loadPreviewJournalData(bookId, demo.demoJournalData) as T;
@@ -1839,65 +1882,175 @@ export const savePlotTimelines = (
 export const updateStudioPrefs = (prefs: StudioPrefs): Promise<AppConfig> =>
   call('update_studio_prefs_cmd', { prefs });
 
-export const getStudioWindowContext = (): Promise<StudioWindowBootstrap> =>
-  call('get_studio_window_context_cmd');
+/* -------------------- V2 统一面板多窗与跨窗拖拽（设定台 / 手账 / 锦囊） -------------------- */
 
-export const openStudioWindow = (
-  workspacePath: string,
-  bookId: string,
-  bookTitle: string,
-  navigate?: StudioNavigatePayload | null,
-  anchorAtCursor = false,
+export const getPanelWindowContext = (panelId: PanelId): Promise<PanelWindowBootstrap> =>
+  call('get_panel_window_context_cmd', { panelId });
+
+export const openPanelWindow = (
+  panelId: PanelId,
+  params: {
+    workspacePath: string;
+    bookId?: string | null;
+    bookTitle?: string | null;
+    activeDocId?: string | null;
+    navigate?: Record<string, unknown> | null;
+    anchorAtCursor?: boolean;
+  },
 ): Promise<void> =>
-  call('open_studio_window_cmd', {
-    workspacePath,
-    bookId,
-    bookTitle,
-    navigate: navigate ?? null,
-    anchorAtCursor,
+  call('open_panel_window_cmd', {
+    panelId,
+    workspacePath: params.workspacePath,
+    bookId: params.bookId ?? null,
+    bookTitle: params.bookTitle ?? null,
+    activeDocId: params.activeDocId ?? null,
+    navigate: params.navigate ?? null,
+    anchorAtCursor: params.anchorAtCursor ?? false,
   });
 
-export const closeStudioWindow = (): Promise<void> => call('close_studio_window_cmd');
+export const closePanelWindow = (panelId: PanelId): Promise<void> =>
+  call('close_panel_window_cmd', { panelId });
 
-export const confirmStudioClose = (): Promise<void> => call('confirm_studio_close_cmd');
+export const confirmPanelClose = (panelId: PanelId): Promise<void> =>
+  call('confirm_panel_close_cmd', { panelId });
 
-export const setStudioWindowPinned = (pinned: boolean): Promise<AppConfig> =>
-  call('set_studio_window_pinned_cmd', { pinned });
+export const setPanelWindowPinned = (panelId: PanelId, pinned: boolean): Promise<AppConfig> =>
+  call('set_panel_window_pinned_cmd', { panelId, pinned });
 
-export const requestStudioMode = (
-  mode: StudioMode,
+export const requestPanelMode = (
+  panelId: PanelId,
+  mode: PanelMode,
   dockSide?: 'left' | 'right',
   options?: { collapseSidebar?: boolean; skipRectPersist?: boolean },
 ): Promise<void> =>
-  call('request_studio_mode_cmd', {
+  call('request_panel_mode_cmd', {
+    panelId,
     mode,
     dockSide: dockSide ?? null,
     collapseSidebar: options?.collapseSidebar ?? false,
     skipRectPersist: options?.skipRectPersist ?? false,
   });
 
-export const reportStudioDockStage = (stage: StudioDockStage | null): Promise<void> =>
-  call('report_studio_dock_stage_cmd', { stage });
+export const reportPanelDockStage = (stage: StudioDockStage | null): Promise<void> =>
+  call('report_panel_dock_stage_cmd', { stage });
 
-export const beginStudioWindowDrag = (): Promise<void> => call('begin_studio_window_drag_cmd');
+export const beginPanelWindowDrag = (panelId: PanelId): Promise<void> =>
+  call('begin_panel_window_drag_cmd', { panelId });
 
-export const updateStudioWindowDrag = (): Promise<StudioDockPreviewEvent> =>
-  call('update_studio_window_drag_cmd');
+export const updatePanelWindowDrag = (panelId: PanelId): Promise<StudioDockPreviewEvent> =>
+  call('update_panel_window_drag_cmd', { panelId });
 
-export const endStudioWindowDrag = (cancelled: boolean): Promise<StudioDragEndResult> =>
-  call('end_studio_window_drag_cmd', { cancelled });
+export const endPanelWindowDrag = (
+  panelId: PanelId,
+  cancelled: boolean,
+): Promise<StudioDragEndResult> =>
+  call('end_panel_window_drag_cmd', { panelId, cancelled });
 
-export const startStudioResize = (direction: StudioResizeDirection): Promise<void> =>
-  call('start_studio_resize_cmd', { direction });
+export const startPanelResize = (direction: StudioResizeDirection): Promise<void> =>
+  call('start_panel_resize_cmd', { direction });
 
-export const toggleStudioMaximize = (): Promise<boolean> =>
-  call('toggle_studio_maximize_cmd');
+export const togglePanelMaximize = (): Promise<boolean> =>
+  call('toggle_panel_maximize_cmd');
 
-export async function listenStudioDockPreview(
+export const syncPanelWorkbenchContext = (params: {
+  workspacePath: string;
+  bookId?: string | null;
+  bookTitle?: string | null;
+  activeDocId?: string | null;
+}): Promise<void> => {
+  if (!isTauriRuntime()) return Promise.resolve();
+  return call('sync_panel_workbench_context_cmd', {
+    workspacePath: params.workspacePath,
+    bookId: params.bookId ?? null,
+    bookTitle: params.bookTitle ?? null,
+    activeDocId: params.activeDocId ?? null,
+  });
+};
+
+export const broadcastPanelBookTree = (tree: BookTree | null): Promise<void> => {
+  if (!isTauriRuntime()) return Promise.resolve();
+  return call('broadcast_panel_book_tree_cmd', { tree });
+};
+
+export const dispatchPanelAction = (
+  action: PanelWorkbenchAction,
+  focusMain = false,
+): Promise<void> => {
+  if (!isTauriRuntime()) return Promise.resolve();
+  return call('dispatch_panel_action_cmd', { action, focusMain });
+};
+
+export const isPanelWindowOpen = (panelId: PanelId): Promise<boolean> => {
+  if (!isTauriRuntime()) return Promise.resolve(false);
+  return call('is_panel_window_open_cmd', { panelId });
+};
+
+export async function listenPanelDockPreview(
   handler: (payload: StudioDockPreviewEvent) => void,
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
-  return listen<StudioDockPreviewEvent>('studio:dock-preview', (event) => {
+  return listen<StudioDockPreviewEvent>('panel:dock-preview', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelModeRequested(
+  handler: (payload: PanelModeRequestedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<PanelModeRequestedEvent>('panel:mode-requested', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelWindowClosed(
+  handler: (payload: PanelWindowClosedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<PanelWindowClosedEvent>('panel:window-closed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelCloseRequested(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('panel:close-requested', () => {
+    handler();
+  });
+}
+
+export async function listenPanelContextChanged(
+  handler: (ctx: PanelWindowContext) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<PanelWindowContext>('panel:context-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelNavigate(
+  handler: (payload: Record<string, unknown>) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<Record<string, unknown>>('panel:navigate', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelTreeUpdated(
+  handler: (tree: BookTree | null) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<BookTree | null>('panel:tree-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenPanelWorkbenchAction(
+  handler: (action: PanelWorkbenchAction) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<PanelWorkbenchAction>('panel:workbench-action', (event) => {
     handler(event.payload);
   });
 }
@@ -1920,51 +2073,53 @@ export async function listenStudioPrefsUpdated(
   });
 }
 
-export async function listenStudioNavigate(
-  handler: (payload: StudioNavigatePayload) => void,
-): Promise<UnlistenFn> {
-  if (!isTauriRuntime()) return () => {};
-  return listen<StudioNavigatePayload>('studio:navigate', (event) => {
-    handler(event.payload);
-  });
-}
-
-export async function listenStudioContextChanged(
-  handler: (ctx: StudioWindowContext) => void,
-): Promise<UnlistenFn> {
-  if (!isTauriRuntime()) return () => {};
-  return listen<StudioWindowContext>('studio:context-changed', (event) => {
-    handler(event.payload);
-  });
-}
-
-export async function listenStudioWindowClosed(handler: () => void): Promise<UnlistenFn> {
-  if (!isTauriRuntime()) return () => {};
-  return listen('studio:window-closed', () => {
-    handler();
-  });
-}
-
-export async function listenStudioCloseRequested(handler: () => void): Promise<UnlistenFn> {
-  if (!isTauriRuntime()) return () => {};
-  return listen('studio:close-requested', () => {
-    handler();
-  });
-}
-
-export async function listenStudioModeRequested(
-  handler: (payload: StudioModeRequestedEvent) => void,
-): Promise<UnlistenFn> {
-  if (!isTauriRuntime()) return () => {};
-  return listen<StudioModeRequestedEvent>('studio:mode-requested', (event) => {
-    handler(event.payload);
-  });
-}
-
 export async function listenStudioSyncReloaded(handler: () => void): Promise<UnlistenFn> {
   if (!isTauriRuntime()) return () => {};
   return listen('studio:sync-reloaded', () => {
     handler();
+  });
+}
+
+export async function listenJournalDataUpdated(
+  handler: (payload: JournalDataUpdatedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<JournalDataUpdatedEvent>('journal:data-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenJournalPrefsUpdated(
+  handler: (prefs: JournalPrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<JournalPrefs>('journal:prefs-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenJournalSyncReloaded(handler: () => void): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('journal:sync-reloaded', () => {
+    handler();
+  });
+}
+
+export async function listenAssistantDataUpdated(
+  handler: (payload: AssistantDataUpdatedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<AssistantDataUpdatedEvent>('assistant:data-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenAssistantPrefsUpdated(
+  handler: (prefs: AssistantPrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<AssistantPrefs>('assistant:prefs-updated', (event) => {
+    handler(event.payload);
   });
 }
 

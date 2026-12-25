@@ -10,7 +10,7 @@ import {
   ModalTitle,
 } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
-import { applyStudioRename, scanStudioOccurrences } from '@/services/ipc';
+import { applyStudioRename, dispatchPanelAction, scanStudioOccurrences } from '@/services/ipc';
 import { toast } from '@/stores';
 import { useDocumentSessionStore } from '@/stores/document-session';
 import { useStudioStore } from '@/stores/studio';
@@ -211,12 +211,29 @@ function OccurrenceRow({ hit }: { hit: OccurrenceHit }) {
 }
 
 async function jumpToHit(hit: OccurrenceHit) {
+  if (useStudioStore.getState().isStandaloneWindow) {
+    await dispatchPanelAction(
+      {
+        type: 'open-doc-match',
+        docId: hit.docId,
+        paragraphIndex: hit.paragraphIndex,
+        utf16Offset: hit.utf16Offset,
+        utf16Len: hit.utf16Len,
+      },
+      true,
+    );
+    return;
+  }
   await useWorkbenchStore
     .getState()
     .openDocAtMatch(hit.docId, hit.paragraphIndex, hit.utf16Offset, hit.utf16Len);
 }
 
 async function jumpToChapter(chapter: ChapterOccurrenceCount) {
+  if (useStudioStore.getState().isStandaloneWindow) {
+    await dispatchPanelAction({ type: 'open-doc', docId: chapter.docId }, true);
+    return;
+  }
   await useWorkbenchStore.getState().setActiveDoc(chapter.docId);
 }
 
@@ -332,9 +349,23 @@ function StudioRenameModal({
         selections,
       );
       // 热刷新已打开画布，确保正文立即显示替换结果。
-      const session = useDocumentSessionStore.getState();
-      for (const doc of result.updatedDocs) {
-        session.applyExternalContent(doc.docId, doc.content);
+      if (useStudioStore.getState().isStandaloneWindow) {
+        await dispatchPanelAction(
+          {
+            type: 'studio-renamed',
+            updates: result.updatedDocs.map((doc) => ({
+              docId: doc.docId,
+              content: doc.content,
+              wordCount: doc.wordCount,
+            })),
+          },
+          false,
+        );
+      } else {
+        const session = useDocumentSessionStore.getState();
+        for (const doc of result.updatedDocs) {
+          session.applyExternalContent(doc.docId, doc.content);
+        }
       }
       toast(
         `已在 ${result.affectedChapters} 章完成 ${result.replacedCount} 处替换，历史快照已留存`,

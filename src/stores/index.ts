@@ -191,8 +191,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     applyTypographyToDom(typography, get().systemFonts);
     useStudioStore.getState().applyPrefsFromConfig(config.studioPrefs);
     useJournalStore.getState().applyPrefsFromConfig(config.journalPrefs);
+    const journalDockedOpen =
+      Boolean(config.journalPrefs?.open) && (config.journalPrefs?.mode ?? 'docked') !== 'floating';
+    const assistantDockedOpen =
+      Boolean(config.assistantPrefs?.open) &&
+      (config.assistantPrefs?.mode ?? 'docked') !== 'floating';
     const assistantPrefs =
-      config.journalPrefs?.open && config.assistantPrefs?.open
+      journalDockedOpen && assistantDockedOpen && config.assistantPrefs
         ? { ...config.assistantPrefs, open: false }
         : config.assistantPrefs;
     useAssistantStore.getState().applyPrefsFromConfig(assistantPrefs);
