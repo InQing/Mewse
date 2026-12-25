@@ -26,51 +26,55 @@ export function BookCard({ book, onOpen }: BookCardProps) {
   const openModal = useUiStore((state) => state.openModal);
   const cover = coverArt(book.coverPreset);
 
+  const summary = book.summary.trim();
+
   return (
-    <article
-      className={cn(
-        'group relative min-w-0 overflow-hidden rounded-[10px] border border-[var(--line)] bg-[var(--card)]',
-        'transition-[border-color,box-shadow,transform] duration-200',
-        'hover:-translate-y-0.5 hover:border-[var(--line-strong)] hover:shadow-[var(--shadow-card)]',
-      )}
-    >
-      {/* 上半部实体书装帧封面 */}
+    <article className="group relative flex min-w-0 flex-col">
+      {/* 独立 3:4 实体书本体（悬停时书本轻浮，不再与下方信息粘连成细长卡片） */}
       <div
-        className="mewse-book-cover relative h-[225px] overflow-hidden px-6 py-6 max-[1150px]:h-[200px] max-[820px]:h-[180px] max-[820px]:px-5 max-[820px]:py-5 max-[640px]:h-[185px] max-[640px]:px-4 max-[640px]:py-4"
-        style={{ background: cover.bg, color: cover.ink }}
+        className={cn(
+          'overflow-hidden rounded-l-[5px] rounded-r-[10px] border border-[var(--line)] shadow-[0_2px_10px_rgba(0,0,0,0.06)]',
+          'transition-[transform,box-shadow,border-color] duration-200',
+          'group-hover:-translate-y-1 group-hover:border-[var(--line-strong)] group-hover:shadow-[var(--shadow-card)]',
+        )}
       >
-        <span
-          aria-hidden
-          className="absolute bottom-5 left-[18px] top-5 w-px opacity-30"
-          style={{ background: 'currentColor' }}
-        />
-        <span
-          className="relative z-[1] line-clamp-3 font-serif text-[29px] leading-[1.5] tracking-[0.17em] max-[820px]:text-[25px] max-[640px]:text-[24px]"
-          style={{ textWrap: 'pretty' }}
+        <div
+          className="mewse-book-cover relative aspect-[3/4] w-full overflow-hidden py-6 pl-7 pr-5 max-[720px]:py-5 max-[720px]:pl-6 max-[720px]:pr-4"
+          style={{ background: cover.bg, color: cover.ink }}
         >
-          {book.title}
-        </span>
-        {book.author ? (
-          <span className="absolute bottom-[23px] left-[29px] z-[1] text-[10px] tracking-[0.14em] opacity-80">
-            {book.author} · 著
+          <span
+            aria-hidden
+            className="absolute bottom-5 left-[15px] top-5 w-px opacity-30 max-[720px]:bottom-4 max-[720px]:left-[13px] max-[720px]:top-4"
+            style={{ background: 'currentColor' }}
+          />
+          <span
+            className="relative z-[1] line-clamp-3 font-serif text-[24px] leading-[1.48] tracking-[0.14em] max-[820px]:text-[21px]"
+            style={{ textWrap: 'pretty' }}
+          >
+            {book.title}
           </span>
-        ) : null}
-        <svg
-          aria-hidden
-          viewBox="0 0 220 120"
-          className="pointer-events-none absolute -right-2.5 bottom-1 w-[90%] fill-none opacity-40"
-          stroke="currentColor"
-          strokeWidth={1}
-        >
-          {cover.svg}
-        </svg>
+          {book.author ? (
+            <span className="absolute bottom-5 left-7 z-[1] text-[10.5px] tracking-[0.14em] opacity-80 max-[720px]:bottom-4 max-[720px]:left-6">
+              {book.author} · 著
+            </span>
+          ) : null}
+          <svg
+            aria-hidden
+            viewBox="0 0 220 120"
+            className="pointer-events-none absolute -right-2 bottom-3 w-[92%] fill-none opacity-40"
+            stroke="currentColor"
+            strokeWidth={1}
+          >
+            {cover.svg}
+          </svg>
+        </div>
       </div>
 
-      {/* 下半部信息区（Stretched Button 覆盖整张卡片，Menu Trigger 通过 z-10 浮于其上） */}
-      <div className="p-5 pb-[18px] max-[1150px]:p-[18px] max-[640px]:p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2 max-[820px]:flex-wrap">
-            <h3 className="m-0 min-w-0 truncate font-serif text-[18px] font-semibold text-[var(--ink)]">
+      {/* 书下无底托轻文字（Stretched Button 覆盖整本书与展签区，Menu Trigger 通过 z-10 浮于其上） */}
+      <div className="px-0.5 pt-2.5">
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <h3 className="m-0 min-w-0 truncate font-serif text-[15px] font-semibold text-[var(--ink)]">
               <button
                 type="button"
                 onClick={() => onOpen(book)}
@@ -82,7 +86,7 @@ export function BookCard({ book, onOpen }: BookCardProps) {
             </h3>
             <span
               className={cn(
-                'shrink-0 whitespace-nowrap rounded px-1.5 py-[3px] text-[10px]',
+                'shrink-0 whitespace-nowrap rounded px-1.5 py-[2px] text-[10px]',
                 book.status === 'serializing' && 'bg-[var(--tag-bg)] text-[var(--tag-ink)]',
                 book.status === 'completed' && 'bg-[var(--tag-done-bg)] text-[var(--tag-done-ink)]',
                 book.status === 'paused' && 'bg-[var(--hover)] text-[var(--muted)]',
@@ -98,7 +102,7 @@ export function BookCard({ book, onOpen }: BookCardProps) {
                 type="button"
                 aria-label={`《${book.title}》作品操作`}
                 title="作品信息与移除"
-                className="relative z-10 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                className="relative z-10 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
               >
                 <MoreHorizontal className="size-4" aria-hidden />
               </button>
@@ -121,12 +125,15 @@ export function BookCard({ book, onOpen }: BookCardProps) {
           </DropdownMenu>
         </div>
 
-        <p className="mb-[21px] mt-3 truncate text-[12px] text-[var(--muted)] max-[1150px]:text-[11px]">
-          {book.summary || '—'}
-        </p>
-        <div className="flex justify-between text-[11px] text-[var(--muted)] max-[820px]:flex-col max-[820px]:gap-1.5">
-          <span>{formatWords(book.wordCount)}</span>
-          <span>{formatEditedAt(book.updatedAt)}</span>
+        {summary ? (
+          <p className="mb-0 mt-1 truncate text-[11.5px] text-[var(--muted)] opacity-85">
+            {summary}
+          </p>
+        ) : null}
+
+        <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-[var(--muted)]">
+          <span className="shrink-0">{formatWords(book.wordCount)}</span>
+          <span className="truncate">{formatEditedAt(book.updatedAt)}</span>
         </div>
       </div>
     </article>

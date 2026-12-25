@@ -172,7 +172,7 @@ export function LibraryPage() {
             onImport={openImport}
           />
         ) : (
-          <div className="grid grid-cols-3 gap-6 max-[1150px]:gap-5 max-[820px]:gap-4 max-[640px]:grid-cols-1">
+          <div className="grid grid-cols-4 gap-x-6 gap-y-8 max-[1060px]:grid-cols-3 max-[1060px]:gap-x-5 max-[1060px]:gap-y-7 max-[720px]:grid-cols-2 max-[720px]:gap-x-4 max-[720px]:gap-y-6 max-[480px]:grid-cols-1">
             {books.map((book) => (
               <BookCard key={book.bookId} book={book} onOpen={handleOpenBook} />
             ))}
