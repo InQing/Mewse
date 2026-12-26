@@ -1130,3 +1130,217 @@ html[data-theme='theater'] .mewse-book-cover::after {
     display: none;
   }
 }
+
+/* ==========================================================================
+   V3 桌宠「Mewse」方案 A 渲染与微动效
+   五态同坐标透明 WebP 叠层 + 硬件加速微呼吸/微跳/轻晃 + 轻 SVG 星光叠层。
+   所有色彩一律引用 tokens.css 变量，尊重 prefers-reduced-motion。
+   ========================================================================== */
+
+.mewse-mascot {
+  position: relative;
+  display: inline-block;
+  width: var(--mascot-size, 76px);
+  height: var(--mascot-size, 76px);
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: var(--mascot-filter);
+  transition: transform 180ms var(--ease);
+}
+
+.mewse-mascot-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 88%;
+  will-change: transform;
+}
+
+.mewse-mascot-sprite {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+}
+
+.mewse-mascot-sprite[data-active='true'] {
+  opacity: 1;
+}
+
+.mewse-mascot[data-blinking='true'] .mewse-mascot-sprite {
+  transition-duration: 45ms;
+}
+
+/* 五态微动效（仅使用 transform 与 opacity，保持零布局抖动） */
+.mewse-mascot[data-mascot-state='sleeping'] .mewse-mascot-stage {
+  animation: mewse-mascot-sleep 4.6s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='awake'] .mewse-mascot-stage {
+  animation: mewse-mascot-awake 3.6s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='thinking'] .mewse-mascot-stage {
+  animation: mewse-mascot-think 2.4s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='done'] .mewse-mascot-stage {
+  animation: mewse-mascot-done 640ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+.mewse-mascot[data-mascot-state='error'] .mewse-mascot-stage {
+  animation: mewse-mascot-error 480ms ease-in-out 1 both;
+}
+
+@keyframes mewse-mascot-sleep {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.012, 0.988);
+  }
+}
+
+@keyframes mewse-mascot-awake {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-1px) scale(1.008);
+  }
+}
+
+@keyframes mewse-mascot-think {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes mewse-mascot-done {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  26% {
+    transform: translateY(-5px) scale(0.985, 1.02);
+  }
+  56% {
+    transform: translateY(0) scale(1.025, 0.975);
+  }
+  78% {
+    transform: translateY(-1.5px) scale(0.996, 1.006);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes mewse-mascot-error {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  22% {
+    transform: rotate(-2.4deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
+  76% {
+    transform: rotate(-1.2deg);
+  }
+}
+
+/* 轻 SVG 特效叠层 */
+.mewse-mascot-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.mewse-mascot-glow-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mewse-mascot-glow 2.4s ease-in-out infinite;
+}
+
+.mewse-mascot-sparkle-float {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mewse-mascot-twinkle 2.1s ease-in-out infinite;
+}
+
+.mewse-mascot-sparkle-float--delay {
+  animation-delay: 0.75s;
+}
+
+.mewse-mascot-sparkle-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mewse-mascot-pop 760ms ease-out 1 both;
+}
+
+.mewse-mascot-sparkle-pop--delay {
+  animation-delay: 110ms;
+}
+
+@keyframes mewse-mascot-glow {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 0.56;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes mewse-mascot-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0) scale(0.84);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-1.2px) scale(1.08);
+  }
+}
+
+@keyframes mewse-mascot-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mewse-mascot-stage,
+  .mewse-mascot-glow-pulse,
+  .mewse-mascot-sparkle-float,
+  .mewse-mascot-sparkle-pop {
+    animation: none !important;
+  }
+}
