@@ -29,6 +29,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
+import { MascotDock } from '@/components/mascot/mascot-dock';
 import { MusePanel } from '@/components/muse/muse-panel';
 import { PreviewFloatingPanelHost } from '@/components/panel/preview-floating-panel-host';
 import {
@@ -85,6 +86,7 @@ import {
   isAssistantShortcut,
   isFocusModeShortcut,
   isJournalShortcut,
+  isMuseShortcut,
   isReplaceShortcut,
   isStudioShortcut,
 } from '@/utils/shortcuts';
@@ -658,6 +660,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         return;
       }
 
+      // 问问缪斯一键唤起/收起：Ctrl/Cmd + Shift + M（专注模式下禁用）。
+      if (isMuseShortcut(event)) {
+        event.preventDefault();
+        if (!useWorkbenchStore.getState().focusMode) {
+          void tryTogglePanelRef.current('muse');
+        }
+        return;
+      }
+
       // 快捷键添加批注（Ctrl/Cmd + Alt + M）或埋为伏笔（Ctrl/Cmd + Alt + F / Ctrl+Option+F）
       if (isAddAnnotationShortcut(event)) {
         event.preventDefault();
@@ -1086,7 +1097,10 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   : 'flex-row',
               )}
             >
-              <div ref={editorPaneRef} className="flex min-w-[300px] min-h-0 flex-1 flex-col">
+              <div
+                ref={editorPaneRef}
+                className="relative flex min-h-0 min-w-[300px] flex-1 flex-col"
+              >
                 {!tree ? (
                   <div className="flex flex-1 items-center justify-center text-[13px] text-[var(--muted)]">
                     正在打开作品…
@@ -1203,9 +1217,15 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     )}
                   </div>
                 )}
+                <MascotDock
+                  containerRef={editorPaneRef}
+                  focusMode={focusMode}
+                  onOpenMuse={() => void tryTogglePanel('muse')}
+                  onOpenModelSettings={() => openModal({ type: 'llm-settings' })}
+                />
               </div>
 
-              {/* 主窗单槽位停靠分屏态（设定台 / 手账 / 锦囊共享同一 1px 发丝可拖拽分隔条） */}
+              {/* 主窗单槽位停靠分屏态（设定台 / 手账 / 锦囊 / 问问缪斯共享同一 1px 发丝可拖拽分隔条） */}
               {isMainDocked && activeMainPanel && activeMainPrefs ? (
                 <>
                   <div

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatShortcut,
+  isAddAnnotationShortcut,
   isFocusModeShortcut,
   isMacPlatform,
+  isMuseShortcut,
   isReplaceShortcut,
 } from '@/utils/shortcuts';
 
@@ -20,6 +22,29 @@ describe('跨平台快捷键提示与按键匹配', () => {
     expect(formatShortcut('replace', true)).toBe('⌘⌥F');
     expect(formatShortcut('focus', false)).toBe('F11');
     expect(formatShortcut('focus', true)).toBe('⌃⌘F / F11');
+    expect(formatShortcut('muse', false)).toBe('Ctrl + Shift + M');
+    expect(formatShortcut('muse', true)).toBe('⌘⇧M');
+  });
+
+  it('问问缪斯快捷键 Ctrl/Cmd+Shift+M 与批注 Ctrl/Cmd+Alt+M 互不冲突', () => {
+    const museEv = {
+      key: 'm',
+      ctrlKey: true,
+      metaKey: false,
+      altKey: false,
+      shiftKey: true,
+    };
+    const annEv = {
+      key: 'm',
+      ctrlKey: true,
+      metaKey: false,
+      altKey: true,
+      shiftKey: false,
+    };
+    expect(isMuseShortcut(museEv)).toBe(true);
+    expect(isAddAnnotationShortcut(museEv)).toBe(false);
+    expect(isMuseShortcut(annEv)).toBe(false);
+    expect(isAddAnnotationShortcut(annEv)).toBe(true);
   });
 
   it('同时支持 F11 与 macOS Ctrl+Cmd+F 触发专注模式', () => {

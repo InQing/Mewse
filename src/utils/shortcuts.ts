@@ -14,6 +14,7 @@ export type ShortcutAction =
   | 'studio'
   | 'journal'
   | 'assistant'
+  | 'muse'
   | 'addAnnotation'
   | 'addForeshadow';
 
@@ -50,6 +51,8 @@ export function formatShortcut(action: ShortcutAction, isMac: boolean = isMacPla
       return isMac ? '⌘⇧J' : 'Ctrl + Shift + J';
     case 'assistant':
       return isMac ? '⌘⇧A' : 'Ctrl + Shift + A';
+    case 'muse':
+      return isMac ? '⌘⇧M' : 'Ctrl + Shift + M';
     case 'addAnnotation':
       return isMac ? '⌘⌥M' : 'Ctrl + Alt + M';
     case 'addForeshadow':
@@ -102,6 +105,22 @@ export function isAssistantShortcut(event: {
     event.shiftKey &&
     !event.altKey &&
     event.key.toLowerCase() === 'a'
+  );
+}
+
+/** 判断键盘事件是否命中「问问缪斯」开关快捷键（`Ctrl/Cmd + Shift + M`）。 */
+export function isMuseShortcut(event: {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'm'
   );
 }
 

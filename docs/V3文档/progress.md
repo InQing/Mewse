@@ -8,7 +8,7 @@
 
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
-| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1 ~ S1-3 已完成）** | — |
+| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **已完成并验收** | 2026-12-26 |
 | 阶段二：上下文与提示词组装 & 核心创作技能 | 上下文积木引擎 · 预算裁剪 · 提示词组装层 · 行内预览/Diff 采纳容器 · 首批高频正文技能 | 远景草案（待阶段一完成后细化） | — |
 | 阶段三：全书深度辅助与自定义技能生态 | AI 单章摘要（复用 `chapterSummary` 槽位）· AI 校对与一致性体检 · 自定义技能与模型路由 | 远景草案（随灵感迭代补充） | — |
 
@@ -44,7 +44,7 @@
 | **S1-1** | Rust LLM 领域内核与配置扩展 | `crates/mewse-core/src/llm/`、`MewseError::Llm`、`MascotPrefs`/`MusePrefs`、三协议 Mock Server 集成测试 | **已完成并验收** | 2026-12-26 |
 | **S1-2** | Tauri IPC、多窗接入与前端 Store | `src-tauri/src/llm_ipc.rs`、`PanelKind::Muse`、`default.json` 权限、契约/Mock 流、`useLlmStore`/`useMuseStore` | **已完成并验收** | 2026-12-26 |
 | **S1-3** | 模型设置弹窗与「问问缪斯」面板 | `llm-settings-modal.tsx`、`settings-drawer.tsx`「AI 助手」分区、`muse-panel.tsx`、`?window=muse` 路由 | **已完成并验收** | 2026-12-26 |
-| **S1-4** | 桌宠宿主、弧形技能环与全量自检 | `mascotGeometry.ts`、`src/ai/skills/`、`mascot-dock.tsx`、快捷键、单测与 `ui-check-v3-s1.mjs` 六主题验收 | 待开工 | — |
+| **S1-4** | 桌宠宿主、弧形技能环与全量自检 | `mascotGeometry.ts`、`src/ai/skills/`、`mascot-dock.tsx`、快捷键、单测与 `ui-check-v3-s1.mjs` 六主题验收 | **已完成并验收** | 2026-12-26 |
 
 ---
 
@@ -122,3 +122,30 @@
 - `pnpm test`：29/29 测试文件、133/133 用例全部通过
 - `pnpm build`：通过（2408 modules transformed, 6.62s）
 - Rust 侧 S1-3 无源码变动，沿用 S1-2 全绿基线（`266 passed, 0 failed`）
+
+---
+
+## S1-4：工作台桌宠宿主、边缘感知弧形技能环、技能注册表与全量验收交付清单
+
+### 1. 变更与新增范围
+- **几何纯函数与单测**（`src/utils/mascotGeometry.ts`、`src/utils/__tests__/mascotGeometry.test.ts`）
+  - 封装边缘停靠计算（避让顶部 44px 单章章节栏）、拖拽限幅、水平中线弹性吸附、`offsetYRatio` 归一化、四象限基准角水平镜像、动态角距（`n = 1..6`）、视口安全钳位及 SVG 透明扇形安全走廊路径生成。
+- **前端声明式技能注册表**（`src/ai/skills/types.ts`、`registry.ts`、`builtin.ts`、`index.ts`、`__tests__/skillsRegistry.test.ts`）
+  - 严格遵守「零不可用占位按钮」红线，默认仅注册 `ask-muse`（「问问缪斯」，`order: 10`）与 `model-settings`（「模型设置」，`order: 20`）2 项真实闭环入口，预留阶段二动态注册与运行时过滤接口。
+- **工作台桌宠宿主与快捷键**（`src/components/mascot/mascot-dock.tsx`、`src/styles/app.css`、`src/pages/workbench-page.tsx`、`src/utils/shortcuts.ts`、`src/utils/__tests__/shortcuts.test.ts`、`src/stores/index.ts`）
+  - 挂载于正文画布容器 `editorPaneRef` 内（随右侧停靠面板自动收缩贴合、绝不压住面板），`F11` 专注模式自动隐退、`Esc` 退出精准还原；
+  - 五态优先级状态机（`thinking > error > done > awake > sleeping`）、`6px` 点击/拖拽阈值、`180ms`/`320ms` 防误触、透明扇形安全走廊、全链路 `preventDefault()` 保护 Tiptap/ProseMirror 焦点与划词选区；
+  - 新增 `isMuseShortcut`（`Ctrl/Cmd + Shift + M`），与批注快捷键 `Ctrl/Cmd + Alt + M` 完全互斥；修复 `stores/index.ts` 冷启动 `anyMainDockedOpen` 单槽位判断。
+- **无头 Chrome 自检与视觉修复**（`scripts/ui-check-v3-s1.mjs`、`src/styles/app.css`、`src/components/modals/llm-settings-modal.tsx`）
+  - 修复 `.mewse-mascot-stage` 缺少 `display: block` 导致 5 层 WebP 塌缩为 `0×0` 的隐身问题，并增补渲染尺寸 `>= 70×70` 断言；
+  - 将 `MascotDock` 拖拽移动与抬起监听提升至 `window` 捕获阶段，修复 `preventDefault()` 环境下快速拖拽丢帧的问题；
+  - 精简已保存 API Key 占位符为 `已保存 sk-****xxxx`（不被密码显隐图标截断），并设置弹窗打开自动聚焦档案名称输入框。
+
+### 2. 验证结果
+- `scripts/ui-check-v3-s1.mjs`：**21/21 断言 `[PASS]`**、控制台 0 error / 0 uncaught exception；肉眼巡检全部 6 套护眼主题（`paper` / `white` / `green` / `dark` / `rain` / `theater`）及 `AI 模型设置` 弹窗截图，边缘干净、弧形双按钮排布协调、零重叠零裁切。
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+- `cargo test -- --quiet`：**266 passed, 0 failed**（`mewse-core` 单测 231 + 集成测试 31 + `mewse_app` 单测 4）
+- `pnpm typecheck`：通过（0 错误）
+- `pnpm test`：**31/31 测试文件、140/140 用例全部通过**
+- `pnpm build`：通过（2413 modules transformed, 1.35s）

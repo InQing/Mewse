@@ -229,7 +229,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         : config.assistantPrefs;
     useAssistantStore.getState().applyPrefsFromConfig(assistantPrefs);
     const anyMainDockedOpen =
-      Boolean(config.studioPrefs?.mode !== 'floating') ||
       journalDockedOpen ||
       (Boolean(assistantPrefs?.open) && (assistantPrefs?.mode ?? 'docked') !== 'floating');
     const museDockedOpen =

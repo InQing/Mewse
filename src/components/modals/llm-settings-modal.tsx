@@ -427,6 +427,10 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
     <Modal open onOpenChange={(open) => !open && onClose()}>
       <ModalContent
         size="lg"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          document.getElementById('llm-name')?.focus();
+        }}
         className="flex h-[min(640px,calc(100dvh-56px))] max-w-[820px] flex-col overflow-hidden p-0"
       >
         <ModalHeader className="m-0 flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6 pr-12">
@@ -443,7 +447,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
               <button
                 type="button"
                 onClick={startNewProfile}
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-[var(--p-action)] transition-colors hover:bg-[var(--hover)]"
+                className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-[var(--p-action)] transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
               >
                 <Plus className="size-3.5" aria-hidden />
                 新建
@@ -727,10 +731,10 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                           autoComplete="off"
                           placeholder={
                             activeProfile?.hasApiKey && !draft.clearApiKey
-                              ? `已保存（${activeProfile.apiKeyMasked}），留空保持不变`
+                              ? `已保存 ${activeProfile.apiKeyMasked}`
                               : draft.clearApiKey
-                                ? '已标记清除，保存后生效'
-                                : '本地免密服务可留空'
+                                ? '已标记清除'
+                                : '本地免密可留空'
                           }
                           className="pr-9 font-mono text-[12.5px]"
                           onChange={(e) => {
