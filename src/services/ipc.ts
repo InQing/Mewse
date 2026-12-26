@@ -56,9 +56,23 @@ import type {
   JournalData,
   JournalDataUpdatedEvent,
   JournalPrefs,
+  LlmConfigView,
+  LlmHeader,
+  LlmNetworkSettingsInput,
+  LlmProfileInput,
+  LlmProfileView,
+  LlmProtocol,
+  LlmProxyMode,
+  LlmRequest,
+  LlmStreamEnvelope,
+  LlmStreamStartResult,
+  LlmTestRequest,
+  LlmTestResult,
+  MascotPrefs,
   MissingItem,
   MissingResolutionAction,
   MoveNodeInput,
+  MusePrefs,
   NoteItem,
   OccurrenceReport,
   PanelId,
@@ -926,6 +940,17 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
           },
         } as T;
       }
+      if (pid === 'muse') {
+        const musePrefs: MusePrefs = {
+          ...(DEMO_CONFIG.musePrefs ?? DEFAULT_PREVIEW_MUSE_PREFS),
+          pinned,
+        };
+        DEMO_CONFIG.musePrefs = musePrefs;
+        return {
+          ...DEMO_CONFIG,
+          musePrefs,
+        } as T;
+      }
       return {
         ...DEMO_CONFIG,
         studioPrefs: { ...(DEMO_CONFIG.studioPrefs ?? demo.DEFAULT_DEMO_STUDIO_PREFS), pinned },
@@ -953,6 +978,57 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
         bookTree: panelId === 'journal' ? structuredClone(demo.DEMO_TREE) : null,
         pendingNavigate: null,
       } satisfies PanelWindowBootstrap as T;
+    }
+    case 'get_llm_config_cmd':
+      return toPreviewLlmConfigView(loadPreviewLlmConfig()) as T;
+    case 'upsert_llm_profile_cmd': {
+      const input = args?.input as LlmProfileInput;
+      const view = upsertPreviewLlmProfile(input);
+      emitPreviewLlmConfig(view);
+      return view as T;
+    }
+    case 'delete_llm_profile_cmd': {
+      const profileId = String(args?.profileId ?? '');
+      const view = deletePreviewLlmProfile(profileId);
+      emitPreviewLlmConfig(view);
+      return view as T;
+    }
+    case 'set_default_llm_profile_cmd': {
+      const profileId = String(args?.profileId ?? '');
+      const view = setDefaultPreviewLlmProfile(profileId);
+      emitPreviewLlmConfig(view);
+      return view as T;
+    }
+    case 'update_llm_network_settings_cmd': {
+      const input = args?.input as LlmNetworkSettingsInput;
+      const view = updatePreviewLlmNetwork(input);
+      emitPreviewLlmConfig(view);
+      return view as T;
+    }
+    case 'test_llm_connection_cmd': {
+      const req = (args?.request ?? {}) as LlmTestRequest;
+      return runPreviewTestConnection(req) as T;
+    }
+    case 'llm_start_stream_cmd': {
+      const req = args?.request as LlmRequest;
+      const reqId = typeof args?.requestId === 'string' ? args.requestId : undefined;
+      return startPreviewLlmStream(req, reqId) as T;
+    }
+    case 'llm_cancel_stream_cmd': {
+      const reqId = String(args?.requestId ?? '');
+      return cancelPreviewLlmStream(reqId) as T;
+    }
+    case 'update_mascot_prefs_cmd': {
+      const prefs = normalizePreviewMascotPrefs(args?.prefs as Partial<MascotPrefs>);
+      DEMO_CONFIG.mascotPrefs = prefs;
+      emitPreviewMascotPrefs(prefs);
+      return structuredClone(DEMO_CONFIG) as T;
+    }
+    case 'update_muse_prefs_cmd': {
+      const prefs = normalizePreviewMusePrefs(args?.prefs as Partial<MusePrefs>);
+      DEMO_CONFIG.musePrefs = prefs;
+      emitPreviewMusePrefs(prefs);
+      return structuredClone(DEMO_CONFIG) as T;
     }
     case 'load_journal_data_cmd': {
       const bookId = String(args?.bookId ?? 'book-demo01');
@@ -2318,6 +2394,544 @@ export const searchSemanticWords = (
   query: string,
   perGroup = 10,
 ): Promise<SemanticSearchResult> => call('search_semantic_words_cmd', { query, perGroup });
+
+/* ---------------- V3 阶段一：LLM 引擎与桌宠/缪斯偏好 ---------------- */
+
+interface PreviewStoredLlmProfile {
+  id: string;
+  name: string;
+  protocol: LlmProtocol;
+  baseUrl: string;
+  useExactEndpoint: boolean;
+  model: string;
+  apiKey: string;
+  customHeaders: LlmHeader[];
+  temperature: number | null;
+  maxTokens: number | null;
+  updatedAt: number;
+}
+
+interface PreviewStoredLlmConfig {
+  schemaVersion: number;
+  defaultProfileId: string | null;
+  profiles: PreviewStoredLlmProfile[];
+  proxyMode: LlmProxyMode;
+  proxyUrl: string | null;
+  timeoutSecs: number;
+}
+
+const PREVIEW_LLM_CONFIG_KEY = 'mewse:preview:llmConfig';
+
+const DEFAULT_PREVIEW_MASCOT_PREFS: MascotPrefs = {
+  visible: true,
+  edge: 'right',
+  offsetYRatio: 0.86,
+};
+
+const DEFAULT_PREVIEW_MUSE_PREFS: MusePrefs = {
+  open: false,
+  mode: 'docked',
+  lastNonFullMode: 'docked',
+  dockSide: 'right',
+  dockWidthPct: 36,
+  pinned: false,
+  floatX: null,
+  floatY: null,
+  floatW: 440,
+  floatH: 620,
+};
+
+const previewLlmConfigListeners = new Set<(view: LlmConfigView) => void>();
+const previewLlmStreamListeners = new Set<(env: LlmStreamEnvelope) => void>();
+const previewMascotPrefsListeners = new Set<(prefs: MascotPrefs) => void>();
+const previewMusePrefsListeners = new Set<(prefs: MusePrefs) => void>();
+const previewStreamTimers = new Map<
+  string,
+  { timers: number[]; profileId: string; settled: boolean }
+>();
+
+function previewMaskApiKey(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const chars = Array.from(trimmed);
+  if (chars.length <= 8) return '****';
+  return `${chars.slice(0, 3).join('')}****${chars.slice(-4).join('')}`;
+}
+
+function previewResolveEndpoint(
+  protocol: LlmProtocol,
+  baseUrl: string,
+  useExactEndpoint: boolean,
+): string {
+  const trimmed = baseUrl.trim();
+  if (!/^https?:\/\/.+/i.test(trimmed)) {
+    throw {
+      code: 'LLM',
+      detail: {
+        kind: 'INVALID_CONFIG',
+        status: null,
+        message: '仅支持 http:// 或 https:// 接口地址',
+        retryable: false,
+      },
+    };
+  }
+  if (useExactEndpoint) return trimmed;
+  const suffix =
+    protocol === 'openai_responses'
+      ? '/responses'
+      : protocol === 'anthropic_messages'
+        ? '/messages'
+        : '/chat/completions';
+  const stripped = trimmed.replace(/\/+$/, '');
+  if (stripped.endsWith(suffix)) return stripped;
+  if (/\/v\d+$/.test(stripped)) return `${stripped}${suffix}`;
+  return `${stripped}/v1${suffix}`;
+}
+
+function loadPreviewLlmConfig(): PreviewStoredLlmConfig {
+  const empty: PreviewStoredLlmConfig = {
+    schemaVersion: 1,
+    defaultProfileId: null,
+    profiles: [],
+    proxyMode: 'system',
+    proxyUrl: null,
+    timeoutSecs: 120,
+  };
+  if (typeof window === 'undefined') return empty;
+  try {
+    const raw = window.localStorage.getItem(PREVIEW_LLM_CONFIG_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as Partial<PreviewStoredLlmConfig>;
+    return {
+      schemaVersion: 1,
+      defaultProfileId: typeof parsed.defaultProfileId === 'string' ? parsed.defaultProfileId : null,
+      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+      proxyMode:
+        parsed.proxyMode === 'direct' || parsed.proxyMode === 'manual' ? parsed.proxyMode : 'system',
+      proxyUrl: typeof parsed.proxyUrl === 'string' ? parsed.proxyUrl : null,
+      timeoutSecs:
+        typeof parsed.timeoutSecs === 'number'
+          ? Math.max(15, Math.min(300, Math.round(parsed.timeoutSecs)))
+          : 120,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function savePreviewLlmConfig(cfg: PreviewStoredLlmConfig): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PREVIEW_LLM_CONFIG_KEY, JSON.stringify(cfg));
+  } catch {
+    // 隐私模式或配额限制时忽略
+  }
+}
+
+function toPreviewLlmConfigView(cfg: PreviewStoredLlmConfig): LlmConfigView {
+  const profiles: LlmProfileView[] = cfg.profiles.map((p) => {
+    const trimmed = p.apiKey.trim();
+    return {
+      id: p.id,
+      name: p.name,
+      protocol: p.protocol,
+      baseUrl: p.baseUrl,
+      useExactEndpoint: p.useExactEndpoint,
+      model: p.model,
+      hasApiKey: trimmed.length > 0,
+      apiKeyMasked: previewMaskApiKey(trimmed),
+      customHeaders: p.customHeaders ?? [],
+      temperature: p.temperature ?? null,
+      maxTokens: p.maxTokens ?? null,
+      updatedAt: p.updatedAt,
+    };
+  });
+  return {
+    schemaVersion: 1,
+    defaultProfileId: cfg.defaultProfileId,
+    profiles,
+    proxyMode: cfg.proxyMode,
+    proxyUrl: cfg.proxyUrl,
+    timeoutSecs: cfg.timeoutSecs,
+  };
+}
+
+function upsertPreviewLlmProfile(input: LlmProfileInput): LlmConfigView {
+  const name = input.name.trim();
+  const model = input.model.trim();
+  const baseUrl = input.baseUrl.trim();
+  if (!name) {
+    throw {
+      code: 'LLM',
+      detail: { kind: 'INVALID_CONFIG', message: '模型档案名称不能为空', retryable: false },
+    };
+  }
+  if (!model) {
+    throw {
+      code: 'LLM',
+      detail: { kind: 'INVALID_CONFIG', message: '模型 ID 不能为空', retryable: false },
+    };
+  }
+  previewResolveEndpoint(input.protocol, baseUrl, Boolean(input.useExactEndpoint));
+
+  const cfg = loadPreviewLlmConfig();
+  const existingIdx = input.id
+    ? cfg.profiles.findIndex((p) => p.id === input.id)
+    : -1;
+  const fallbackKey = existingIdx >= 0 ? (cfg.profiles[existingIdx]?.apiKey ?? '') : '';
+  const apiKey = input.clearApiKey
+    ? ''
+    : typeof input.apiKey === 'string' && input.apiKey.trim().length > 0
+      ? input.apiKey.trim()
+      : fallbackKey;
+  const id =
+    (input.id && input.id.trim()) ||
+    `prof-${Math.random().toString(36).slice(2, 10)}`;
+  const profile: PreviewStoredLlmProfile = {
+    id,
+    name,
+    protocol: input.protocol,
+    baseUrl,
+    useExactEndpoint: Boolean(input.useExactEndpoint),
+    model,
+    apiKey,
+    customHeaders: (input.customHeaders ?? [])
+      .filter((h) => h.name.trim().length > 0)
+      .map((h) => ({ name: h.name.trim(), value: h.value.trim() })),
+    temperature:
+      typeof input.temperature === 'number' && Number.isFinite(input.temperature)
+        ? Math.max(0, Math.min(2, Math.round(input.temperature * 100) / 100))
+        : null,
+    maxTokens:
+      typeof input.maxTokens === 'number' && input.maxTokens > 0
+        ? Math.min(200_000, Math.round(input.maxTokens))
+        : null,
+    updatedAt: Date.now(),
+  };
+
+  if (existingIdx >= 0) {
+    cfg.profiles[existingIdx] = profile;
+  } else {
+    cfg.profiles.push(profile);
+  }
+  if (!cfg.defaultProfileId || !cfg.profiles.some((p) => p.id === cfg.defaultProfileId)) {
+    cfg.defaultProfileId = profile.id;
+  }
+  savePreviewLlmConfig(cfg);
+  return toPreviewLlmConfigView(cfg);
+}
+
+function deletePreviewLlmProfile(profileId: string): LlmConfigView {
+  const cfg = loadPreviewLlmConfig();
+  cfg.profiles = cfg.profiles.filter((p) => p.id !== profileId);
+  if (cfg.defaultProfileId === profileId) {
+    cfg.defaultProfileId = cfg.profiles[0]?.id ?? null;
+  }
+  savePreviewLlmConfig(cfg);
+  return toPreviewLlmConfigView(cfg);
+}
+
+function setDefaultPreviewLlmProfile(profileId: string): LlmConfigView {
+  const cfg = loadPreviewLlmConfig();
+  if (!cfg.profiles.some((p) => p.id === profileId)) {
+    throw {
+      code: 'LLM',
+      detail: { kind: 'NOT_FOUND', message: '未找到模型档案', retryable: false },
+    };
+  }
+  cfg.defaultProfileId = profileId;
+  savePreviewLlmConfig(cfg);
+  return toPreviewLlmConfigView(cfg);
+}
+
+function updatePreviewLlmNetwork(input: LlmNetworkSettingsInput): LlmConfigView {
+  const cfg = loadPreviewLlmConfig();
+  const proxyUrl = input.proxyUrl?.trim() || null;
+  if (input.proxyMode === 'manual' && (!proxyUrl || !/^(https?|socks5h?|socks4a?):\/\//i.test(proxyUrl))) {
+    throw {
+      code: 'LLM',
+      detail: { kind: 'INVALID_CONFIG', message: '请输入合法的手动代理地址', retryable: false },
+    };
+  }
+  cfg.proxyMode = input.proxyMode;
+  cfg.proxyUrl = proxyUrl;
+  cfg.timeoutSecs = Math.max(15, Math.min(300, Math.round(input.timeoutSecs || 120)));
+  savePreviewLlmConfig(cfg);
+  return toPreviewLlmConfigView(cfg);
+}
+
+function runPreviewTestConnection(req: LlmTestRequest): LlmTestResult {
+  const cfg = loadPreviewLlmConfig();
+  const target = req.draft
+    ? {
+        protocol: req.draft.protocol,
+        baseUrl: req.draft.baseUrl,
+        useExactEndpoint: Boolean(req.draft.useExactEndpoint),
+        model: req.draft.model.trim(),
+      }
+    : cfg.profiles.find((p) => p.id === (req.profileId || cfg.defaultProfileId));
+  if (!target) {
+    return {
+      ok: false,
+      latencyMs: 0,
+      resolvedUrl: '',
+      modelEcho: null,
+      preview: null,
+      errorKind: 'NOT_CONFIGURED',
+      errorMessage: '尚未配置可用模型，请先在「模型设置」中添加',
+    };
+  }
+  if (!target.model) {
+    return {
+      ok: false,
+      latencyMs: 12,
+      resolvedUrl: target.baseUrl,
+      modelEcho: null,
+      preview: null,
+      errorKind: 'INVALID_CONFIG',
+      errorMessage: '模型 ID 不能为空',
+    };
+  }
+  try {
+    const resolvedUrl = previewResolveEndpoint(
+      target.protocol,
+      target.baseUrl,
+      target.useExactEndpoint,
+    );
+    return {
+      ok: true,
+      latencyMs: 138,
+      resolvedUrl,
+      modelEcho: target.model,
+      preview: '已连通（预览模式）',
+      errorKind: null,
+      errorMessage: null,
+    };
+  } catch (err) {
+    const msg =
+      (err as { detail?: { message?: string } })?.detail?.message ?? '接口地址格式不合法';
+    return {
+      ok: false,
+      latencyMs: 18,
+      resolvedUrl: target.baseUrl,
+      modelEcho: null,
+      preview: null,
+      errorKind: 'INVALID_CONFIG',
+      errorMessage: msg,
+    };
+  }
+}
+
+function emitPreviewLlmConfig(view: LlmConfigView): void {
+  for (const fn of previewLlmConfigListeners) fn(view);
+}
+
+function emitPreviewStreamEvent(env: LlmStreamEnvelope): void {
+  for (const fn of previewLlmStreamListeners) fn(env);
+}
+
+function emitPreviewMascotPrefs(prefs: MascotPrefs): void {
+  for (const fn of previewMascotPrefsListeners) fn(prefs);
+}
+
+function emitPreviewMusePrefs(prefs: MusePrefs): void {
+  for (const fn of previewMusePrefsListeners) fn(prefs);
+}
+
+function normalizePreviewMascotPrefs(raw?: Partial<MascotPrefs>): MascotPrefs {
+  const edge = raw?.edge === 'left' ? 'left' : 'right';
+  const ratio =
+    typeof raw?.offsetYRatio === 'number' && Number.isFinite(raw.offsetYRatio)
+      ? Math.max(0.06, Math.min(0.94, Math.round(raw.offsetYRatio * 10000) / 10000))
+      : DEFAULT_PREVIEW_MASCOT_PREFS.offsetYRatio;
+  return {
+    visible: raw?.visible ?? DEFAULT_PREVIEW_MASCOT_PREFS.visible,
+    edge,
+    offsetYRatio: ratio,
+  };
+}
+
+function normalizePreviewMusePrefs(raw?: Partial<MusePrefs>): MusePrefs {
+  const mode =
+    raw?.mode === 'floating' || raw?.mode === 'fullscreen' || raw?.mode === 'docked'
+      ? raw.mode
+      : 'docked';
+  return {
+    ...DEFAULT_PREVIEW_MUSE_PREFS,
+    ...raw,
+    mode,
+    lastNonFullMode: raw?.lastNonFullMode === 'floating' ? 'floating' : 'docked',
+    dockSide: raw?.dockSide === 'left' ? 'left' : 'right',
+    dockWidthPct: Math.max(28, Math.min(72, Math.round(raw?.dockWidthPct ?? 36))),
+    floatW: Math.max(340, Math.round(raw?.floatW ?? 440)),
+    floatH: Math.max(420, Math.round(raw?.floatH ?? 620)),
+  };
+}
+
+function startPreviewLlmStream(req: LlmRequest, requestedId?: string): LlmStreamStartResult {
+  const cfg = loadPreviewLlmConfig();
+  const profileId = req.profileId || cfg.defaultProfileId;
+  const profile = profileId ? cfg.profiles.find((p) => p.id === profileId) : null;
+  if (!profile) {
+    throw {
+      code: 'LLM',
+      detail: {
+        kind: 'NOT_CONFIGURED',
+        status: null,
+        message: '尚未配置可用模型，请先在「模型设置」中添加',
+        retryable: false,
+      },
+    };
+  }
+  const requestId = requestedId?.trim() || `req-preview-${Date.now().toString(36)}`;
+  const lastUser = [...req.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
+  const state = { timers: [] as number[], profileId: profile.id, settled: false };
+  previewStreamTimers.set(requestId, state);
+
+  const schedule = (delayMs: number, event: LlmStreamEnvelope['event']) => {
+    const id = window.setTimeout(() => {
+      const current = previewStreamTimers.get(requestId);
+      if (!current || current.settled) return;
+      if (event.type === 'done' || event.type === 'error' || event.type === 'cancelled') {
+        current.settled = true;
+        previewStreamTimers.delete(requestId);
+      }
+      emitPreviewStreamEvent({ requestId, profileId: profile.id, event });
+    }, delayMs);
+    state.timers.push(id);
+  };
+
+  if (typeof window !== 'undefined') {
+    schedule(60, {
+      type: 'thinkingDelta',
+      text: `先梳理你的问题「${lastUser.slice(0, 24)}」……`,
+    });
+    schedule(260, {
+      type: 'textDelta',
+      text: '你好呀，主人喵~（当前为浏览器预览模拟流）\n\n',
+    });
+    schedule(480, {
+      type: 'textDelta',
+      text: `已使用模型 **${profile.model}**（\`${profile.protocol}\`）接通对话链路。`,
+    });
+    schedule(680, {
+      type: 'textDelta',
+      text: '\n\n在桌面端启动后，这里会由 Rust 内核直接向你的目标端点发起流式请求。',
+    });
+    schedule(820, {
+      type: 'usage',
+      usage: { promptTokens: 28, completionTokens: 46, totalTokens: 74, reasoningTokens: 12 },
+    });
+    schedule(900, { type: 'done', finishReason: 'stop' });
+  }
+
+  return { requestId, profileId: profile.id };
+}
+
+function cancelPreviewLlmStream(requestId: string): boolean {
+  const entry = previewStreamTimers.get(requestId);
+  if (!entry || entry.settled) return false;
+  entry.settled = true;
+  for (const timer of entry.timers) {
+    if (typeof window !== 'undefined') window.clearTimeout(timer);
+  }
+  previewStreamTimers.delete(requestId);
+  emitPreviewStreamEvent({
+    requestId,
+    profileId: entry.profileId,
+    event: { type: 'cancelled' },
+  });
+  return true;
+}
+
+export const getLlmConfig = (): Promise<LlmConfigView> => call('get_llm_config_cmd');
+
+export const upsertLlmProfile = (input: LlmProfileInput): Promise<LlmConfigView> =>
+  call('upsert_llm_profile_cmd', { input });
+
+export const deleteLlmProfile = (profileId: string): Promise<LlmConfigView> =>
+  call('delete_llm_profile_cmd', { profileId });
+
+export const setDefaultLlmProfile = (profileId: string): Promise<LlmConfigView> =>
+  call('set_default_llm_profile_cmd', { profileId });
+
+export const updateLlmNetworkSettings = (
+  input: LlmNetworkSettingsInput,
+): Promise<LlmConfigView> => call('update_llm_network_settings_cmd', { input });
+
+export const testLlmConnection = (request: LlmTestRequest): Promise<LlmTestResult> =>
+  call('test_llm_connection_cmd', { request });
+
+export const llmStartStream = (
+  request: LlmRequest,
+  requestId?: string,
+): Promise<LlmStreamStartResult> =>
+  call('llm_start_stream_cmd', { request, requestId: requestId ?? null });
+
+export const llmCancelStream = (requestId: string): Promise<boolean> =>
+  call('llm_cancel_stream_cmd', { requestId });
+
+export const updateMascotPrefs = (prefs: MascotPrefs): Promise<AppConfig> =>
+  call('update_mascot_prefs_cmd', { prefs });
+
+export const updateMusePrefs = (prefs: MusePrefs): Promise<AppConfig> =>
+  call('update_muse_prefs_cmd', { prefs });
+
+export async function listenLlmConfigUpdated(
+  handler: (config: LlmConfigView) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    previewLlmConfigListeners.add(handler);
+    return () => {
+      previewLlmConfigListeners.delete(handler);
+    };
+  }
+  return listen<LlmConfigView>('llm:config-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenLlmStreamEvent(
+  handler: (envelope: LlmStreamEnvelope) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    previewLlmStreamListeners.add(handler);
+    return () => {
+      previewLlmStreamListeners.delete(handler);
+    };
+  }
+  return listen<LlmStreamEnvelope>('llm:stream-event', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenMascotPrefsUpdated(
+  handler: (prefs: MascotPrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    previewMascotPrefsListeners.add(handler);
+    return () => {
+      previewMascotPrefsListeners.delete(handler);
+    };
+  }
+  return listen<MascotPrefs>('mascot:prefs-updated', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listenMusePrefsUpdated(
+  handler: (prefs: MusePrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    previewMusePrefsListeners.add(handler);
+    return () => {
+      previewMusePrefsListeners.delete(handler);
+    };
+  }
+  return listen<MusePrefs>('muse:prefs-updated', (event) => {
+    handler(event.payload);
+  });
+}
 
 /* --------------------- 主窗口原生标题栏（专注模式） --------------------- */
 

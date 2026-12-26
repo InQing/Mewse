@@ -8,7 +8,7 @@
 
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
-| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1 已完成）** | — |
+| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1、S1-2 已完成）** | — |
 | 阶段二：上下文与提示词组装 & 核心创作技能 | 上下文积木引擎 · 预算裁剪 · 提示词组装层 · 行内预览/Diff 采纳容器 · 首批高频正文技能 | 远景草案（待阶段一完成后细化） | — |
 | 阶段三：全书深度辅助与自定义技能生态 | AI 单章摘要（复用 `chapterSummary` 槽位）· AI 校对与一致性体检 · 自定义技能与模型路由 | 远景草案（随灵感迭代补充） | — |
 
@@ -42,7 +42,7 @@
 | 步骤 | 名称 | 核心范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :---: | :--- |
 | **S1-1** | Rust LLM 领域内核与配置扩展 | `crates/mewse-core/src/llm/`、`MewseError::Llm`、`MascotPrefs`/`MusePrefs`、三协议 Mock Server 集成测试 | **已完成并验收** | 2026-12-26 |
-| **S1-2** | Tauri IPC、多窗接入与前端 Store | `src-tauri/src/llm_ipc.rs`、`PanelKind::Muse`、`default.json` 权限、契约/Mock 流、`useLlmStore`/`useMuseStore` | 待开工 | — |
+| **S1-2** | Tauri IPC、多窗接入与前端 Store | `src-tauri/src/llm_ipc.rs`、`PanelKind::Muse`、`default.json` 权限、契约/Mock 流、`useLlmStore`/`useMuseStore` | **已完成并验收** | 2026-12-26 |
 | **S1-3** | 模型设置弹窗与「问问缪斯」面板 | `llm-settings-modal.tsx`、`settings-drawer.tsx`「AI 助手」分区、`muse-panel.tsx`、`?window=muse` 路由 | 待开工 | — |
 | **S1-4** | 桌宠宿主、弧形技能环与全量自检 | `mascotGeometry.ts`、`src/ai/skills/`、`mascot-dock.tsx`、快捷键、单测与 `ui-check-v3-s1.mjs` 六主题验收 | 待开工 | — |
 
@@ -74,3 +74,28 @@
   - `mewse-core` 单元测试：231 passed, 0 failed
   - `mewse-core` 集成测试：31 passed, 0 failed（含 `v3_llm_engine` 6/6，`m1_lifecycle` 4/4，`m2_workbench` 3/3，`m3_editor_pipeline` 1/1，`m5_stress_and_wps` 2/2，`m5_sync_and_watcher` 3/3，`v2_assistant` 5/5，`v2_journal` 6/6，`v2_studio` 1/1）
   - `mewse_app`（`src-tauri`）单元测试：3 passed, 0 failed
+
+---
+
+## S1-2：Tauri IPC 通道、多窗接入与前端 Store / Mock 流交付清单
+
+### 1. 变更与新增范围
+- **Rust 桌面壳**（`src-tauri/src/llm_ipc.rs`、`lib.rs`、`editor_ipc.rs`、`panel_window_ipc.rs`、`capabilities/default.json`）
+  - 新增 `llm_ipc.rs`：实现 10 个异步 IPC 命令（档案 CRUD、代理设置、一键测通、流式启停、桌宠/缪斯偏好持久化）及 `DeltaCoalescer`（`24ms` / `64 bytes` 窗口）跨窗广播节流器，附单测；采用 `AtomicU64` + 毫秒时间戳生成请求 ID（零新增依赖）；
+  - `AppState` 装配 `LlmCoordinator`，`confirm_app_close` 退出前调用 `cancel_all()` 释放所有在途连接；
+  - `panel_window_ipc.rs` 扩展 `PanelKind::Muse`（`340×420` 最小尺寸、标题「问问缪斯」），复用既有三态停靠与跨窗拖拽内核；
+  - `capabilities/default.json` 补齐 `["main", "studio", "journal", "assistant", "muse"]`，保持零网络与零任意路径 FS 最小权限。
+- **前端契约、Mock 流与 Store**（`src/types/ipc.ts`、`src/services/ipc.ts`、`src/stores/llm.ts`、`src/stores/muse.ts`、`src/stores/index.ts`、`src/main.tsx`、`src/App.tsx`、`src/components/studio/studio-dock-overlay.tsx`、`src/pages/workbench-page.tsx`、`src/pages/panel-window-page.tsx`、`src/components/panel/preview-floating-panel-host.tsx`）
+  - 对齐 `MewseErrorCode`（`'LLM'`）、`PanelId`（`'muse'`）、`MascotPrefs`/`MusePrefs` 与全部 LLM 契约类型；`PanelWorkbenchAction` 新增 `'open-llm-settings'`；
+  - 浏览器预览模式完成 `localStorage` 脱敏配置持久化、连通性模拟验证与可中止分段 Mock 流（`thinkingDelta` → `textDelta` → `usage` → `done`/`cancelled`）；
+  - 新增 `useLlmStore`（仅持有脱敏视图）与 `useMuseStore`（接入 `panel-dock.ts` 单槽位互斥、内存会话、全局流式广播跨窗同步与 `requestId` 一致性对齐）；
+  - `src/stores/index.ts` 扩展 `mascotPrefs`、`musePrefs` 初始化及 `llm-settings` 弹窗类型。
+- **单元测试**（`src/stores/__tests__/llmStore.test.ts`、`src/stores/__tests__/museStore.test.ts`）
+  - 覆盖脱敏配置增删改/测通/错误状态、单槽位互斥、思考与正文流式聚合、停止取消、失败重试及跨窗流式状态同步。
+
+### 2. 验证结果
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+- `cargo test -- --quiet`：266 passed, 0 failed（含 `src-tauri` `DeltaCoalescer` 单测共 4/4）
+- `pnpm typecheck`：通过（0 错误）
+- `pnpm test`：28/28 测试文件、131/131 用例全部通过

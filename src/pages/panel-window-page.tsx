@@ -33,6 +33,7 @@ import {
 import { useSettingsStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
+import { useMuseStore } from '@/stores/muse';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type {
@@ -57,6 +58,7 @@ const PANEL_LOADING_LABELS: Record<PanelId, string> = {
   studio: '正在载入设定…',
   journal: '正在载入手账…',
   assistant: '正在载入锦囊…',
+  muse: '正在载入问问缪斯…',
 };
 
 /**
@@ -79,6 +81,8 @@ export function PanelWindowPage({ panelId }: { panelId: PanelId }) {
       useStudioStore.getState().setStandaloneWindow(true);
     } else if (panelId === 'journal') {
       useJournalStore.getState().setStandaloneWindow(true);
+    } else if (panelId === 'muse') {
+      useMuseStore.getState().setStandaloneWindow(true);
     } else {
       useAssistantStore.getState().setStandaloneWindow(true);
     }
@@ -88,6 +92,8 @@ export function PanelWindowPage({ panelId }: { panelId: PanelId }) {
         await useStudioStore.getState().flushAllPending();
       } else if (panelId === 'journal') {
         await useJournalStore.getState().flushAllPending();
+      } else if (panelId === 'muse') {
+        await useMuseStore.getState().flushAllPending();
       } else {
         await useAssistantStore.getState().flushAllPending();
       }

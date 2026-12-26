@@ -65,6 +65,7 @@ import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { triggerManualSave, useDocumentSessionStore } from '@/stores/document-session';
 import { useJournalStore } from '@/stores/journal';
+import { useMuseStore } from '@/stores/muse';
 import { openJournalDrawer } from '@/stores/right-drawer';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -100,12 +101,14 @@ const PANEL_DOCK_MIN_WIDTH_PX: Record<PanelId, number> = {
   studio: 340,
   journal: 300,
   assistant: 320,
+  muse: 300,
 };
 
 const PANEL_LABELS: Record<PanelId, string> = {
   studio: '设定',
   journal: '手账',
   assistant: '锦囊',
+  muse: '问问缪斯',
 };
 
 /**
@@ -141,8 +144,10 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const journalOpen = journalPrefs.open;
   const assistantPrefs = useAssistantStore((state) => state.prefs);
   const assistantOpen = assistantPrefs.open;
+  const musePrefs = useMuseStore((state) => state.prefs);
+  const museOpen = musePrefs.open;
 
-  // 主窗单槽位互斥：同一时刻主窗口内仅停靠或独占 1 个面板；独立悬浮窗三者可同时共存。
+  // 主窗单槽位互斥：同一时刻主窗口内仅停靠或独占 1 个面板；独立悬浮窗四者可同时共存。
   const activeMainPanel: PanelId | null = focusMode
     ? null
     : studioOpen && studioPrefs.mode !== 'floating'
@@ -151,7 +156,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         ? 'journal'
         : assistantOpen && assistantPrefs.mode !== 'floating'
           ? 'assistant'
-          : null;
+          : museOpen && musePrefs.mode !== 'floating'
+            ? 'muse'
+            : null;
 
   const activeMainPrefs: PanelWindowPrefs | null =
     activeMainPanel === 'studio'
@@ -160,7 +167,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         ? journalPrefs
         : activeMainPanel === 'assistant'
           ? assistantPrefs
-          : null;
+          : activeMainPanel === 'muse'
+            ? musePrefs
+            : null;
 
   const isMainFullscreen = activeMainPanel !== null && activeMainPrefs?.mode === 'fullscreen';
   const isMainDocked = activeMainPanel !== null && activeMainPrefs?.mode === 'docked';
@@ -180,7 +189,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const [localDockPreview, setLocalDockPreview] = useState<StudioDockPreviewEvent | null>(null);
   const [localDraggingPanel, setLocalDraggingPanel] = useState<PanelId | null>(null);
   const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
-  const [floatOrder, setFloatOrder] = useState<PanelId[]>(['studio', 'journal', 'assistant']);
+  const [floatOrder, setFloatOrder] = useState<PanelId[]>(['studio', 'journal', 'assistant', 'muse']);
   const [dockPreviewPaneWidths, setDockPreviewPaneWidths] = useState<{
     leftPx: number;
     rightPx: number;
@@ -199,6 +208,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const getPanelPrefs = useCallback((panelId: PanelId): PanelWindowPrefs => {
     if (panelId === 'studio') return useStudioStore.getState().prefs;
     if (panelId === 'journal') return useJournalStore.getState().prefs;
+    if (panelId === 'muse') return useMuseStore.getState().prefs;
     return useAssistantStore.getState().prefs;
   }, []);
 
@@ -216,6 +226,8 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
         await useStudioStore.getState().setMode(mode, options);
       } else if (panelId === 'journal') {
         await useJournalStore.getState().setMode(mode, options);
+      } else if (panelId === 'muse') {
+        await useMuseStore.getState().setMode(mode, options);
       } else {
         await useAssistantStore.getState().setMode(mode, options);
       }
@@ -226,6 +238,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
   const setPanelDockWidthPct = useCallback((panelId: PanelId, pct: number, persist: boolean) => {
     if (panelId === 'studio') useStudioStore.getState().setDockWidthPct(pct, persist);
     else if (panelId === 'journal') useJournalStore.getState().setDockWidthPct(pct, persist);
+    else if (panelId === 'muse') useMuseStore.getState().setDockWidthPct(pct, persist);
     else useAssistantStore.getState().setDockWidthPct(pct, persist);
   }, []);
 
@@ -238,6 +251,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
     const s = useStudioStore.getState();
     const j = useJournalStore.getState();
     const a = useAssistantStore.getState();
+    const m = useMuseStore.getState();
     const activePrefs =
       s.open && s.prefs.mode === 'docked'
         ? s.prefs
@@ -245,7 +259,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           ? j.prefs
           : a.prefs.open && a.prefs.mode === 'docked'
             ? a.prefs
-            : null;
+            : m.prefs.open && m.prefs.mode === 'docked'
+              ? m.prefs
+              : null;
     if (!activePrefs) return null;
     const editorW = editorPaneRef.current?.getBoundingClientRect().width ?? 0;
     const panelW = dockedPaneRef.current?.getBoundingClientRect().width ?? 0;
@@ -498,9 +514,11 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       ? studioPrefs.dockWidthPct
       : previewPanelId === 'journal'
         ? journalPrefs.dockWidthPct
-        : assistantPrefs.dockWidthPct;
+        : previewPanelId === 'muse'
+          ? musePrefs.dockWidthPct
+          : assistantPrefs.dockWidthPct;
 
-  /** 统一开关三大面板（停靠态窄窗自动折叠左侧目录，仍不足时提示或以悬浮态打开）。 */
+  /** 统一开关各面板（停靠态窄窗自动折叠左侧目录，仍不足时提示或以悬浮态打开）。 */
   const tryTogglePanel = useCallback(
     async (panelId: PanelId) => {
       const wb = useWorkbenchStore.getState();
@@ -511,11 +529,14 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
           ? useStudioStore.getState().open
           : panelId === 'journal'
             ? useJournalStore.getState().prefs.open
-            : useAssistantStore.getState().prefs.open;
+            : panelId === 'muse'
+              ? useMuseStore.getState().prefs.open
+              : useAssistantStore.getState().prefs.open;
 
       if (isCurrentlyOpen) {
         if (panelId === 'studio') await useStudioStore.getState().setOpen(false);
         else if (panelId === 'journal') await useJournalStore.getState().setOpen(false, true);
+        else if (panelId === 'muse') await useMuseStore.getState().setOpen(false, true);
         else await useAssistantStore.getState().setOpen(false, true);
         return;
       }
@@ -540,6 +561,7 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
 
       if (panelId === 'studio') await useStudioStore.getState().setOpen(true);
       else if (panelId === 'journal') await useJournalStore.getState().setOpen(true, true);
+      else if (panelId === 'muse') await useMuseStore.getState().setOpen(true, true);
       else await useAssistantStore.getState().setOpen(true, true);
     },
     [bringFloatToFront, getPanelPrefs, setPanelMode],

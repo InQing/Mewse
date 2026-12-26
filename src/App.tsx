@@ -17,6 +17,10 @@ import {
   listenJournalDataUpdated,
   listenJournalPrefsUpdated,
   listenJournalSyncReloaded,
+  listenLlmConfigUpdated,
+  listenLlmStreamEvent,
+  listenMascotPrefsUpdated,
+  listenMusePrefsUpdated,
   listenPanelModeRequested,
   listenPanelWindowClosed,
   listenPanelWorkbenchAction,
@@ -28,13 +32,15 @@ import {
   listenTrashAutoPurged,
   listenWatcherEvents,
 } from '@/services/ipc';
-import { toast, useAppStore, useUiStore } from '@/stores';
+import { toast, useAppStore, useSettingsStore, useUiStore } from '@/stores';
 import {
   showCloseFlushFailureModal,
   useDocumentSessionStore,
 } from '@/stores/document-session';
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
+import { useLlmStore } from '@/stores/llm';
+import { useMuseStore } from '@/stores/muse';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -75,6 +81,7 @@ export default function App() {
       await useStudioStore.getState().flushAllPending();
       await useJournalStore.getState().flushAllPending();
       await useAssistantStore.getState().flushAllPending();
+      await useMuseStore.getState().flushAllPending();
       if (result.allSaved) {
         await confirmAppClose();
         return;
@@ -215,6 +222,30 @@ export default function App() {
     );
 
     register(
+      listenLlmConfigUpdated((cfg) => {
+        useLlmStore.getState().applyExternalConfig(cfg);
+      }),
+    );
+
+    register(
+      listenLlmStreamEvent((envelope) => {
+        useMuseStore.getState().handleStreamEnvelope(envelope);
+      }),
+    );
+
+    register(
+      listenMascotPrefsUpdated((prefs) => {
+        useSettingsStore.getState().applyMascotPrefsFromConfig(prefs);
+      }),
+    );
+
+    register(
+      listenMusePrefsUpdated((prefs) => {
+        useMuseStore.getState().applyPrefsFromConfig(prefs);
+      }),
+    );
+
+    register(
       listenPanelWindowClosed(({ panelId }) => {
         if (panelId === 'studio') {
           useStudioStore.getState().notifyFloatingWindowClosed();
@@ -222,6 +253,8 @@ export default function App() {
           useJournalStore.getState().notifyFloatingWindowClosed();
         } else if (panelId === 'assistant') {
           useAssistantStore.getState().notifyFloatingWindowClosed();
+        } else if (panelId === 'muse') {
+          useMuseStore.getState().notifyFloatingWindowClosed();
         }
       }),
     );
@@ -243,12 +276,21 @@ export default function App() {
           useAssistantStore
             .getState()
             .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
+        } else if (payload.panelId === 'muse') {
+          useMuseStore
+            .getState()
+            .handleModeRequestedFromFloating(payload.mode, payload.dockSide);
         }
       }),
     );
 
     register(
       listenPanelWorkbenchAction(async (action) => {
+        if (action.type === 'open-llm-settings') {
+          void useLlmStore.getState().loadConfig();
+          useUiStore.getState().openModal({ type: 'llm-settings' });
+          return;
+        }
         if (action.type === 'jump-anchor') {
           await jumpToTextAnchor(action.anchor);
           return;

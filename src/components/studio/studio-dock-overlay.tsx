@@ -6,6 +6,7 @@ import {
   NotebookPen,
   PanelLeft,
   PanelRight,
+  Sparkles,
 } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
@@ -41,6 +42,7 @@ const PANEL_META: Record<PanelId, { label: string; icon: typeof Compass }> = {
   studio: { label: '设定', icon: Compass },
   journal: { label: '手账', icon: NotebookPen },
   assistant: { label: '锦囊', icon: BookMarked },
+  muse: { label: '问问缪斯', icon: Sparkles },
 };
 
 /**
@@ -149,10 +151,11 @@ export function PanelDragGhost({
 
 export function getPanelTabLabel(
   panelId: PanelId,
-  tab: StudioTab | JournalTab | AssistantTab,
+  tab: StudioTab | JournalTab | AssistantTab | 'chat',
 ): string {
   if (panelId === 'studio') return STUDIO_TAB_LABELS[tab as StudioTab] ?? '世界书';
   if (panelId === 'journal') return JOURNAL_TAB_LABELS[tab as JournalTab] ?? '批注';
+  if (panelId === 'muse') return '对话';
   return ASSISTANT_TAB_LABELS[tab as AssistantTab] ?? '锦囊妙计';
 }
 

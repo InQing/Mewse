@@ -26,7 +26,7 @@ use tauri_runtime::ResizeDirection;
 use crate::ipc::IpcResult;
 use crate::{theme_background_color, AppState};
 
-pub const PANEL_WINDOW_LABELS: [&str; 3] = ["studio", "journal", "assistant"];
+pub const PANEL_WINDOW_LABELS: [&str; 4] = ["studio", "journal", "assistant", "muse"];
 
 pub fn is_panel_window_label(label: &str) -> bool {
     PANEL_WINDOW_LABELS.contains(&label)
@@ -37,6 +37,7 @@ pub enum PanelKind {
     Studio,
     Journal,
     Assistant,
+    Muse,
 }
 
 impl PanelKind {
@@ -45,6 +46,7 @@ impl PanelKind {
             "studio" => Ok(Self::Studio),
             "journal" => Ok(Self::Journal),
             "assistant" => Ok(Self::Assistant),
+            "muse" => Ok(Self::Muse),
             _ => Err(MewseError::internal_io(format!("未知面板标识：{raw}"))),
         }
     }
@@ -54,6 +56,7 @@ impl PanelKind {
             Self::Studio => "studio",
             Self::Journal => "journal",
             Self::Assistant => "assistant",
+            Self::Muse => "muse",
         }
     }
 
@@ -62,6 +65,7 @@ impl PanelKind {
             Self::Studio => (540.0, 420.0),
             Self::Journal => (360.0, 420.0),
             Self::Assistant => (420.0, 420.0),
+            Self::Muse => (340.0, 420.0),
         }
     }
 
@@ -76,6 +80,7 @@ impl PanelKind {
                 _ => "手账".to_string(),
             },
             Self::Assistant => "锦囊".to_string(),
+            Self::Muse => "问问缪斯".to_string(),
         }
     }
 }
@@ -224,6 +229,16 @@ fn read_panel_rect_prefs(cfg: &AppConfig, kind: PanelKind) -> PanelRectPrefs {
                 pinned: p.pinned,
             }
         }
+        PanelKind::Muse => {
+            let p = cfg.muse_prefs.clone().normalized();
+            PanelRectPrefs {
+                float_x: p.float_x,
+                float_y: p.float_y,
+                float_w: p.float_w,
+                float_h: p.float_h,
+                pinned: p.pinned,
+            }
+        }
     }
 }
 
@@ -237,6 +252,9 @@ fn emit_panel_prefs_updated(app: &tauri::AppHandle, cfg: &AppConfig, kind: Panel
         }
         PanelKind::Assistant => {
             let _ = app.emit("assistant:prefs-updated", &cfg.assistant_prefs);
+        }
+        PanelKind::Muse => {
+            let _ = app.emit("muse:prefs-updated", &cfg.muse_prefs);
         }
     }
 }
@@ -322,6 +340,14 @@ pub fn capture_panel_window_rect(app: &tauri::AppHandle, state: &AppState, label
             prefs.float_w = l_size.width;
             prefs.float_h = l_size.height;
             cfg.set_assistant_prefs(prefs);
+        }
+        PanelKind::Muse => {
+            let mut prefs = cfg.muse_prefs.clone();
+            prefs.float_x = Some(l_pos.x);
+            prefs.float_y = Some(l_pos.y);
+            prefs.float_w = l_size.width;
+            prefs.float_h = l_size.height;
+            cfg.set_muse_prefs(prefs);
         }
     }
     state.set_config(cfg);
@@ -441,6 +467,9 @@ pub async fn get_panel_window_context_cmd(
                     .await
                     .map_err(join_err)??
                     .into();
+            }
+            PanelKind::Muse => {
+                // 「问问缪斯」阶段一为纯内存会话，不加载书库/作品磁盘数据。
             }
         }
     }
@@ -631,6 +660,11 @@ pub async fn set_panel_window_pinned_cmd(
             prefs.pinned = pinned;
             cfg.set_assistant_prefs(prefs);
         }
+        PanelKind::Muse => {
+            let mut prefs = cfg.muse_prefs.clone();
+            prefs.pinned = pinned;
+            cfg.set_muse_prefs(prefs);
+        }
     }
     cfg.save(&state.config_path())?;
     state.set_config(cfg.clone());
@@ -690,6 +724,18 @@ pub async fn request_panel_mode_cmd(
                 prefs.last_non_full_mode = mode.clone();
             }
             cfg.set_assistant_prefs(prefs);
+        }
+        PanelKind::Muse => {
+            let mut prefs = cfg.muse_prefs.clone();
+            prefs.open = true;
+            prefs.mode = mode.clone();
+            if let Some(side) = &dock_side {
+                prefs.dock_side = side.clone();
+            }
+            if mode != "fullscreen" {
+                prefs.last_non_full_mode = mode.clone();
+            }
+            cfg.set_muse_prefs(prefs);
         }
     }
     let _ = cfg.save(&state.config_path());

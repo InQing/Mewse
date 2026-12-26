@@ -20,12 +20,14 @@ import {
   selectOrCreateWorkspace,
   switchWorkspace,
   updateBookMeta,
+  updateMascotPrefs as updateMascotPrefsIpc,
   updatePublishPreset as updatePublishPresetIpc,
   updateTheme,
   updateTypography as updateTypographyIpc,
 } from '@/services/ipc';
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
+import { useMuseStore } from '@/stores/muse';
 import { useStudioStore } from '@/stores/studio';
 import { useSyncStore } from '@/stores/sync';
 import type {
@@ -37,6 +39,7 @@ import type {
   CoverPresetId,
   CreateBookInput,
   FontInfo,
+  MascotPrefs,
   PublishPreset,
   ThemeId,
   Typography,
@@ -65,6 +68,25 @@ export const DEFAULT_PUBLISH_PRESET: PublishPreset = {
   dividerStyle: '———',
 };
 
+export const DEFAULT_MASCOT_PREFS: MascotPrefs = {
+  visible: true,
+  edge: 'right',
+  offsetYRatio: 0.86,
+};
+
+function normalizeMascotPrefs(raw?: Partial<MascotPrefs> | null): MascotPrefs {
+  const edge = raw?.edge === 'left' ? 'left' : 'right';
+  const ratio =
+    typeof raw?.offsetYRatio === 'number' && Number.isFinite(raw.offsetYRatio)
+      ? Math.max(0.06, Math.min(0.94, Math.round(raw.offsetYRatio * 10_000) / 10_000))
+      : DEFAULT_MASCOT_PREFS.offsetYRatio;
+  return {
+    visible: raw?.visible ?? DEFAULT_MASCOT_PREFS.visible,
+    edge,
+    offsetYRatio: ratio,
+  };
+}
+
 const DEFAULT_FONT_CSS = "'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif";
 
 const PRESET_FONT_CSS: Record<string, string> = {
@@ -79,6 +101,7 @@ interface SettingsState {
   theme: ThemeId;
   typography: Typography;
   publishPreset: PublishPreset;
+  mascotPrefs: MascotPrefs;
   systemFonts: FontInfo[];
   fontsLoaded: boolean;
   setInitialConfig: (config: AppConfig) => void;
@@ -87,6 +110,8 @@ interface SettingsState {
   loadSystemFonts: () => Promise<FontInfo[]>;
   updateTypography: (patch: Partial<Typography>) => void;
   updatePublishPreset: (patch: Partial<PublishPreset>) => void;
+  applyMascotPrefsFromConfig: (raw?: Partial<MascotPrefs> | null) => void;
+  updateMascotPrefs: (patch: Partial<MascotPrefs>, immediate?: boolean) => void;
 }
 
 function normalizeTheme(raw: string): ThemeId {
@@ -130,6 +155,7 @@ export function applyTypographyToDom(typography: Typography, systemFonts: FontIn
 
 let typographySaveTimer: number | null = null;
 let presetSaveTimer: number | null = null;
+let mascotSaveTimer: number | null = null;
 let themeTransitionTimer: number | null = null;
 
 const THEME_META_COLORS: Record<ThemeId, string> = {
@@ -161,6 +187,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   theme: 'paper',
   typography: DEFAULT_TYPOGRAPHY,
   publishPreset: DEFAULT_PUBLISH_PRESET,
+  mascotPrefs: DEFAULT_MASCOT_PREFS,
   systemFonts: [],
   fontsLoaded: false,
 
@@ -201,7 +228,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ? { ...config.assistantPrefs, open: false }
         : config.assistantPrefs;
     useAssistantStore.getState().applyPrefsFromConfig(assistantPrefs);
-    set({ config, theme, typography, publishPreset });
+    const anyMainDockedOpen =
+      Boolean(config.studioPrefs?.mode !== 'floating') ||
+      journalDockedOpen ||
+      (Boolean(assistantPrefs?.open) && (assistantPrefs?.mode ?? 'docked') !== 'floating');
+    const museDockedOpen =
+      Boolean(config.musePrefs?.open) && (config.musePrefs?.mode ?? 'docked') !== 'floating';
+    const musePrefs =
+      anyMainDockedOpen && museDockedOpen && config.musePrefs
+        ? { ...config.musePrefs, open: false }
+        : config.musePrefs;
+    useMuseStore.getState().applyPrefsFromConfig(musePrefs);
+    const mascotPrefs = normalizeMascotPrefs(config.mascotPrefs);
+    set({ config, theme, typography, publishPreset, mascotPrefs });
   },
 
   setTheme: async (theme) => {
@@ -266,6 +305,33 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           // ignore
         });
     }, 250);
+  },
+
+  applyMascotPrefsFromConfig: (raw) => {
+    if (!raw) return;
+    set({ mascotPrefs: normalizeMascotPrefs(raw) });
+  },
+
+  updateMascotPrefs: (patch, immediate = false) => {
+    const next = normalizeMascotPrefs({ ...get().mascotPrefs, ...patch });
+    set({ mascotPrefs: next });
+    if (mascotSaveTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(mascotSaveTimer);
+      mascotSaveTimer = null;
+    }
+    const persist = () => {
+      mascotSaveTimer = null;
+      void updateMascotPrefsIpc(get().mascotPrefs)
+        .then((config) => set({ config }))
+        .catch(() => {
+          // 忽略偶发写盘异常，界面状态保持在内存
+        });
+    };
+    if (immediate || typeof window === 'undefined') {
+      persist();
+    } else {
+      mascotSaveTimer = window.setTimeout(persist, 300);
+    }
   },
 }));
 
@@ -345,7 +411,9 @@ export type ModalKind =
   | { type: 'cloud-updates' }
   | { type: 'sync-conflict' }
   | { type: 'unlink-cloud' }
-  | { type: 'external-deleted' };
+  | { type: 'external-deleted' }
+  /* ---- V3 阶段一：AI 模型设置 ---- */
+  | { type: 'llm-settings' };
 
 interface UiState {
   modal: ModalKind;

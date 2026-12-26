@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
+import { useMuseStore } from '@/stores/muse';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
 import type { PanelId, PanelMode, StudioDockPreviewEvent } from '@/types/ipc';
@@ -16,6 +17,7 @@ const PANEL_MIN_SIZE: Record<PanelId, { w: number; h: number }> = {
   studio: { w: 540, h: 420 },
   journal: { w: 360, h: 420 },
   assistant: { w: 420, h: 420 },
+  muse: { w: 340, h: 420 },
 };
 
 function evaluatePreviewDock(
@@ -70,13 +72,16 @@ export function PreviewFloatingPanelHost({
   const studioPrefs = useStudioStore((s) => s.prefs);
   const journalPrefs = useJournalStore((s) => s.prefs);
   const assistantPrefs = useAssistantStore((s) => s.prefs);
+  const musePrefs = useMuseStore((s) => s.prefs);
 
   const prefs =
     panelId === 'studio'
       ? studioPrefs
       : panelId === 'journal'
         ? journalPrefs
-        : assistantPrefs;
+        : panelId === 'muse'
+          ? musePrefs
+          : assistantPrefs;
 
   const [dragging, setDragging] = useState(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -91,12 +96,14 @@ export function PreviewFloatingPanelHost({
   const setFloatRect = (rect: { x: number; y: number; w: number; h: number }, persist: boolean) => {
     if (panelId === 'studio') useStudioStore.getState().setPreviewFloatRect(rect, persist);
     else if (panelId === 'journal') useJournalStore.getState().setPreviewFloatRect(rect, persist);
+    else if (panelId === 'muse') useMuseStore.getState().setPreviewFloatRect(rect, persist);
     else useAssistantStore.getState().setPreviewFloatRect(rect, persist);
   };
 
   const setPanelMode = async (mode: PanelMode, dockSide?: 'left' | 'right') => {
     if (panelId === 'studio') await useStudioStore.getState().setMode(mode, { dockSide });
     else if (panelId === 'journal') await useJournalStore.getState().setMode(mode, { dockSide });
+    else if (panelId === 'muse') await useMuseStore.getState().setMode(mode, { dockSide });
     else await useAssistantStore.getState().setMode(mode, { dockSide });
   };
 
@@ -105,7 +112,9 @@ export function PreviewFloatingPanelHost({
       ? useStudioStore.getState().prefs
       : panelId === 'journal'
         ? useJournalStore.getState().prefs
-        : useAssistantStore.getState().prefs;
+        : panelId === 'muse'
+          ? useMuseStore.getState().prefs
+          : useAssistantStore.getState().prefs;
 
   const minSize = PANEL_MIN_SIZE[panelId];
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1360;

@@ -17,7 +17,8 @@ export type MewseErrorCode =
   | 'SYNC_TARGET_UNAVAILABLE'
   | 'UNRESOLVED_CONFLICT_BLOCKING'
   | 'CORRUPTION_RECOVERED'
-  | 'INTERNAL_IO';
+  | 'INTERNAL_IO'
+  | 'LLM';
 
 export interface MewseErrorPayload {
   code: MewseErrorCode;
@@ -58,6 +59,8 @@ export function describeError(err: unknown): string {
       return `数据已自动修复：${pick('message') ?? ''}`;
     case 'INTERNAL_IO':
       return `读写失败：${pick('message') ?? ''}`;
+    case 'LLM':
+      return pick('message') ?? 'AI 请求失败';
     default:
       return '发生未知错误';
   }
@@ -117,7 +120,7 @@ export interface WindowState {
   splitRatio: number;
 }
 
-export type PanelId = 'studio' | 'journal' | 'assistant';
+export type PanelId = 'studio' | 'journal' | 'assistant' | 'muse';
 export type PanelMode = 'floating' | 'docked' | 'fullscreen';
 export type StudioMode = PanelMode;
 export type StudioTab = 'world' | 'character' | 'plot';
@@ -153,6 +156,18 @@ export interface JournalPrefs extends PanelWindowPrefs {
   showForeshadows: boolean;
 }
 
+export type MascotEdge = 'left' | 'right';
+
+export interface MascotPrefs {
+  visible: boolean;
+  edge: MascotEdge;
+  offsetYRatio: number;
+}
+
+export interface MusePrefs extends PanelWindowPrefs {
+  open: boolean;
+}
+
 export interface AppConfig {
   schemaVersion: number;
   deviceId: string;
@@ -166,6 +181,8 @@ export interface AppConfig {
   studioPrefs?: StudioPrefs;
   journalPrefs?: JournalPrefs;
   assistantPrefs?: AssistantPrefs;
+  mascotPrefs?: MascotPrefs;
+  musePrefs?: MusePrefs;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1167,7 +1184,8 @@ export type PanelWorkbenchAction =
   | {
       type: 'studio-renamed';
       updates: Array<{ docId: string; content: string; wordCount: number }>;
-    };
+    }
+  | { type: 'open-llm-settings' };
 
 /* ------------------------------------------------------------------ *
  * V2 阶段二：手账与修稿辅助（批注 / 伏笔 / 灵感 / 作话 / 体检忽略词）
@@ -1500,4 +1518,137 @@ export interface SemanticDownloadProgress {
   totalBytes: number | null;
   percent: number;
   message: string;
+}
+
+/* ------------------------------------------------------------------ *
+ * V3 阶段一：Rust 多协议 LLM 引擎（Level 1 ai_config.json 脱敏契约）
+ * ------------------------------------------------------------------ */
+
+export type LlmProtocol = 'openai_chat' | 'openai_responses' | 'anthropic_messages';
+
+export type LlmProxyMode = 'system' | 'direct' | 'manual';
+
+export interface LlmHeader {
+  name: string;
+  value: string;
+}
+
+export interface LlmProfileView {
+  id: string;
+  name: string;
+  protocol: LlmProtocol;
+  baseUrl: string;
+  useExactEndpoint: boolean;
+  model: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  customHeaders: LlmHeader[];
+  temperature: number | null;
+  maxTokens: number | null;
+  updatedAt: number;
+}
+
+export interface LlmProfileInput {
+  id?: string | null;
+  name: string;
+  protocol: LlmProtocol;
+  baseUrl: string;
+  useExactEndpoint?: boolean;
+  model: string;
+  apiKey?: string | null;
+  clearApiKey?: boolean;
+  customHeaders?: LlmHeader[];
+  temperature?: number | null;
+  maxTokens?: number | null;
+}
+
+export interface LlmNetworkSettingsInput {
+  proxyMode: LlmProxyMode;
+  proxyUrl?: string | null;
+  timeoutSecs: number;
+}
+
+export interface LlmConfigView {
+  schemaVersion: number;
+  defaultProfileId: string | null;
+  profiles: LlmProfileView[];
+  proxyMode: LlmProxyMode;
+  proxyUrl: string | null;
+  timeoutSecs: number;
+}
+
+export type LlmMessageRole = 'system' | 'user' | 'assistant';
+
+export interface LlmMessage {
+  role: LlmMessageRole;
+  content: string;
+}
+
+export interface LlmRequest {
+  profileId?: string | null;
+  systemPrompt?: string | null;
+  messages: LlmMessage[];
+  temperature?: number | null;
+  maxTokens?: number | null;
+}
+
+export interface LlmUsage {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+  reasoningTokens: number | null;
+}
+
+export type LlmErrorKind =
+  | 'NOT_CONFIGURED'
+  | 'INVALID_CONFIG'
+  | 'UNAUTHORIZED'
+  | 'PAYMENT_REQUIRED'
+  | 'RATE_LIMITED'
+  | 'NOT_FOUND'
+  | 'BAD_REQUEST'
+  | 'SERVER_ERROR'
+  | 'NETWORK_ERROR'
+  | 'TIMEOUT'
+  | 'PROTOCOL_ERROR'
+  | 'CANCELLED';
+
+export type LlmStreamEvent =
+  | { type: 'thinkingDelta'; text: string }
+  | { type: 'textDelta'; text: string }
+  | { type: 'usage'; usage: LlmUsage }
+  | { type: 'done'; finishReason: string | null }
+  | {
+      type: 'error';
+      kind: LlmErrorKind;
+      status: number | null;
+      message: string;
+      retryable: boolean;
+    }
+  | { type: 'cancelled' };
+
+export interface LlmStreamEnvelope {
+  requestId: string;
+  profileId: string;
+  event: LlmStreamEvent;
+}
+
+export interface LlmStreamStartResult {
+  requestId: string;
+  profileId: string;
+}
+
+export interface LlmTestRequest {
+  profileId?: string | null;
+  draft?: LlmProfileInput | null;
+}
+
+export interface LlmTestResult {
+  ok: boolean;
+  latencyMs: number;
+  resolvedUrl: string;
+  modelEcho: string | null;
+  preview: string | null;
+  errorKind: LlmErrorKind | null;
+  errorMessage: string | null;
 }

@@ -4,6 +4,7 @@ mod assistant_ipc;
 mod editor_ipc;
 mod ipc;
 mod journal_ipc;
+mod llm_ipc;
 mod panel_window_ipc;
 mod semantic_ipc;
 mod snapshot_ipc;
@@ -25,6 +26,7 @@ use mewse_core::config::app::{config_path, AppConfig, CONFIG_SCHEMA_VERSION};
 use mewse_core::doc::SaveCoordinator;
 use mewse_core::fs::echo_guard::normalize_watch_path;
 use mewse_core::journal::JournalCoordinator;
+use mewse_core::llm::LlmCoordinator;
 use mewse_core::semantic::SemanticCoordinator;
 use mewse_core::studio::StudioCoordinator;
 use mewse_core::sync::{build_cached_overview, SyncCoordinator, SyncOverview};
@@ -97,6 +99,7 @@ pub struct AppState {
     journal_coordinator: Arc<JournalCoordinator>,
     assistant_coordinator: Arc<AssistantCoordinator>,
     semantic_coordinator: Arc<SemanticCoordinator>,
+    llm_coordinator: Arc<LlmCoordinator>,
     panel_window_ctxs: Mutex<HashMap<String, panel_window_ipc::PanelWindowContext>>,
     pending_panel_navs: Mutex<HashMap<String, JsonValue>>,
     panel_close_allowed: Mutex<HashMap<String, bool>>,
@@ -112,6 +115,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(app_data_dir: PathBuf, config: AppConfig) -> Self {
         let semantic_pack_dir = app_data_dir.join("assets").join("reverse-dict");
+        let llm_coordinator = Arc::new(LlmCoordinator::new(&app_data_dir));
         Self {
             app_data_dir,
             config: Mutex::new(config),
@@ -121,6 +125,7 @@ impl AppState {
             journal_coordinator: Arc::new(JournalCoordinator::new()),
             assistant_coordinator: Arc::new(AssistantCoordinator::new()),
             semantic_coordinator: Arc::new(SemanticCoordinator::new(semantic_pack_dir)),
+            llm_coordinator,
             panel_window_ctxs: Mutex::new(HashMap::new()),
             pending_panel_navs: Mutex::new(HashMap::new()),
             panel_close_allowed: Mutex::new(HashMap::new()),
@@ -178,6 +183,10 @@ impl AppState {
 
     pub fn semantic_coordinator(&self) -> Arc<SemanticCoordinator> {
         self.semantic_coordinator.clone()
+    }
+
+    pub fn llm_coordinator(&self) -> Arc<LlmCoordinator> {
+        self.llm_coordinator.clone()
     }
 
     pub fn panel_window_context(
@@ -668,6 +677,16 @@ pub fn run() {
             semantic_ipc::download_semantic_pack_cmd,
             semantic_ipc::cancel_semantic_pack_download_cmd,
             semantic_ipc::search_semantic_words_cmd,
+            llm_ipc::get_llm_config_cmd,
+            llm_ipc::upsert_llm_profile_cmd,
+            llm_ipc::delete_llm_profile_cmd,
+            llm_ipc::set_default_llm_profile_cmd,
+            llm_ipc::update_llm_network_settings_cmd,
+            llm_ipc::test_llm_connection_cmd,
+            llm_ipc::llm_start_stream_cmd,
+            llm_ipc::llm_cancel_stream_cmd,
+            llm_ipc::update_mascot_prefs_cmd,
+            llm_ipc::update_muse_prefs_cmd,
         ])
         .run(tauri::generate_context!())
         .expect("启动 Mewse 主窗口失败");

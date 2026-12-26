@@ -15,7 +15,7 @@ if (!container) {
 function resolvePanelWindowParam(): PanelId | null {
   if (typeof window === 'undefined') return null;
   const param = new URLSearchParams(window.location.search).get('window');
-  if (param === 'studio' || param === 'journal' || param === 'assistant') {
+  if (param === 'studio' || param === 'journal' || param === 'assistant' || param === 'muse') {
     return param;
   }
   return null;
