@@ -47,6 +47,7 @@ import {
 import { ImportCloudWorkspaceModal } from '@/components/sync/import-cloud-modal';
 import { HeatmapModal } from '@/components/workbench/heatmap-modal';
 import { SnapshotDiffModal } from '@/components/workbench/snapshot-diff-modal';
+import { LlmSettingsModal } from '@/components/modals/llm-settings-modal';
 import { useSyncStore } from '@/stores/sync';
 
 const STATUS_OPTIONS = (Object.keys(BOOK_STATUS_LABELS) as BookStatus[]).map((status) => ({
@@ -152,6 +153,8 @@ export function ModalHost() {
       return <UnlinkCloudModal onClose={closeModal} />;
     case 'external-deleted':
       return <ExternalDeletedModal onClose={closeModal} />;
+    case 'llm-settings':
+      return <LlmSettingsModal onClose={closeModal} />;
     default:
       return null;
   }

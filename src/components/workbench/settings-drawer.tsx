@@ -1,4 +1,5 @@
-import { RotateCcw, X } from 'lucide-react';
+import { ChevronRight, RotateCcw, X } from 'lucide-react';
+import { useEffect } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
@@ -10,6 +11,7 @@ import {
   useUiStore,
 } from '@/stores';
 import { useJournalStore } from '@/stores/journal';
+import { useLlmStore } from '@/stores/llm';
 import { useStudioStore } from '@/stores/studio';
 
 const DIVIDER_OPTIONS = [
@@ -28,23 +30,42 @@ const DIVIDER_OPTIONS = [
 export function SettingsDrawer() {
   const drawer = useUiStore((state) => state.drawer);
   const setDrawer = useUiStore((state) => state.setDrawer);
+  const openModal = useUiStore((state) => state.openModal);
   const typewriterScroll = useSettingsStore((state) => state.typography.typewriterScroll);
   const updateTypography = useSettingsStore((state) => state.updateTypography);
   const publishPreset = useSettingsStore((state) => state.publishPreset);
   const updatePublishPreset = useSettingsStore((state) => state.updatePublishPreset);
+  const mascotVisible = useSettingsStore((state) => state.mascotPrefs.visible);
+  const updateMascotPrefs = useSettingsStore((state) => state.updateMascotPrefs);
   const entityHighlight = useStudioStore((state) => state.prefs.entityHighlight);
   const toggleEntityHighlight = useStudioStore((state) => state.toggleEntityHighlight);
   const showAnnotations = useJournalStore((state) => state.prefs.showAnnotations);
   const setShowAnnotations = useJournalStore((state) => state.setShowAnnotations);
   const showForeshadows = useJournalStore((state) => state.prefs.showForeshadows);
   const setShowForeshadows = useJournalStore((state) => state.setShowForeshadows);
+  const llmLoaded = useLlmStore((state) => state.loaded);
+  const llmConfig = useLlmStore((state) => state.config);
+  const loadLlmConfig = useLlmStore((state) => state.loadConfig);
 
   const open = drawer === 'settings';
 
+  useEffect(() => {
+    if (open && !llmLoaded) {
+      void loadLlmConfig();
+    }
+  }, [open, llmLoaded, loadLlmConfig]);
+
   if (!open) return null;
+
+  const defaultModelName = llmConfig?.defaultProfileId
+    ? llmConfig.profiles.find((p) => p.id === llmConfig.defaultProfileId)?.name ?? '已配置'
+    : '未配置';
 
   const handleReset = () => {
     updateTypography({ typewriterScroll: DEFAULT_TYPOGRAPHY.typewriterScroll });
+    if (!mascotVisible) {
+      updateMascotPrefs({ visible: true }, true);
+    }
     if (!entityHighlight) {
       toggleEntityHighlight();
     }
@@ -105,6 +126,29 @@ export function SettingsDrawer() {
               checked={showForeshadows}
               onToggle={() => setShowForeshadows(!showForeshadows)}
             />
+          </DrawerSection>
+
+          <DrawerSection title="AI 助手" contentClassName="divide-y divide-[var(--line)] py-0.5">
+            <DrawerSwitchRow
+              label="显示魔法小黑猫 Mewse"
+              checked={mascotVisible}
+              onToggle={() => updateMascotPrefs({ visible: !mascotVisible }, true)}
+            />
+
+            <button
+              type="button"
+              onClick={() => {
+                setDrawer('none');
+                openModal({ type: 'llm-settings' });
+              }}
+              className="flex min-h-10 w-full items-center justify-between gap-2 text-left text-[13px] text-[var(--ink)] transition-colors hover:text-[var(--p-action)]"
+            >
+              <span>AI 模型设置</span>
+              <span className="flex items-center gap-1 text-[12px] text-[var(--muted)]">
+                <span className="max-w-[140px] truncate">{defaultModelName}</span>
+                <ChevronRight className="size-3.5 shrink-0" aria-hidden />
+              </span>
+            </button>
           </DrawerSection>
 
           <DrawerSection title="发布预设">

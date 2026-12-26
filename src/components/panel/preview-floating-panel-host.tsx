@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { JournalPanel } from '@/components/journal/journal-panel';
+import { MusePanel } from '@/components/muse/muse-panel';
 import { StudioPanel } from '@/components/studio/studio-panel';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
@@ -293,6 +294,8 @@ export function PreviewFloatingPanelHost({
         <StudioPanel dragging={dragging} onHeaderPointerDown={startDrag} />
       ) : panelId === 'journal' ? (
         <JournalPanel dragging={dragging} onHeaderPointerDown={startDrag} onClose={onClose} />
+      ) : panelId === 'muse' ? (
+        <MusePanel dragging={dragging} onHeaderPointerDown={startDrag} onClose={onClose} />
       ) : (
         <AssistantPanel
           surface={surface}

@@ -8,7 +8,7 @@
 
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
-| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1、S1-2 已完成）** | — |
+| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1 ~ S1-3 已完成）** | — |
 | 阶段二：上下文与提示词组装 & 核心创作技能 | 上下文积木引擎 · 预算裁剪 · 提示词组装层 · 行内预览/Diff 采纳容器 · 首批高频正文技能 | 远景草案（待阶段一完成后细化） | — |
 | 阶段三：全书深度辅助与自定义技能生态 | AI 单章摘要（复用 `chapterSummary` 槽位）· AI 校对与一致性体检 · 自定义技能与模型路由 | 远景草案（随灵感迭代补充） | — |
 
@@ -43,7 +43,7 @@
 | :--- | :--- | :--- | :---: | :--- |
 | **S1-1** | Rust LLM 领域内核与配置扩展 | `crates/mewse-core/src/llm/`、`MewseError::Llm`、`MascotPrefs`/`MusePrefs`、三协议 Mock Server 集成测试 | **已完成并验收** | 2026-12-26 |
 | **S1-2** | Tauri IPC、多窗接入与前端 Store | `src-tauri/src/llm_ipc.rs`、`PanelKind::Muse`、`default.json` 权限、契约/Mock 流、`useLlmStore`/`useMuseStore` | **已完成并验收** | 2026-12-26 |
-| **S1-3** | 模型设置弹窗与「问问缪斯」面板 | `llm-settings-modal.tsx`、`settings-drawer.tsx`「AI 助手」分区、`muse-panel.tsx`、`?window=muse` 路由 | 待开工 | — |
+| **S1-3** | 模型设置弹窗与「问问缪斯」面板 | `llm-settings-modal.tsx`、`settings-drawer.tsx`「AI 助手」分区、`muse-panel.tsx`、`?window=muse` 路由 | **已完成并验收** | 2026-12-26 |
 | **S1-4** | 桌宠宿主、弧形技能环与全量自检 | `mascotGeometry.ts`、`src/ai/skills/`、`mascot-dock.tsx`、快捷键、单测与 `ui-check-v3-s1.mjs` 六主题验收 | 待开工 | — |
 
 ---
@@ -99,3 +99,26 @@
 - `cargo test -- --quiet`：266 passed, 0 failed（含 `src-tauri` `DeltaCoalescer` 单测共 4/4）
 - `pnpm typecheck`：通过（0 错误）
 - `pnpm test`：28/28 测试文件、131/131 用例全部通过
+
+---
+
+## S1-3：「AI 模型设置」双栏弹窗与「问问缪斯」三态对话面板交付清单
+
+### 1. 变更与新增范围
+- **「AI 模型设置」双栏弹窗与设置抽屉集成**（`src/components/modals/llm-settings-modal.tsx`、`modal-host.tsx`、`src/components/workbench/settings-drawer.tsx`）
+  - 左栏管理模型档案列表（含默认徽标、`+ 新建`）与「网络与代理」视图；右栏提供常见供应商快捷预设芯片（`OpenAI` / `DeepSeek` / `Anthropic` / `Ollama` / `自定义中转`）、协议下拉（基于 Radix `DropdownMenu z-[60]`，禁用原生 `<select>`）、API Key 显隐切换与留空保留/显式清除、折叠高级参数区（原样完整端点、Temperature、最大输出 Token、自定义请求头增删行）、就地测试反馈与内联不可逆删除确认；
+  - 工作台「设置」抽屉新增「AI 助手」分区：包含「显示魔法小黑猫 Mewse」开关与「AI 模型设置」直达入口，「恢复默认」同步复位桌宠显隐。
+- **「问问缪斯」三态对话面板**（`src/components/muse/muse-markdown.tsx`、`muse-message-item.tsx`、`muse-panel.tsx`）
+  - 纯 React 节点轻 Markdown 渲染器（零 `dangerouslySetInnerHTML`，支持标题、围栏代码块复制、引用、列表与行内格式）；
+  - 思考过程独立可折叠区域（生成中展开提示「思考中…」，结束后可自由折叠）、智能贴底滚动、防中文 IME 组字回车误发送、生成中切「停止」、一键复制/Token 用量/重试；
+  - 未配置模型态展示居中 `MewseMascot` 与「配置模型」主按钮，零冗余解释性小字。
+- **三态宿主接入**（`src/pages/workbench-page.tsx`、`src/pages/panel-window-page.tsx`、`src/components/panel/preview-floating-panel-host.tsx`）
+  - 主窗单槽位停靠/独占、浏览器预览悬浮宿主与系统级独立悬浮窗 `?window=muse` 全面打通（工作台顶栏保持克制未新增按钮）。
+- **单元测试**（`src/components/muse/__tests__/museMarkdown.test.tsx`）
+  - 覆盖 Markdown 块级/行内渲染与 `<script>` / `<img onerror>` 纯文本安全转义。
+
+### 2. 验证结果
+- `pnpm typecheck`：通过（0 错误）
+- `pnpm test`：29/29 测试文件、133/133 用例全部通过
+- `pnpm build`：通过（2408 modules transformed, 6.62s）
+- Rust 侧 S1-3 无源码变动，沿用 S1-2 全绿基线（`266 passed, 0 failed`）

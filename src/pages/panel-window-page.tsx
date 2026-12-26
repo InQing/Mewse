@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { JournalPanel } from '@/components/journal/journal-panel';
+import { MusePanel } from '@/components/muse/muse-panel';
 import { StudioPanel } from '@/components/studio/studio-panel';
 import { Toaster } from '@/components/ui/toaster';
 import { cn } from '@/lib/utils';
@@ -17,6 +18,9 @@ import {
   listenJournalDataUpdated,
   listenJournalPrefsUpdated,
   listenJournalSyncReloaded,
+  listenLlmConfigUpdated,
+  listenLlmStreamEvent,
+  listenMusePrefsUpdated,
   listenPanelCloseRequested,
   listenPanelContextChanged,
   listenPanelNavigate,
@@ -33,6 +37,7 @@ import {
 import { useSettingsStore } from '@/stores';
 import { useAssistantStore } from '@/stores/assistant';
 import { useJournalStore } from '@/stores/journal';
+import { useLlmStore } from '@/stores/llm';
 import { useMuseStore } from '@/stores/muse';
 import { useStudioStore } from '@/stores/studio';
 import { useWorkbenchStore } from '@/stores/workbench';
@@ -157,6 +162,8 @@ export function PanelWindowPage({ panelId }: { panelId: PanelId }) {
           if (boot.pendingNavigate) {
             useAssistantStore.getState().applyNavigate(boot.pendingNavigate);
           }
+        } else if (panelId === 'muse') {
+          void useLlmStore.getState().loadConfig();
         }
         setReady(true);
       })
@@ -264,6 +271,22 @@ export function PanelWindowPage({ panelId }: { panelId: PanelId }) {
       register(
         listenStudioSyncReloaded(() => {
           void useStudioStore.getState().reloadFromDisk();
+        }),
+      );
+    } else if (panelId === 'muse') {
+      register(
+        listenLlmConfigUpdated((cfg) => {
+          useLlmStore.getState().applyExternalConfig(cfg);
+        }),
+      );
+      register(
+        listenLlmStreamEvent((envelope) => {
+          useMuseStore.getState().handleStreamEnvelope(envelope);
+        }),
+      );
+      register(
+        listenMusePrefsUpdated((prefs) => {
+          useMuseStore.getState().applyPrefsFromConfig(prefs);
         }),
       );
     } else {
@@ -490,6 +513,13 @@ export function PanelWindowPage({ panelId }: { panelId: PanelId }) {
         />
       ) : panelId === 'journal' ? (
         <JournalPanel
+          standalone
+          dragging={isDragging}
+          onHeaderPointerDown={handleHeaderPointerDown}
+          onHeaderDoubleClick={handleHeaderDoubleClick}
+        />
+      ) : panelId === 'muse' ? (
+        <MusePanel
           standalone
           dragging={isDragging}
           onHeaderPointerDown={handleHeaderPointerDown}

@@ -29,6 +29,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { AssistantPanel } from '@/components/assistant/assistant-panel';
 import { ThemeSwitcher } from '@/components/layout/theme-switcher';
 import { JournalPanel } from '@/components/journal/journal-panel';
+import { MusePanel } from '@/components/muse/muse-panel';
 import { PreviewFloatingPanelHost } from '@/components/panel/preview-floating-panel-host';
 import {
   getPanelTabLabel,
@@ -1064,6 +1065,11 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                 dragging={localDraggingPanel === 'journal'}
                 onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'journal', 'docked')}
               />
+            ) : activeMainPanel === 'muse' ? (
+              <MusePanel
+                dragging={localDraggingPanel === 'muse'}
+                onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'muse', 'docked')}
+              />
             ) : (
               <AssistantPanel
                 dragging={localDraggingPanel === 'assistant'}
@@ -1271,6 +1277,11 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                         dragging={localDraggingPanel === 'journal'}
                         onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'journal', 'docked')}
                       />
+                    ) : activeMainPanel === 'muse' ? (
+                      <MusePanel
+                        dragging={localDraggingPanel === 'muse'}
+                        onHeaderPointerDown={(e) => beginMainPanelDrag(e, 'muse', 'docked')}
+                      />
                     ) : (
                       <AssistantPanel
                         dragging={localDraggingPanel === 'assistant'}
@@ -1300,7 +1311,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                   ? studioPrefs.activeTab
                   : localDraggingPanel === 'journal'
                     ? journalPrefs.activeTab
-                    : assistantPrefs.activeTab,
+                    : localDraggingPanel === 'muse'
+                      ? 'chat'
+                      : assistantPrefs.activeTab,
               )}
             />
           ) : null}
@@ -1313,7 +1326,9 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
                     ? studioOpen && studioPrefs.mode === 'floating'
                     : pid === 'journal'
                       ? journalOpen && journalPrefs.mode === 'floating'
-                      : assistantOpen && assistantPrefs.mode === 'floating';
+                      : pid === 'muse'
+                        ? museOpen && musePrefs.mode === 'floating'
+                        : assistantOpen && assistantPrefs.mode === 'floating';
                 if (!isFloatingOpen) return null;
                 return (
                   <PreviewFloatingPanelHost
