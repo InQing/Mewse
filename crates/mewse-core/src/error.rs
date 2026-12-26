@@ -41,6 +41,14 @@ pub enum MewseError {
 
     #[error("内部读写错误：{message}")]
     InternalIo { message: String },
+
+    #[error("AI 请求失败：{message}")]
+    Llm {
+        kind: crate::llm::LlmErrorKind,
+        status: Option<u16>,
+        message: String,
+        retryable: bool,
+    },
 }
 
 impl MewseError {
@@ -85,6 +93,20 @@ impl MewseError {
     pub fn name_conflict(target: impl Into<String>) -> Self {
         Self::NameConflict {
             target: target.into(),
+        }
+    }
+
+    pub fn llm(
+        kind: crate::llm::LlmErrorKind,
+        status: Option<u16>,
+        message: impl Into<String>,
+        retryable: bool,
+    ) -> Self {
+        Self::Llm {
+            kind,
+            status,
+            message: message.into(),
+            retryable,
         }
     }
 }

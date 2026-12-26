@@ -427,6 +427,126 @@ impl AssistantPrefs {
     }
 }
 
+fn default_mascot_edge() -> String {
+    "right".to_string()
+}
+
+fn default_mascot_offset_y() -> f32 {
+    0.86
+}
+
+fn default_muse_dock_width_pct() -> u32 {
+    36
+}
+
+fn default_muse_float_w() -> u32 {
+    440
+}
+
+fn default_muse_float_h() -> u32 {
+    620
+}
+
+/// V3 阶段一：魔法小黑猫「Mewse」桌宠显隐与停靠位置偏好（Level 1 本机非敏感配置）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MascotPrefs {
+    #[serde(default = "default_true")]
+    pub visible: bool,
+    #[serde(default = "default_mascot_edge")]
+    pub edge: String,
+    #[serde(default = "default_mascot_offset_y")]
+    pub offset_y_ratio: f32,
+}
+
+impl Default for MascotPrefs {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            edge: default_mascot_edge(),
+            offset_y_ratio: default_mascot_offset_y(),
+        }
+    }
+}
+
+impl MascotPrefs {
+    /// 钳位桌宠边缘与纵向比例至安全区间，非法枚举与 NaN/无穷大回落默认值。
+    pub fn normalized(mut self) -> Self {
+        if !matches!(self.edge.as_str(), "left" | "right") {
+            self.edge = default_mascot_edge();
+        }
+        if !self.offset_y_ratio.is_finite() {
+            self.offset_y_ratio = default_mascot_offset_y();
+        } else {
+            let clamped = self.offset_y_ratio.clamp(0.06, 0.94);
+            self.offset_y_ratio = (clamped * 10_000.0).round() / 10_000.0;
+        }
+        self
+    }
+}
+
+/// V3 阶段一：「问问缪斯」对话面板三态窗口偏好（与 `JournalPrefs` / `AssistantPrefs` 同构）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MusePrefs {
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default = "default_studio_mode")]
+    pub mode: String,
+    #[serde(default = "default_studio_non_full_mode")]
+    pub last_non_full_mode: String,
+    #[serde(default = "default_studio_dock_side")]
+    pub dock_side: String,
+    #[serde(default = "default_muse_dock_width_pct")]
+    pub dock_width_pct: u32,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub float_x: Option<i32>,
+    #[serde(default)]
+    pub float_y: Option<i32>,
+    #[serde(default = "default_muse_float_w")]
+    pub float_w: u32,
+    #[serde(default = "default_muse_float_h")]
+    pub float_h: u32,
+}
+
+impl Default for MusePrefs {
+    fn default() -> Self {
+        Self {
+            open: false,
+            mode: default_studio_mode(),
+            last_non_full_mode: default_studio_non_full_mode(),
+            dock_side: default_studio_dock_side(),
+            dock_width_pct: default_muse_dock_width_pct(),
+            pinned: false,
+            float_x: None,
+            float_y: None,
+            float_w: default_muse_float_w(),
+            float_h: default_muse_float_h(),
+        }
+    }
+}
+
+impl MusePrefs {
+    /// 钳位缪斯面板窗口偏好至安全区间，非法枚举回落默认值。
+    pub fn normalized(mut self) -> Self {
+        if !matches!(self.mode.as_str(), "floating" | "docked" | "fullscreen") {
+            self.mode = default_studio_mode();
+        }
+        if !matches!(self.last_non_full_mode.as_str(), "floating" | "docked") {
+            self.last_non_full_mode = default_studio_non_full_mode();
+        }
+        if !matches!(self.dock_side.as_str(), "left" | "right") {
+            self.dock_side = default_studio_dock_side();
+        }
+        self.dock_width_pct = self.dock_width_pct.clamp(28, 72);
+        self.float_w = self.float_w.clamp(340, 3840);
+        self.float_h = self.float_h.clamp(420, 2160);
+        self
+    }
+}
+
 /// Level 1 全局配置。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -452,6 +572,10 @@ pub struct AppConfig {
     pub journal_prefs: JournalPrefs,
     #[serde(default)]
     pub assistant_prefs: AssistantPrefs,
+    #[serde(default)]
+    pub mascot_prefs: MascotPrefs,
+    #[serde(default)]
+    pub muse_prefs: MusePrefs,
 }
 
 /// 允许的场景分割线发布输出样式。
@@ -503,6 +627,8 @@ impl AppConfig {
             studio_prefs: StudioPrefs::default(),
             journal_prefs: JournalPrefs::default(),
             assistant_prefs: AssistantPrefs::default(),
+            mascot_prefs: MascotPrefs::default(),
+            muse_prefs: MusePrefs::default(),
         }
     }
 
@@ -523,6 +649,8 @@ impl AppConfig {
                 config.studio_prefs = config.studio_prefs.normalized();
                 config.journal_prefs = config.journal_prefs.normalized();
                 config.assistant_prefs = config.assistant_prefs.normalized();
+                config.mascot_prefs = config.mascot_prefs.normalized();
+                config.muse_prefs = config.muse_prefs.normalized();
                 Ok(Some(config))
             }
             Err(err) => {
@@ -606,6 +734,16 @@ impl AppConfig {
     /// 更新写作辅助浮窗与页签偏好。
     pub fn set_assistant_prefs(&mut self, prefs: AssistantPrefs) {
         self.assistant_prefs = prefs.normalized();
+    }
+
+    /// 更新魔法小黑猫桌宠显隐与停靠位置偏好。
+    pub fn set_mascot_prefs(&mut self, prefs: MascotPrefs) {
+        self.mascot_prefs = prefs.normalized();
+    }
+
+    /// 更新「问问缪斯」三态窗口偏好。
+    pub fn set_muse_prefs(&mut self, prefs: MusePrefs) {
+        self.muse_prefs = prefs.normalized();
     }
 }
 
@@ -898,5 +1036,68 @@ mod tests {
         assert_eq!(config.assistant_prefs.dock_width_pct, 72);
         assert_eq!(config.assistant_prefs.float_w, 3840);
         assert_eq!(config.assistant_prefs.active_tab, "semantic");
+    }
+
+    #[test]
+    fn mascot_and_muse_prefs_default_and_clamp_legacy_config() {
+        let dir = crate::test_support::tempdir();
+        let path = config_path(dir.path());
+        std::fs::write(
+            &path,
+            r#"{"deviceId":"dev-abc12345","deviceLabel":"旧机"}"#.as_bytes(),
+        )
+        .unwrap();
+        let mut config = AppConfig::load(&path).unwrap().unwrap();
+        assert!(config.mascot_prefs.visible);
+        assert_eq!(config.mascot_prefs.edge, "right");
+        assert!((config.mascot_prefs.offset_y_ratio - 0.86).abs() < 1e-5);
+        assert!(!config.muse_prefs.open);
+        assert_eq!(config.muse_prefs.mode, "docked");
+        assert_eq!(config.muse_prefs.dock_side, "right");
+        assert_eq!(config.muse_prefs.dock_width_pct, 36);
+        assert_eq!(config.muse_prefs.float_w, 440);
+        assert_eq!(config.muse_prefs.float_h, 620);
+
+        config.set_mascot_prefs(MascotPrefs {
+            visible: false,
+            edge: "top".into(),
+            offset_y_ratio: f32::NAN,
+        });
+        assert!(!config.mascot_prefs.visible);
+        assert_eq!(config.mascot_prefs.edge, "right");
+        assert!((config.mascot_prefs.offset_y_ratio - 0.86).abs() < 1e-5);
+
+        config.set_mascot_prefs(MascotPrefs {
+            visible: true,
+            edge: "left".into(),
+            offset_y_ratio: 1.5,
+        });
+        assert_eq!(config.mascot_prefs.edge, "left");
+        assert!((config.mascot_prefs.offset_y_ratio - 0.94).abs() < 1e-5);
+
+        config.set_mascot_prefs(MascotPrefs {
+            visible: true,
+            edge: "left".into(),
+            offset_y_ratio: 0.001,
+        });
+        assert!((config.mascot_prefs.offset_y_ratio - 0.06).abs() < 1e-5);
+
+        config.set_muse_prefs(MusePrefs {
+            open: true,
+            mode: "invalid".into(),
+            last_non_full_mode: "fullscreen".into(),
+            dock_side: "bottom".into(),
+            dock_width_pct: 95,
+            float_w: 120,
+            float_h: 9999,
+            ..MusePrefs::default()
+        });
+        assert!(config.muse_prefs.open);
+        assert_eq!(config.muse_prefs.mode, "docked");
+        assert_eq!(config.muse_prefs.last_non_full_mode, "docked");
+        assert_eq!(config.muse_prefs.dock_side, "right");
+        assert_eq!(config.muse_prefs.dock_width_pct, 72);
+        assert_eq!(config.muse_prefs.float_w, 340);
+        assert_eq!(config.muse_prefs.float_h, 2160);
     }
 }

@@ -15,6 +15,7 @@ pub mod export;
 pub mod fonts;
 pub mod fs;
 pub mod journal;
+pub mod llm;
 pub mod search;
 pub mod semantic;
 pub mod snapshot;

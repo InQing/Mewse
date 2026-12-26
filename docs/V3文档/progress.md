@@ -8,7 +8,7 @@
 
 | 阶段 | 目标范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :--- |
-| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **设计文档已定稿（待实施）** | — |
+| 阶段一：AI 引擎底座与魔法小黑猫「Mewse」 | Rust 三协议流式 LLM 引擎 · Level 1 密钥隔离存储 · 桌宠渲染与弧形技能环 · 技能注册表 · 「问问缪斯」与「模型设置」闭环 | **开发中（S1-1 已完成）** | — |
 | 阶段二：上下文与提示词组装 & 核心创作技能 | 上下文积木引擎 · 预算裁剪 · 提示词组装层 · 行内预览/Diff 采纳容器 · 首批高频正文技能 | 远景草案（待阶段一完成后细化） | — |
 | 阶段三：全书深度辅助与自定义技能生态 | AI 单章摘要（复用 `chapterSummary` 槽位）· AI 校对与一致性体检 · 自定义技能与模型路由 | 远景草案（随灵感迭代补充） | — |
 
@@ -41,7 +41,36 @@
 
 | 步骤 | 名称 | 核心范围 | 状态 | 完成日期 |
 | :--- | :--- | :--- | :---: | :--- |
-| **S1-1** | Rust LLM 领域内核与配置扩展 | `crates/mewse-core/src/llm/`、`MewseError::Llm`、`MascotPrefs`/`MusePrefs`、三协议 Mock Server 集成测试 | 待开工 | — |
+| **S1-1** | Rust LLM 领域内核与配置扩展 | `crates/mewse-core/src/llm/`、`MewseError::Llm`、`MascotPrefs`/`MusePrefs`、三协议 Mock Server 集成测试 | **已完成并验收** | 2026-12-26 |
 | **S1-2** | Tauri IPC、多窗接入与前端 Store | `src-tauri/src/llm_ipc.rs`、`PanelKind::Muse`、`default.json` 权限、契约/Mock 流、`useLlmStore`/`useMuseStore` | 待开工 | — |
 | **S1-3** | 模型设置弹窗与「问问缪斯」面板 | `llm-settings-modal.tsx`、`settings-drawer.tsx`「AI 助手」分区、`muse-panel.tsx`、`?window=muse` 路由 | 待开工 | — |
 | **S1-4** | 桌宠宿主、弧形技能环与全量自检 | `mascotGeometry.ts`、`src/ai/skills/`、`mascot-dock.tsx`、快捷键、单测与 `ui-check-v3-s1.mjs` 六主题验收 | 待开工 | — |
+
+---
+
+## S1-1：Rust LLM 领域内核与配置扩展交付清单
+
+### 1. 变更与新增范围
+- **依赖与错误模型**（`Cargo.toml`、`crates/mewse-core/Cargo.toml`、`crates/mewse-core/src/error.rs`、`crates/mewse-core/src/lib.rs`）
+  - 复用现有 `reqwest 0.13.5` 原生异步 `Response::chunk().await`，引入工作区 `tokio` 轻量特性（运行依赖 `sync`/`time`/`rt`，测试依赖 `macros`/`rt-multi-thread`/`net`/`io-util`）；
+  - 新增 `MewseError::Llm { kind, status, message, retryable }` 变体及构造方法 `MewseError::llm(...)`；导出 `pub mod llm;`。
+- **Level 1 非敏感配置扩展**（`crates/mewse-core/src/config/app.rs`）
+  - 新增 `MascotPrefs`（`visible` / `edge` / `offsetYRatio`，含 `NaN` 与区间 `[0.06, 0.94]` 钳位）与 `MusePrefs`（同构于 `JournalPrefs` / `AssistantPrefs` 的三态窗口偏好），兼容旧版 `app_config.json` 缺省字段。
+- **多协议异步流式 LLM 内核**（`crates/mewse-core/src/llm/`，全程 `#![forbid(unsafe_code)]`，非测试代码零 `unwrap`/`expect`）
+  - `types.rs`：协议/代理/配置/脱敏视图 `LlmProfileView`/请求/流事件/错误分类枚举及 Unicode 安全 `mask_api_key`。
+  - `endpoint.rs`：Scheme 校验（仅放行 `http`/`https`）、三协议智能路径补齐与 `useExactEndpoint` 开关、自定义请求头与手动代理 URL 校验。
+  - `error_map.rs`：HTTP 401/402/404/429/400/422/5xx 与网络/超时异常归一化，含响应体摘要提取与 HTML 错误页过滤。
+  - `sse.rs`：零依赖字节流增量 SSE 状态机解码器（UTF-8 多字节单字节切分不乱码、`\r\n`/`\n` 混排、注释心跳跳过、多行 `data:` 拼接、EOF flush）。
+  - `config.rs`：独立敏感文件 `<app_data_dir>/ai_config.json` 原子读写、损坏自动备份（`ai_config.corrupt-<ts>.json`）、Unix `0600` 权限收紧、档案 CRUD（保留/清空密钥规则与默认项自动顺延）。
+  - `adapters/`：`openai_chat.rs`（空 Key 免密、`stream_options` HTTP 400 自动透明回退 1 次、`reasoning_content`/`reasoning` 及首部跨分片 `<think>...</think>` 状态机兜底、延迟发 `Done` 防丢后置 `usage`）、`openai_responses.rs`（`instructions` + `input_text`/`output_text`、`response.completed`/`failed`）、`anthropic_messages.rs`（`x-api-key` + 可覆盖 `anthropic-version`、顶层 `system` 抽离、相邻同角色合并、`max_tokens` 默认 `4096`）。
+  - `client.rs` & `mod.rs`：首响与逐 chunk 空闲超时（防长流截断）、`tokio::select! { biased; }` 毫秒级取消断连、严格单终态保障、最小成本探针 `test_connection`（支持未保存草稿继承原密钥）、`LlmCoordinator`（含 `LlmExecutionContext` 与 RAII `ActiveStreamGuard`）。
+- **端到端集成测试**（`crates/mewse-core/tests/v3_llm_engine.rs`）
+  - 基于 `tokio::net::TcpListener` 纯本地回环 Mock HTTP/SSE Server，完整覆盖三协议流式、UTF-8 单字节切分、`stream_options` 400 自动回退、`<think>` 跨分片拆分、0ms 取消无句柄泄漏、401/402/429/404/500 错误归一化、已存/草稿测通及 `ai_config.json` 物理隔离脱敏。
+
+### 2. 验证结果
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+- `cargo test -- --quiet`：全部通过
+  - `mewse-core` 单元测试：231 passed, 0 failed
+  - `mewse-core` 集成测试：31 passed, 0 failed（含 `v3_llm_engine` 6/6，`m1_lifecycle` 4/4，`m2_workbench` 3/3，`m3_editor_pipeline` 1/1，`m5_stress_and_wps` 2/2，`m5_sync_and_watcher` 3/3，`v2_assistant` 5/5，`v2_journal` 6/6，`v2_studio` 1/1）
+  - `mewse_app`（`src-tauri`）单元测试：3 passed, 0 failed
