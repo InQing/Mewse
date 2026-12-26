@@ -31,8 +31,9 @@
 - 落地 `src/components/mascot/sprites.ts` 与 `src/components/mascot/mewse-mascot.tsx`（含零成本 `awake`/`sleeping` 随机眨眼与按需轻 SVG 星光叠层）及 4 项单元测试。
 - 已通过 `pnpm typecheck && pnpm test && pnpm build`（26/26 测试文件、126/126 用例全绿）及 6 主题视觉矩阵巡检。
 
-### 3. 阶段一详细设计文档（2026-12-26）
-- 完成 [阶段一-设计文档.md](阶段一-设计文档.md)（v1.0）：确立 Rust 异步流式三协议引擎（`reqwest` async + `tokio::select!` 取消、零依赖 SSE 解码器、URL 智能补齐）、Level 1 独立敏感文件 `ai_config.json`、Tauri 节流广播、`PanelKind::Muse` 多窗接入、边缘吸附与防裁切弧形技能环数学模型、声明式技能注册表及 S1-1 ~ S1-4 里程碑清单。
+### 3. 阶段一详细设计文档与开发计划（2026-12-26）
+- 完成 [阶段一-设计文档.md](阶段一-设计文档.md)（v1.0）：确立 Rust 异步流式三协议引擎（`reqwest` async + `tokio::select!` 取消、零依赖 SSE 解码器、URL 智能补齐）、Level 1 独立敏感文件 `ai_config.json`、Tauri 节流广播、`PanelKind::Muse` 多窗接入、边缘吸附与防裁切弧形技能环数学模型、声明式技能注册表及验证清单。
+- 完成 [阶段一-开发计划.md](阶段一-开发计划.md)（v1.0）：固化 S1-1 ~ S1-4 分步里程碑、文件清单、跨层技术红线与风险应对策略。
 
 ---
 
