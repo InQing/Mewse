@@ -2,16 +2,16 @@
  * V3 阶段一内置真实闭环技能（严守「零不可用占位按钮」红线，严格仅注册 2 项）。
  */
 
-import { MessageCircle, SlidersHorizontal } from 'lucide-react';
-
 import { registerAiSkill } from '@/ai/skills/registry';
 import type { AiSkillDefinition } from '@/ai/skills/types';
+import { MagicAstrolabeIcon, MagicBookIcon } from '@/components/mascot/skill-icons';
 
 export const BUILTIN_AI_SKILLS: readonly AiSkillDefinition[] = [
   {
     id: 'ask-muse',
     label: '问问缪斯',
-    icon: MessageCircle,
+    icon: MagicBookIcon,
+    iconVariant: 'charm',
     order: 10,
     outputMode: 'panel',
     surface: 'mascot_ring',
@@ -20,7 +20,8 @@ export const BUILTIN_AI_SKILLS: readonly AiSkillDefinition[] = [
   {
     id: 'model-settings',
     label: '模型设置',
-    icon: SlidersHorizontal,
+    icon: MagicAstrolabeIcon,
+    iconVariant: 'charm',
     order: 20,
     outputMode: 'modal',
     surface: 'mascot_ring',

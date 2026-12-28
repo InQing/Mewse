@@ -3,7 +3,9 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BUILTIN_AI_SKILLS } from '@/ai/skills';
 import { MewseMascot } from '@/components/mascot/mewse-mascot';
+import { MagicAstrolabeIcon, MagicBookIcon } from '@/components/mascot/skill-icons';
 import { MASCOT_SPRITE_MAP, MASCOT_STATES } from '@/components/mascot/sprites';
 
 function setReducedMotion(matches: boolean): void {
@@ -126,5 +128,26 @@ describe('MewseMascot（方案 A：五态透明 WebP 叠层与微动效）', () 
         expect(fx).toBeNull();
       }
     }
+  });
+
+  it('内置技能环默认绑定绘本风无框魔法道具图标且可独立渲染', () => {
+    expect(BUILTIN_AI_SKILLS.map((s) => [s.id, s.iconVariant])).toEqual([
+      ['ask-muse', 'charm'],
+      ['model-settings', 'charm'],
+    ]);
+
+    act(() => {
+      root.render(
+        <div>
+          <MagicBookIcon className="size-10" />
+          <MagicAstrolabeIcon className="size-10" />
+        </div>,
+      );
+    });
+
+    const svgs = container.querySelectorAll('svg');
+    expect(svgs).toHaveLength(2);
+    expect(container.querySelector('.mewse-skill-charm-book')).not.toBeNull();
+    expect(container.querySelector('.mewse-skill-charm-wheel')).not.toBeNull();
   });
 });

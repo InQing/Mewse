@@ -5,7 +5,14 @@
  * 无需重构桌宠弧形技能环与底层流式通信。
  */
 
-import type { LucideIcon } from 'lucide-react';
+import type { ComponentType } from 'react';
+
+export type AiSkillIcon = ComponentType<{
+  className?: string;
+  'aria-hidden'?: boolean | 'true' | 'false';
+}>;
+
+export type AiSkillIconVariant = 'charm' | 'glyph';
 
 export type AiSkillOutputMode = 'panel' | 'modal' | 'inline_insert' | 'inline_diff';
 
@@ -30,7 +37,9 @@ export interface AiSkillExecutionContext {
 export interface AiSkillDefinition {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: AiSkillIcon;
+  /** `charm` 为绘本风无框浮空魔法道具；缺省或 `glyph` 为带圆底的通用单色图标。 */
+  iconVariant?: AiSkillIconVariant;
   order: number;
   outputMode: AiSkillOutputMode;
   surface: 'mascot_ring' | 'hidden';

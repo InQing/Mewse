@@ -413,11 +413,14 @@ export function MascotDock({
       {/* 弧形技能按钮环（按 order 排列，边缘感知防裁切） */}
       {skills.map((skill, idx) => {
         const Icon = skill.icon;
+        const iconVariant = skill.iconVariant ?? 'glyph';
+        const isCharm = iconVariant === 'charm';
         const point = ringLayout.points[idx];
         const style = {
           '--skill-dx': `${point?.dx ?? 0}px`,
           '--skill-dy': `${point?.dy ?? 0}px`,
-          '--skill-delay': `${ringOpen ? idx * 28 : 0}ms`,
+          '--skill-delay': `${ringOpen ? idx * 32 : 0}ms`,
+          '--skill-float-delay': `${idx * 0.6}s`,
         } as CSSProperties;
 
         return (
@@ -425,6 +428,7 @@ export function MascotDock({
             key={skill.id}
             type="button"
             data-mascot-skill={skill.id}
+            data-icon-variant={iconVariant}
             data-open={ringOpen && !dragging && !focusMode ? 'true' : 'false'}
             aria-label={skill.label}
             title={skill.label}
@@ -438,7 +442,13 @@ export function MascotDock({
             }}
             className="mewse-mascot-skill-btn"
           >
-            <Icon className="size-4" aria-hidden />
+            {isCharm ? (
+              <span className="mewse-mascot-skill-charm" aria-hidden="true">
+                <Icon className="size-10" aria-hidden />
+              </span>
+            ) : (
+              <Icon className="size-4" aria-hidden />
+            )}
             <span className="mewse-mascot-skill-label">{skill.label}</span>
           </button>
         );

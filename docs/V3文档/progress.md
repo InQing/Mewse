@@ -179,3 +179,25 @@
 - `pnpm test`：**32/32 测试文件、142/142 用例全部通过**（注：后续 `workbench-page.tsx` 仅补入 5 行 `Escape` 放行守卫，已通过 `pnpm typecheck`、`pnpm build` 及 Chrome 实测）
 - `pnpm build`：通过（2414 modules transformed, 10.93s）
 - `scripts/ui-check-v3-s1.mjs`（`http://127.0.0.1:1420/`）：模型下拉渲染、自动列表展示、自定义 ID 兜底、`Esc` 仅收起下拉框、测试连接、脱敏保存、问问缪斯停靠/流式/专注模式及控制台 `0 error` 全部 `[PASS]`；复查 `shots/v3-s1-model-picker.png` 与 `shots/v3-s1-modal-settings.png` 视觉对齐良好（注：脚本既有 `img.complete` 400ms 时序检查出现 1 次抖动，实际尺寸已渲染为 `76×76`）。
+
+---
+
+## 阶段一视觉增强：桌宠弧形技能环绘本风魔法道具图标（2026-12-28）
+
+### 1. 变更与新增范围
+- **绘本风彩色 SVG 魔法道具图标**（`src/components/mascot/skill-icons.tsx`）
+  - 对齐 `mewse-awake.webp` 定妆画风（深梅紫 `#4b3154` 圆角描边、薰衣草紫与暖金星光渐变、轻量贴纸柔边），新增 `MagicBookIcon`（「问问缪斯」星纹魔法书）与 `MagicAstrolabeIcon`（「模型设置」金色魔法星盘齿轮，中心嵌入领结同款暖金四角星核）。
+- **技能注册表向后兼容扩展**（`src/ai/skills/types.ts`、`builtin.ts`、`index.ts`）
+  - 将 `AiSkillDefinition.icon` 放宽为通用 `AiSkillIcon` 组件类型（保持对 `LucideIcon` 完全兼容），并新增可选 `iconVariant?: 'charm' | 'glyph'` 区分无框浮空魔法道具与传统圆底单色图标；阶段一 2 项内置技能默认绑定 `charm` 变体。
+- **无框浮空技能环与六主题适配**（`src/utils/mascotGeometry.ts`、`src/components/mascot/mascot-dock.tsx`、`src/styles/tokens.css`、`src/styles/app.css`）
+  - 调整 `SKILL_BUTTON_SIZE`（`36 → 42`）、`RING_RADIUS`（`68 → 72`）与 `CORRIDOR_EXTRA_RADIUS`（`28 → 30`），在保持四角与极窄画布零裁切的前提下提供更充裕的绘本道具展示与安全走廊空间；
+  - 全部 6 套护眼主题新增 `--mascot-skill-sticker`、`--mascot-skill-filter`、`--mascot-skill-hover-filter`（浅色奶油贴纸微边 + 温润投影；深色柔化半透微边 + 丁香/暖金微光）；
+  - 去除 `charm` 按钮圆形硬边框底盘，将投影光晕与悬停微动效（轻盈错峰悬浮、魔法书回正、星盘齿轮旋转 28°、星芒轻闪）收敛于图标内部容器 `.mewse-mascot-skill-charm`，并改为标签胶囊随停靠侧向画布内侧平滑滑出，杜绝光晕糊字与相邻图标遮挡；完整支持 `prefers-reduced-motion` 退化。
+- **单元测试补充**（`src/components/mascot/__tests__/mewseMascot.test.tsx`）
+  - 新增内置技能 `charm` 变体绑定与两枚魔法道具 SVG 独立渲染断言。
+
+### 2. 验证结果
+- `pnpm typecheck`：通过（0 错误）
+- `pnpm test`：**32/32 测试文件、143/143 用例全部通过**
+- `pnpm build`：通过（2415 modules transformed, 1.77s）
+- `scripts/ui-check-v3-s1.mjs`：**26/26 项断言 `[PASS]`**，控制台 0 error；肉眼复检 6 套护眼主题及悬停态高清预览矩阵，浅深主题轮廓清晰柔和、微动效自然、胶囊标签锐利零遮挡。

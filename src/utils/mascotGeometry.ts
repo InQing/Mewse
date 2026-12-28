@@ -10,10 +10,10 @@ export const MASCOT_SIZE = 76;
 export const MASCOT_MARGIN = 16;
 /** 避让工作台 44px 单章顶部章节栏。 */
 export const MASCOT_TOP_SAFE_INSET = 56;
-export const RING_RADIUS = 68;
-export const SKILL_BUTTON_SIZE = 36;
+export const RING_RADIUS = 72;
+export const SKILL_BUTTON_SIZE = 42;
 export const VIEWPORT_CLAMP_MARGIN = 12;
-export const CORRIDOR_EXTRA_RADIUS = 28;
+export const CORRIDOR_EXTRA_RADIUS = 30;
 export const CORRIDOR_PADDING_DEG = 18;
 
 export interface MascotPosition {

@@ -1406,6 +1406,7 @@ html[data-theme='theater'] .mewse-book-cover::after {
   position: absolute;
   left: 50%;
   top: 50%;
+  z-index: 1;
   width: 36px;
   height: 36px;
   margin-left: -18px;
@@ -1423,17 +1424,32 @@ html[data-theme='theater'] .mewse-book-cover::after {
   opacity: 0;
   pointer-events: none;
   transition:
-    transform 200ms cubic-bezier(0.22, 1, 0.36, 1) var(--skill-delay, 0ms),
-    opacity 160ms var(--ease) var(--skill-delay, 0ms),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1) var(--skill-delay, 0ms),
+    opacity 170ms var(--ease) var(--skill-delay, 0ms),
     border-color 140ms var(--ease),
     background-color 140ms var(--ease),
     color 140ms var(--ease);
+}
+
+.mewse-mascot-skill-btn[data-icon-variant='charm'] {
+  width: 42px;
+  height: 42px;
+  margin-left: -21px;
+  margin-top: -21px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .mewse-mascot-skill-btn[data-open='true'] {
   opacity: 1;
   pointer-events: auto;
   transform: translate3d(var(--skill-dx, 0px), var(--skill-dy, 0px), 0) scale(1);
+}
+
+.mewse-mascot-skill-btn[data-open='true']:hover,
+.mewse-mascot-skill-btn[data-open='true']:focus-visible {
+  z-index: 4;
 }
 
 .mewse-mascot-skill-btn[data-open='true']:hover {
@@ -1444,6 +1460,12 @@ html[data-theme='theater'] .mewse-book-cover::after {
   transition-delay: 0ms;
 }
 
+.mewse-mascot-skill-btn[data-icon-variant='charm'][data-open='true']:hover {
+  border-color: transparent;
+  background: transparent;
+  transform: translate3d(var(--skill-dx, 0px), var(--skill-dy, 0px), 0) scale(1);
+}
+
 .mewse-mascot-skill-btn:focus-visible {
   outline: none;
   box-shadow:
@@ -1451,28 +1473,126 @@ html[data-theme='theater'] .mewse-book-cover::after {
     0 0 0 2px var(--p-action);
 }
 
+.mewse-mascot-skill-btn[data-icon-variant='charm']:focus-visible {
+  box-shadow: 0 0 0 2px var(--p-action);
+}
+
+/* 无框浮空魔法道具内部漂浮呼吸、光晕与悬停微动效（与文字标签解耦，确保标签锐利无糊边） */
+.mewse-mascot-skill-charm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  filter: var(--mascot-skill-filter);
+  will-change: transform, filter;
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 160ms var(--ease);
+}
+
+.mewse-mascot-skill-btn[data-open='true'] .mewse-mascot-skill-charm {
+  animation: mewse-skill-charm-float 3.2s ease-in-out var(--skill-float-delay, 0s) infinite;
+}
+
+.mewse-mascot-skill-btn[data-icon-variant='charm'][data-open='true']:hover .mewse-mascot-skill-charm,
+.mewse-mascot-skill-btn[data-icon-variant='charm'][data-open='true']:focus-visible .mewse-mascot-skill-charm {
+  animation: none;
+  filter: var(--mascot-skill-hover-filter);
+  transform: translateY(-2px) scale(1.14);
+}
+
+.mewse-mascot-skill-btn[data-icon-variant='charm'][data-open='true']:active .mewse-mascot-skill-charm {
+  transform: translateY(0) scale(1.04);
+  transition-duration: 90ms;
+}
+
+.mewse-skill-charm-book,
+.mewse-skill-charm-wheel {
+  transform-box: view-box;
+  transform-origin: 24px 24px;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mewse-skill-charm-book {
+  transform: rotate(-11deg);
+}
+
+.mewse-mascot-skill-btn:hover .mewse-skill-charm-book,
+.mewse-mascot-skill-btn:focus-visible .mewse-skill-charm-book {
+  transform: rotate(-4deg) translateY(-1px);
+}
+
+.mewse-mascot-skill-btn:hover .mewse-skill-charm-wheel,
+.mewse-mascot-skill-btn:focus-visible .mewse-skill-charm-wheel {
+  transform: rotate(28deg);
+}
+
+.mewse-skill-charm-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0.9;
+  transition:
+    transform 220ms var(--ease),
+    opacity 220ms var(--ease);
+}
+
+.mewse-mascot-skill-btn[data-open='true'] .mewse-skill-charm-sparkle {
+  animation: mewse-mascot-twinkle 2.5s ease-in-out infinite;
+}
+
+.mewse-mascot-skill-btn[data-open='true'] .mewse-skill-charm-sparkle--delay {
+  animation-delay: 0.9s;
+}
+
+@keyframes mewse-skill-charm-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+/* 胶囊标签随停靠侧向画布内侧平滑浮出，杜绝与相邻弧形道具或猫体遮挡 */
 .mewse-mascot-skill-label {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  right: calc(100% + 7px);
+  transform: translate(4px, -50%);
   white-space: nowrap;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 9999px;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--ink);
   font-size: 11px;
-  line-height: 1.4;
-  box-shadow: var(--shadow);
+  line-height: 1.45;
+  box-shadow: var(--shadow-card);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms var(--ease);
+  transition:
+    opacity 130ms var(--ease),
+    transform 150ms var(--ease);
+}
+
+.mewse-mascot-dock[data-mascot-edge='left'] .mewse-mascot-skill-label {
+  right: auto;
+  left: calc(100% + 7px);
+  transform: translate(-4px, -50%);
 }
 
 .mewse-mascot-skill-btn:hover .mewse-mascot-skill-label,
 .mewse-mascot-skill-btn:focus-visible .mewse-mascot-skill-label {
   opacity: 1;
+  transform: translate(0, -50%);
+}
+
+.mewse-mascot-dock[data-mascot-edge='left'] .mewse-mascot-skill-btn:hover .mewse-mascot-skill-label,
+.mewse-mascot-dock[data-mascot-edge='left'] .mewse-mascot-skill-btn:focus-visible .mewse-mascot-skill-label {
+  opacity: 1;
+  transform: translate(0, -50%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1480,12 +1600,16 @@ html[data-theme='theater'] .mewse-book-cover::after {
   .mewse-mascot-glow-pulse,
   .mewse-mascot-sparkle-float,
   .mewse-mascot-sparkle-pop,
-  .mewse-mascot-badge {
+  .mewse-mascot-badge,
+  .mewse-mascot-skill-charm,
+  .mewse-skill-charm-sparkle {
     animation: none !important;
   }
   .mewse-mascot-dock,
   .mewse-mascot-skill-btn,
-  .mewse-mascot-skill-label {
+  .mewse-mascot-skill-label,
+  .mewse-skill-charm-book,
+  .mewse-skill-charm-wheel {
     transition: none !important;
   }
 }

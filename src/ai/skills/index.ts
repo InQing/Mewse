@@ -12,6 +12,8 @@ export type {
   AiSkillContextReq,
   AiSkillDefinition,
   AiSkillExecutionContext,
+  AiSkillIcon,
+  AiSkillIconVariant,
   AiSkillOutputMode,
   AiSkillRuntimeState,
 } from '@/ai/skills/types';
