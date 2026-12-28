@@ -317,7 +317,7 @@ export function PocketTab() {
       </div>
 
       {/* 内容区：表单 + 素材卡片列表 */}
-      <div className="mewse-assistant-pad min-h-0 flex-1 overflow-y-auto py-3">
+      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto py-3">
         {formOpen ? (
           <div className="mb-3 rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-3.5 shadow-[var(--shadow-card)]">
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -372,8 +372,10 @@ export function PocketTab() {
                   />
                 </div>
                 <div>
-                  <FieldLabel>标签</FieldLabel>
+                  <FieldLabel htmlFor="pocket-tags">标签</FieldLabel>
                   <ChipInput
+                    inputId="pocket-tags"
+                    size="md"
                     items={draftTags}
                     onChange={setDraftTags}
                     placeholder="输入后回车（选填）"

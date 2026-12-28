@@ -618,11 +618,12 @@ html[data-theme='theater'] .mewse-book-cover::after {
   background: color-mix(in srgb, var(--sync-warn) 10%, transparent);
 }
 
-.mewse-input-field:hover:not(:disabled):not(:focus) {
+.mewse-input-field:hover:not(:disabled):not(:focus):not(:focus-within) {
   border-color: color-mix(in srgb, var(--p-action) 45%, var(--line-strong));
 }
 
-.mewse-input-field:focus {
+.mewse-input-field:focus,
+.mewse-input-field:focus-within {
   border-color: var(--p-action);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-action) 14%, transparent);
 }
@@ -1078,11 +1079,23 @@ html[data-theme='theater'] .mewse-book-cover::after {
 .mewse-assistant-shell {
   container-type: inline-size;
   container-name: assistant;
+  --assistant-pad-x: 1rem;
 }
 
 .mewse-assistant-pad {
-  padding-left: 1rem;
-  padding-right: 1rem;
+  padding-left: var(--assistant-pad-x);
+  padding-right: var(--assistant-pad-x);
+}
+
+.mewse-assistant-scroll {
+  scrollbar-gutter: stable;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .mewse-assistant-scroll {
+    overflow-y: scroll;
+    padding-right: calc(var(--assistant-pad-x) - 6px);
+  }
 }
 
 .mewse-assistant-form-grid {
@@ -1103,8 +1116,7 @@ html[data-theme='theater'] .mewse-book-cover::after {
     display: none;
   }
   .mewse-assistant-pad {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
+    --assistant-pad-x: 0.75rem;
   }
   .mewse-assistant-form-grid,
   .mewse-semantic-grid {

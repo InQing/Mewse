@@ -434,7 +434,7 @@ export function SemanticTab() {
       </div>
 
       {/* 结果展示区 */}
-      <div className="mewse-assistant-pad min-h-0 flex-1 overflow-y-auto py-3.5">
+      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto py-3.5">
         {errorMsg ? (
           <div
             role="alert"

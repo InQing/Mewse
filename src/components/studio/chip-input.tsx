@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { cn } from '@/lib/utils';
 
@@ -11,15 +11,22 @@ export function ChipInput({
   placeholder,
   onChange,
   tone = 'accent',
+  size = 'compact',
+  inputId,
   ariaLabel,
+  className,
 }: {
   items: string[];
   placeholder: string;
   onChange: (next: string[]) => void;
   tone?: 'accent' | 'neutral';
+  size?: 'compact' | 'md';
+  inputId?: string;
   ariaLabel?: string;
+  className?: string;
 }) {
   const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const commitDraft = () => {
     const val = draft.trim().replace(/[,，]$/, '').trim();
@@ -30,7 +37,19 @@ export function ChipInput({
   };
 
   return (
-    <div className="flex min-h-[30px] flex-wrap items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 py-1 focus-within:border-[var(--p-action)]">
+    <div
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('button')) {
+          inputRef.current?.focus();
+        }
+      }}
+      className={cn(
+        size === 'md'
+          ? 'mewse-input-field flex min-h-[42px] w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 py-1.5 transition-[border-color,box-shadow] duration-150'
+          : 'flex min-h-[30px] flex-wrap items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 py-1 focus-within:border-[var(--p-action)]',
+        className,
+      )}
+    >
       {items.map((item, idx) => (
         <span
           key={`${item}-${idx}`}
@@ -53,6 +72,8 @@ export function ChipInput({
         </span>
       ))}
       <input
+        ref={inputRef}
+        id={inputId}
         type="text"
         aria-label={ariaLabel ?? placeholder}
         value={draft}
@@ -68,7 +89,10 @@ export function ChipInput({
           }
         }}
         onBlur={commitDraft}
-        className="min-w-[84px] flex-1 border-0 bg-transparent text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
+        className={cn(
+          'min-w-[84px] flex-1 border-0 bg-transparent text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none',
+          size === 'md' ? 'text-[13px]' : 'text-[12.5px]',
+        )}
       />
     </div>
   );
