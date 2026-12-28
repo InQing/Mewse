@@ -452,6 +452,7 @@ export function WorldTab() {
             <StudioOccurrenceSection name={activeEntry.name} aliases={activeEntry.aliases} />
 
             <MarkdownEditor
+              key={activeEntry.id}
               title="正文描述"
               value={activeEntry.body}
               placeholder="支持 Markdown 自由书写..."

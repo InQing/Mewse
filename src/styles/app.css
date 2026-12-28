@@ -742,71 +742,169 @@ html[data-theme='theater'] .mewse-book-cover::after {
   color: var(--danger);
 }
 
-/* 轻量 Markdown 预览排版 */
-.mewse-md-preview h1,
-.mewse-md-preview h2,
-.mewse-md-preview h3 {
+/* 设定台实时 Markdown 所见即所得编辑排版 */
+.mewse-md-editor {
+  transition: border-color 140ms var(--ease), box-shadow 140ms var(--ease);
+}
+
+.mewse-md-editor:focus-within {
+  border-color: var(--p-action);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-action) 12%, transparent);
+}
+
+.mewse-md-editor .ProseMirror {
+  min-height: 100%;
+  outline: none;
+  word-break: break-word;
+}
+
+.mewse-md-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.mewse-md-editor .ProseMirror h1,
+.mewse-md-editor .ProseMirror h2,
+.mewse-md-editor .ProseMirror h3 {
   font-family: var(--font-serif);
   font-weight: 600;
   color: var(--ink);
-  margin: 0.9em 0 0.45em;
+  margin: 0.85em 0 0.4em;
+  line-height: 1.4;
 }
 
-.mewse-md-preview h1:first-child,
-.mewse-md-preview h2:first-child,
-.mewse-md-preview h3:first-child {
+.mewse-md-editor .ProseMirror h1:first-child,
+.mewse-md-editor .ProseMirror h2:first-child,
+.mewse-md-editor .ProseMirror h3:first-child {
   margin-top: 0;
 }
 
-.mewse-md-preview h1 {
+.mewse-md-editor .ProseMirror h1 {
   font-size: 17px;
 }
 
-.mewse-md-preview h2 {
+.mewse-md-editor .ProseMirror h2 {
   font-size: 15px;
 }
 
-.mewse-md-preview h3 {
+.mewse-md-editor .ProseMirror h3 {
   font-size: 14px;
 }
 
-.mewse-md-preview p {
-  margin: 0 0 0.65em;
+.mewse-md-editor .ProseMirror p {
+  margin: 0 0 0.55em;
 }
 
-.mewse-md-preview p:last-child {
+.mewse-md-editor .ProseMirror p:last-child {
   margin-bottom: 0;
 }
 
-.mewse-md-preview blockquote {
-  margin: 0.6em 0;
-  padding: 0.4em 0.8em;
+.mewse-md-editor .ProseMirror blockquote {
+  margin: 0.55em 0;
+  padding: 0.35em 0.8em;
   border-left: 2.5px solid var(--p-action);
   background: color-mix(in srgb, var(--hover) 60%, transparent);
   color: var(--muted);
+  border-radius: 0 4px 4px 0;
 }
 
-.mewse-md-preview ul,
-.mewse-md-preview ol {
-  margin: 0.45em 0 0.7em;
+.mewse-md-editor .ProseMirror ul {
+  margin: 0.4em 0 0.6em;
   padding-left: 1.4em;
+  list-style: disc;
 }
 
-.mewse-md-preview code {
+.mewse-md-editor .ProseMirror ol {
+  margin: 0.4em 0 0.6em;
+  padding-left: 1.4em;
+  list-style: decimal;
+}
+
+.mewse-md-editor .ProseMirror li > p {
+  margin: 0 0 0.15em;
+}
+
+.mewse-md-editor .ProseMirror li > p:last-child {
+  margin-bottom: 0;
+}
+
+.mewse-md-editor .ProseMirror ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.45em 0 0.65em;
+}
+
+.mewse-md-editor .ProseMirror ul[data-type='taskList'] ul[data-type='taskList'] {
+  padding-left: 1.4em;
+  margin: 0.25em 0;
+}
+
+.mewse-md-editor .ProseMirror li[data-type='taskItem'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  margin: 0.2em 0;
+}
+
+.mewse-md-editor .ProseMirror li[data-type='taskItem'] > label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.24em;
+  user-select: none;
+}
+
+.mewse-md-editor .ProseMirror li[data-type='taskItem'] > label input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--p-action);
+  cursor: pointer;
+}
+
+.mewse-md-editor .ProseMirror li[data-type='taskItem'] > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mewse-md-editor .ProseMirror li[data-type='taskItem'][data-checked='true'] > div {
+  color: var(--muted);
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+.mewse-md-editor .ProseMirror s,
+.mewse-md-editor .ProseMirror del {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.mewse-md-editor .ProseMirror code {
   padding: 0.1em 0.35em;
   border-radius: 4px;
   background: var(--hover);
+  font-family: var(--font-mono);
   font-size: 0.9em;
 }
 
-.mewse-md-preview hr {
+.mewse-md-editor .ProseMirror hr {
   border: 0;
-  border-top: 1px solid var(--line);
-  margin: 0.8em 0;
+  border-top: 1px solid var(--line-strong);
+  margin: 0.85em 0;
+  transition: border-color 140ms var(--ease);
 }
 
-.mewse-md-empty {
-  color: var(--muted);
+.mewse-md-editor .ProseMirror hr.ProseMirror-selectednode {
+  border-top-color: var(--p-action);
+  border-top-width: 2px;
+}
+
+.mewse-md-editor .ProseMirror strong {
+  font-weight: 600;
 }
 
 /* 设定台 VS Code 风格拖拽停靠热区预览与跟随浮卡 */

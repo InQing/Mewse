@@ -477,6 +477,7 @@ export function CharacterTab() {
                 <StudioOccurrenceSection name={activeChar.name} aliases={activeChar.aliases} />
 
                 <MarkdownEditor
+                  key={activeChar.id}
                   title="人物详情笔记"
                   value={activeChar.notes}
                   placeholder="支持 Markdown 自由书写..."
