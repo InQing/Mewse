@@ -128,7 +128,7 @@ export function AnnotationsTab() {
       <div
         role="tablist"
         aria-label="批注范围"
-        className="grid grid-cols-2 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] p-0.5"
+        className="mewse-apple-seg-track grid grid-cols-2 gap-0.5"
       >
         <button
           type="button"
@@ -136,12 +136,7 @@ export function AnnotationsTab() {
           aria-selected={annScope === 'chapter'}
           data-ann-scope="chapter"
           onClick={() => setAnnScope('chapter')}
-          className={cn(
-            'h-7 rounded-[4px] text-[12px] transition-colors',
-            annScope === 'chapter'
-              ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-xs'
-              : 'text-[var(--muted)] hover:text-[var(--ink)]',
-          )}
+          className="mewse-apple-seg-btn h-[27px] text-[12px]"
         >
           本章
         </button>
@@ -151,12 +146,7 @@ export function AnnotationsTab() {
           aria-selected={annScope === 'todo'}
           data-ann-scope="todo"
           onClick={() => setAnnScope('todo')}
-          className={cn(
-            'h-7 rounded-[4px] text-[12px] transition-colors',
-            annScope === 'todo'
-              ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-xs'
-              : 'text-[var(--muted)] hover:text-[var(--ink)]',
-          )}
+          className="mewse-apple-seg-btn h-[27px] text-[12px]"
         >
           全书待办 ({todoCount})
         </button>
@@ -214,7 +204,7 @@ export function AnnotationsTab() {
                 key={ann.id}
                 data-ann-card={ann.id}
                 className={cn(
-                  'rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 transition-colors hover:border-[var(--line-strong)]',
+                  'mewse-apple-card mewse-apple-card-interactive px-3.5 py-3',
                   ann.resolved && 'opacity-70',
                 )}
               >
@@ -359,13 +349,9 @@ function FilterPill({
   return (
     <button
       type="button"
+      data-active={active}
       onClick={onClick}
-      className={cn(
-        'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
-        active
-          ? 'border-[var(--p-action)] bg-[var(--tag-bg)] font-medium text-[var(--tag-ink)]'
-          : 'border-[var(--line)] bg-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-      )}
+      className="mewse-apple-chip px-2.5 py-1 text-[11.5px]"
     >
       {label}
     </button>

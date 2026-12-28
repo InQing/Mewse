@@ -30,6 +30,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '@/components/ui/modal';
+import { Switch } from '@/components/ui/segmented';
 import { cn } from '@/lib/utils';
 import { toast } from '@/stores';
 import { EMPTY_LLM_PROFILES, useLlmStore } from '@/stores/llm';
@@ -432,37 +433,37 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
           e.preventDefault();
           document.getElementById('llm-name')?.focus();
         }}
-        className="flex h-[min(640px,calc(100dvh-56px))] max-w-[820px] flex-col overflow-hidden p-0"
+        className="flex h-[min(640px,calc(100dvh-56px))] max-w-[820px] flex-col overflow-hidden bg-[var(--bg)] p-0"
       >
-        <ModalHeader className="m-0 flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6 pr-12">
-          <ModalTitle className="text-[18px]">AI 模型设置</ModalTitle>
+        <ModalHeader className="mewse-apple-topbar m-0 flex h-[52px] shrink-0 items-center justify-between px-5 pr-12">
+          <ModalTitle className="text-[16.5px]">AI 模型设置</ModalTitle>
         </ModalHeader>
 
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {/* 左栏：档案列表 + 网络代理 */}
-          <aside className="flex shrink-0 flex-col border-b border-[var(--line)] bg-[var(--sidebar)] sm:w-[220px] sm:border-b-0 sm:border-r">
-            <div className="flex items-center justify-between px-3 py-2.5">
+          <aside className="mewse-apple-sidebar flex shrink-0 flex-col border-b border-[var(--hairline)] sm:w-[224px] sm:border-b-0">
+            <div className="flex items-center justify-between px-3.5 pb-2 pt-3">
               <span className="text-[11.5px] font-medium tracking-wide text-[var(--muted)]">
                 模型档案
               </span>
               <button
                 type="button"
                 onClick={startNewProfile}
-                className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-[var(--p-action)] transition-colors hover:bg-[var(--hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
+                className="flex items-center gap-1 rounded-[7px] px-2 py-1 text-[12px] font-medium text-[var(--p-action)] transition-colors hover:bg-[var(--surface-ctrl)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
               >
                 <Plus className="size-3.5" aria-hidden />
                 新建
               </button>
             </div>
 
-            <div className="flex min-h-0 flex-1 flex-row gap-1 overflow-x-auto px-2 pb-2 sm:flex-col sm:overflow-y-auto sm:overflow-x-hidden">
+            <div className="flex min-h-0 flex-1 flex-row gap-1 overflow-x-auto px-2.5 pb-2.5 sm:flex-col sm:overflow-y-auto sm:overflow-x-hidden">
               {profiles.length === 0 ? (
                 <button
                   type="button"
                   onClick={startNewProfile}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-md border border-dashed border-[var(--line-strong)] px-3 py-2 text-left text-[12.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                    nav.kind === 'profile' && nav.id === 'new' && 'border-[var(--p-action)] text-[var(--ink)]',
+                    'flex w-full items-center gap-2 rounded-[8px] border border-dashed border-[var(--line-strong)] px-3 py-2 text-left text-[12.5px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-ctrl)] hover:text-[var(--ink)]',
+                    nav.kind === 'profile' && nav.id === 'new' && 'border-[var(--p-action)] bg-[var(--card)] text-[var(--ink)]',
                   )}
                 >
                   <Plus className="size-3.5 shrink-0" aria-hidden />
@@ -477,24 +478,20 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                   <button
                     key={p.id}
                     type="button"
+                    data-active={selected}
                     onClick={() => selectProfile(p.id)}
-                    className={cn(
-                      'flex w-auto shrink-0 flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors sm:w-full',
-                      selected
-                        ? 'bg-[var(--active)] text-[var(--ink)]'
-                        : 'text-[var(--ink)] hover:bg-[var(--hover)]',
-                    )}
+                    className="mewse-apple-list-item flex w-auto shrink-0 flex-col gap-0.5 px-3 py-2 text-left sm:w-full"
                   >
                     <span className="flex items-center gap-1.5 text-[13px] font-medium">
                       <span className="truncate">{p.name}</span>
                       {def ? (
-                        <span className="shrink-0 rounded bg-[var(--hover)] px-1 py-0.5 text-[10px] font-normal text-[var(--p-action)]">
+                        <span className="shrink-0 rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--tag-ink)]">
                           默认
                         </span>
                       ) : null}
                     </span>
                     <span className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
-                      <span className="shrink-0 rounded border border-[var(--line)] px-1 text-[10px]">
+                      <span className="shrink-0 rounded-[4px] bg-[var(--surface-ctrl)] px-1 text-[10px]">
                         {PROTOCOL_SHORT[p.protocol]}
                       </span>
                       <span className="truncate font-mono">{p.model}</span>
@@ -504,21 +501,23 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
               })}
 
               {nav.kind === 'profile' && nav.id === 'new' && profiles.length > 0 ? (
-                <div className="rounded-md bg-[var(--active)] px-2.5 py-2 text-[12.5px] font-medium text-[var(--ink)]">
+                <div
+                  data-active="true"
+                  className="mewse-apple-list-item px-3 py-2 text-[12.5px] font-medium text-[var(--ink)]"
+                >
                   新模型档案
                 </div>
               ) : null}
             </div>
 
-            <div className="border-t border-[var(--line)] p-2">
+            <div className="border-t border-[var(--hairline)] p-2.5">
               <button
                 type="button"
+                data-active={nav.kind === 'network'}
                 onClick={openNetworkView}
                 className={cn(
-                  'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-[12.5px] transition-colors',
-                  nav.kind === 'network'
-                    ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                    : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                  'mewse-apple-list-item flex w-full items-center gap-2 px-3 py-2 text-[12.5px]',
+                  nav.kind === 'network' ? 'font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
                 )}
               >
                 <Globe className="size-3.5 shrink-0" aria-hidden />
@@ -528,76 +527,78 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
           </aside>
 
           {/* 右栏：档案表单 或 网络设置 */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--bg)]">
             {nav.kind === 'network' ? (
               <>
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
-                  <div>
-                    <FieldLabel>代理模式</FieldLabel>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          className="flex h-9 w-full items-center justify-between rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-3 text-[13px] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
-                        >
-                          <span>{PROXY_LABELS[proxyMode]}</span>
-                          <ChevronDown className="size-4 text-[var(--muted)]" aria-hidden />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent className="z-[60] w-[220px]" align="start">
-                        {(['system', 'direct', 'manual'] as LlmProxyMode[]).map((mode) => (
-                          <DropdownMenuRadioItem
-                            key={mode}
-                            value={mode}
-                            checked={proxyMode === mode}
-                            onSelect={() => {
-                              setProxyMode(mode);
-                              setNetworkError(null);
-                            }}
-                          >
-                            {PROXY_LABELS[mode]}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-
-                  {proxyMode === 'manual' ? (
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+                  <div className="mewse-apple-card space-y-4 p-4">
                     <div>
-                      <FieldLabel htmlFor="llm-proxy-url">代理地址</FieldLabel>
+                      <FieldLabel>代理模式</FieldLabel>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="mewse-apple-search flex h-9 w-full items-center justify-between px-3 text-[13px] text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
+                          >
+                            <span>{PROXY_LABELS[proxyMode]}</span>
+                            <ChevronDown className="size-4 text-[var(--muted)]" aria-hidden />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent className="z-[60] w-[220px]" align="start">
+                          {(['system', 'direct', 'manual'] as LlmProxyMode[]).map((mode) => (
+                            <DropdownMenuRadioItem
+                              key={mode}
+                              value={mode}
+                              checked={proxyMode === mode}
+                              onSelect={() => {
+                                setProxyMode(mode);
+                                setNetworkError(null);
+                              }}
+                            >
+                              {PROXY_LABELS[mode]}
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    {proxyMode === 'manual' ? (
+                      <div>
+                        <FieldLabel htmlFor="llm-proxy-url">代理地址</FieldLabel>
+                        <Input
+                          id="llm-proxy-url"
+                          value={proxyUrl}
+                          placeholder="http://127.0.0.1:7890"
+                          className="font-mono text-[12.5px]"
+                          onChange={(e) => {
+                            setProxyUrl(e.target.value);
+                            setNetworkError(null);
+                          }}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div>
+                      <FieldLabel htmlFor="llm-timeout">超时时间（秒）</FieldLabel>
                       <Input
-                        id="llm-proxy-url"
-                        value={proxyUrl}
-                        placeholder="http://127.0.0.1:7890"
-                        className="font-mono text-[12.5px]"
+                        id="llm-timeout"
+                        type="number"
+                        min={15}
+                        max={300}
+                        value={timeoutSecs}
+                        placeholder="120"
                         onChange={(e) => {
-                          setProxyUrl(e.target.value);
+                          setTimeoutSecs(e.target.value);
                           setNetworkError(null);
                         }}
                       />
                     </div>
-                  ) : null}
-
-                  <div>
-                    <FieldLabel htmlFor="llm-timeout">超时时间（秒）</FieldLabel>
-                    <Input
-                      id="llm-timeout"
-                      type="number"
-                      min={15}
-                      max={300}
-                      value={timeoutSecs}
-                      placeholder="120"
-                      onChange={(e) => {
-                        setTimeoutSecs(e.target.value);
-                        setNetworkError(null);
-                      }}
-                    />
                   </div>
 
                   {networkError ? <InlineError message={networkError} /> : null}
                 </div>
 
-                <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[var(--line)] px-6 py-3.5">
+                <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--hairline)] bg-[var(--topbar)] px-5 py-3">
                   <Button variant="secondary" size="sm" onClick={onClose}>
                     关闭
                   </Button>
@@ -614,166 +615,168 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
               </>
             ) : (
               <>
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                   {/* 常用供应商快捷预设 */}
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {PROVIDER_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => applyPreset(preset)}
-                        className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-[11.5px] text-[var(--ink)] transition-colors hover:border-[var(--p-action)] hover:bg-[var(--hover)]"
+                        className="mewse-apple-chip bg-[var(--card)] px-2.5 py-1 text-[11.5px] text-[var(--ink)] shadow-[0_0_0_0.5px_var(--card-ring)] hover:text-[var(--p-action)]"
                       >
                         {preset.label}
                       </button>
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <div>
-                      <FieldLabel htmlFor="llm-name">显示名称</FieldLabel>
-                      <Input
-                        id="llm-name"
-                        value={draft.name}
-                        placeholder="如 DeepSeek"
-                        onChange={(e) => {
-                          setDraft((prev) => ({ ...prev, name: e.target.value }));
-                          setFormError(null);
-                        }}
-                      />
-                    </div>
+                  <div className="mewse-apple-card space-y-3.5 p-4">
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel htmlFor="llm-name">显示名称</FieldLabel>
+                        <Input
+                          id="llm-name"
+                          value={draft.name}
+                          placeholder="如 DeepSeek"
+                          onChange={(e) => {
+                            setDraft((prev) => ({ ...prev, name: e.target.value }));
+                            setFormError(null);
+                          }}
+                        />
+                      </div>
 
-                    <div>
-                      <FieldLabel>接口协议</FieldLabel>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button
-                            type="button"
-                            className="flex h-9 w-full items-center justify-between rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-3 text-[13px] text-[var(--ink)] transition-colors hover:border-[var(--line-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
-                          >
-                            <span>{PROTOCOL_LABELS[draft.protocol]}</span>
-                            <ChevronDown className="size-4 text-[var(--muted)]" aria-hidden />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent className="z-[60] w-[220px]" align="start">
-                          {(
-                            ['openai_chat', 'openai_responses', 'anthropic_messages'] as LlmProtocol[]
-                          ).map((proto) => (
-                            <DropdownMenuRadioItem
-                              key={proto}
-                              value={proto}
-                              checked={draft.protocol === proto}
-                              onSelect={() => {
-                                setDraft((prev) => ({ ...prev, protocol: proto }));
-                                clearTestResult();
-                              }}
+                      <div>
+                        <FieldLabel>接口协议</FieldLabel>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="mewse-apple-search flex h-9 w-full items-center justify-between px-3 text-[13px] text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)]"
                             >
-                              {PROTOCOL_LABELS[proto]}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                              <span>{PROTOCOL_LABELS[draft.protocol]}</span>
+                              <ChevronDown className="size-4 text-[var(--muted)]" aria-hidden />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent className="z-[60] w-[220px]" align="start">
+                            {(
+                              ['openai_chat', 'openai_responses', 'anthropic_messages'] as LlmProtocol[]
+                            ).map((proto) => (
+                              <DropdownMenuRadioItem
+                                key={proto}
+                                value={proto}
+                                checked={draft.protocol === proto}
+                                onSelect={() => {
+                                  setDraft((prev) => ({ ...prev, protocol: proto }));
+                                  clearTestResult();
+                                }}
+                              >
+                                {PROTOCOL_LABELS[proto]}
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <FieldLabel htmlFor="llm-base-url">接口地址（Base URL）</FieldLabel>
-                    <Input
-                      id="llm-base-url"
-                      value={draft.baseUrl}
-                      placeholder="https://api.deepseek.com"
-                      className="font-mono text-[12.5px]"
-                      onChange={(e) => {
-                        setDraft((prev) => ({ ...prev, baseUrl: e.target.value }));
-                        setFormError(null);
-                        clearTestResult();
-                      }}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <div>
-                      <FieldLabel htmlFor="llm-model">模型</FieldLabel>
-                      <LlmModelPicker
-                        id="llm-model"
-                        profileId={activeProfile?.id ?? null}
-                        protocol={draft.protocol}
-                        baseUrl={draft.baseUrl}
-                        useExactEndpoint={draft.useExactEndpoint}
-                        apiKey={draft.apiKey}
-                        clearApiKey={draft.clearApiKey}
-                        customHeaders={draft.customHeaders}
-                        value={draft.model}
-                        onChange={(nextModel) => {
-                          setDraft((prev) => ({ ...prev, model: nextModel }));
+                      <FieldLabel htmlFor="llm-base-url">接口地址（Base URL）</FieldLabel>
+                      <Input
+                        id="llm-base-url"
+                        value={draft.baseUrl}
+                        placeholder="https://api.deepseek.com"
+                        className="font-mono text-[12.5px]"
+                        onChange={(e) => {
+                          setDraft((prev) => ({ ...prev, baseUrl: e.target.value }));
                           setFormError(null);
                           clearTestResult();
                         }}
                       />
                     </div>
 
-                    <div>
-                      <div className="mb-1 flex items-center justify-between">
-                        <FieldLabel htmlFor="llm-api-key" className="mb-0">
-                          API Key
-                        </FieldLabel>
-                        {activeProfile?.hasApiKey && !draft.clearApiKey ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDraft((prev) => ({ ...prev, apiKey: '', clearApiKey: true }))
-                            }
-                            className="text-[11px] text-[var(--danger)] hover:underline"
-                          >
-                            清除密钥
-                          </button>
-                        ) : null}
-                      </div>
-                      <div className="relative">
-                        <Input
-                          id="llm-api-key"
-                          type={showKey ? 'text' : 'password'}
-                          value={draft.apiKey}
-                          autoComplete="off"
-                          placeholder={
-                            activeProfile?.hasApiKey && !draft.clearApiKey
-                              ? `已保存 ${activeProfile.apiKeyMasked}`
-                              : draft.clearApiKey
-                                ? '已标记清除'
-                                : '本地免密可留空'
-                          }
-                          className="pr-9 font-mono text-[12.5px]"
-                          onChange={(e) => {
-                            setDraft((prev) => ({
-                              ...prev,
-                              apiKey: e.target.value,
-                              clearApiKey: e.target.value.trim().length > 0 ? false : prev.clearApiKey,
-                            }));
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                      <div>
+                        <FieldLabel htmlFor="llm-model">模型</FieldLabel>
+                        <LlmModelPicker
+                          id="llm-model"
+                          profileId={activeProfile?.id ?? null}
+                          protocol={draft.protocol}
+                          baseUrl={draft.baseUrl}
+                          useExactEndpoint={draft.useExactEndpoint}
+                          apiKey={draft.apiKey}
+                          clearApiKey={draft.clearApiKey}
+                          customHeaders={draft.customHeaders}
+                          value={draft.model}
+                          onChange={(nextModel) => {
+                            setDraft((prev) => ({ ...prev, model: nextModel }));
+                            setFormError(null);
                             clearTestResult();
                           }}
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowKey((v) => !v)}
-                          aria-label={showKey ? '隐藏密钥' : '显示密钥'}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
-                        >
-                          {showKey ? (
-                            <EyeOff className="size-3.5" aria-hidden />
-                          ) : (
-                            <Eye className="size-3.5" aria-hidden />
-                          )}
-                        </button>
+                      </div>
+
+                      <div>
+                        <div className="mb-1 flex items-center justify-between">
+                          <FieldLabel htmlFor="llm-api-key" className="mb-0">
+                            API Key
+                          </FieldLabel>
+                          {activeProfile?.hasApiKey && !draft.clearApiKey ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft((prev) => ({ ...prev, apiKey: '', clearApiKey: true }))
+                              }
+                              className="text-[11px] text-[var(--danger)] hover:underline"
+                            >
+                              清除密钥
+                            </button>
+                          ) : null}
+                        </div>
+                        <div className="relative">
+                          <Input
+                            id="llm-api-key"
+                            type={showKey ? 'text' : 'password'}
+                            value={draft.apiKey}
+                            autoComplete="off"
+                            placeholder={
+                              activeProfile?.hasApiKey && !draft.clearApiKey
+                                ? `已保存 ${activeProfile.apiKeyMasked}`
+                                : draft.clearApiKey
+                                  ? '已标记清除'
+                                  : '本地免密可留空'
+                            }
+                            className="pr-9 font-mono text-[12.5px]"
+                            onChange={(e) => {
+                              setDraft((prev) => ({
+                                ...prev,
+                                apiKey: e.target.value,
+                                clearApiKey: e.target.value.trim().length > 0 ? false : prev.clearApiKey,
+                              }));
+                              clearTestResult();
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowKey((v) => !v)}
+                            aria-label={showKey ? '隐藏密钥' : '显示密钥'}
+                            className="mewse-apple-icon-btn absolute right-1.5 top-1/2 -translate-y-1/2 p-1"
+                          >
+                            {showKey ? (
+                              <EyeOff className="size-3.5" aria-hidden />
+                            ) : (
+                              <Eye className="size-3.5" aria-hidden />
+                            )}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
 
                   {/* 折叠高级参数区 */}
-                  <div className="rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)]">
+                  <div className="mewse-apple-card overflow-hidden">
                     <button
                       type="button"
                       onClick={() => setAdvancedOpen((v) => !v)}
-                      className="flex w-full items-center justify-between px-3 py-2 text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--hover)]"
+                      className="flex w-full items-center justify-between px-4 py-3 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-ctrl)]"
                     >
                       <span>高级参数</span>
                       {advancedOpen ? (
@@ -784,21 +787,19 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                     </button>
 
                     {advancedOpen ? (
-                      <div className="space-y-3 border-t border-[var(--line)] px-3.5 py-3">
-                        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--ink)]">
-                          <input
-                            type="checkbox"
+                      <div className="space-y-3.5 border-t border-[var(--hairline)] px-4 py-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[12.5px] text-[var(--ink)]">
+                            原样使用完整端点 URL（不自动补全路径）
+                          </span>
+                          <Switch
+                            aria-label="原样使用完整端点 URL"
                             checked={draft.useExactEndpoint}
-                            onChange={(e) =>
-                              setDraft((prev) => ({
-                                ...prev,
-                                useExactEndpoint: e.target.checked,
-                              }))
+                            onCheckedChange={(checked) =>
+                              setDraft((prev) => ({ ...prev, useExactEndpoint: checked }))
                             }
-                            className="size-3.5 accent-[var(--p-action)]"
                           />
-                          <span>原样使用完整端点 URL（不自动补全路径）</span>
-                        </label>
+                        </div>
 
                         <div className="grid grid-cols-2 gap-3">
                           <div>
@@ -864,7 +865,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                                 type="button"
                                 aria-label="移除请求头"
                                 onClick={() => removeHeaderRow(index)}
-                                className="flex size-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                                className="mewse-apple-icon-btn flex size-8 shrink-0 items-center justify-center hover:text-[var(--danger)]"
                               >
                                 <X className="size-3.5" aria-hidden />
                               </button>
@@ -880,14 +881,14 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                     <div
                       role="status"
                       className={cn(
-                        'flex items-start gap-2 rounded-md border px-3 py-2 text-[12px] leading-relaxed',
+                        'flex items-start gap-2 rounded-[10px] px-3.5 py-2.5 text-[12px] leading-relaxed',
                         lastTestResult.ok
-                          ? 'border-[var(--line-strong)] bg-[var(--hover)] text-[var(--ink)]'
-                          : 'mewse-danger-box text-[var(--danger)]',
+                          ? 'mewse-apple-card text-[var(--ink)]'
+                          : 'mewse-danger-box border text-[var(--danger)]',
                       )}
                     >
                       {lastTestResult.ok ? (
-                        <Check className="mt-0.5 size-4 shrink-0 text-[var(--p-action)]" aria-hidden />
+                        <Check className="mt-0.5 size-4 shrink-0 text-[var(--sync-ok)]" aria-hidden />
                       ) : (
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
                       )}
@@ -909,7 +910,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                   {formError ? <InlineError message={formError} /> : null}
 
                   {confirmDelete && activeProfile ? (
-                    <div className="mewse-danger-box flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-[12px]">
+                    <div className="mewse-danger-box flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-[12px]">
                       <span className="text-[var(--danger)]">
                         确认删除档案「{activeProfile.name}」？此操作不可撤销。
                       </span>
@@ -934,7 +935,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                   ) : null}
                 </div>
 
-                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] px-6 py-3.5">
+                <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] bg-[var(--topbar)] px-5 py-3">
                   <div className="flex items-center gap-2">
                     {activeProfile ? (
                       <>

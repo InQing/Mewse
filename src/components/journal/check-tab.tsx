@@ -110,7 +110,7 @@ export function CheckTab() {
       <div
         role="tablist"
         aria-label="体检范围"
-        className="inline-flex w-fit items-center gap-0.5 rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
+        className="mewse-apple-seg-track inline-flex w-fit items-center gap-0.5"
       >
         {(
           [
@@ -125,12 +125,7 @@ export function CheckTab() {
             aria-selected={checkScope === item.id}
             data-check-scope={item.id}
             onClick={() => setCheckScope(item.id)}
-            className={cn(
-              'h-6 rounded-[3px] px-2.5 text-[12px] transition-colors',
-              checkScope === item.id
-                ? 'bg-[var(--paper)] font-medium text-[var(--ink)] shadow-xs'
-                : 'text-[var(--muted)] hover:text-[var(--ink)]',
-            )}
+            className="mewse-apple-seg-btn h-[26px] px-3 text-[12px]"
           >
             {item.label}
             {item.id === 'book' && scopeDocCount > 0 ? ` ${scopeDocCount} 章` : ''}
@@ -151,7 +146,7 @@ export function CheckTab() {
       </div>
 
       {/* 近期章节字数波动 */}
-      <section className="rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--paper)] p-3">
+      <section className="mewse-apple-card p-3.5">
         <h3 className="mb-2 text-[12px] font-medium text-[var(--muted)]">近期章节字数波动</h3>
         {trendPoints.length > 0 ? (
           <div className="flex gap-1" data-check-trend>
@@ -202,7 +197,7 @@ export function CheckTab() {
 
       {/* 超长段落定位 */}
       {metrics && metrics.longParagraphs.length > 0 ? (
-        <section className="rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--paper)] p-3">
+        <section className="mewse-apple-card p-3.5">
           <h3 className="mb-2 text-[12px] font-medium text-[var(--muted)]">
             超长段落定位（≥100字）
           </h3>
@@ -212,12 +207,12 @@ export function CheckTab() {
                 key={`${item.paragraphIndex}-${item.length}`}
                 type="button"
                 onClick={() => void jumpToLongParagraph(item.paragraphIndex)}
-                className="flex w-full items-center gap-2 rounded-[var(--r-sm)] px-1.5 py-1 text-left transition-colors hover:bg-[var(--hover)]"
+                className="flex w-full items-center gap-2 rounded-[7px] px-2 py-1.5 text-left transition-colors hover:bg-[var(--surface-ctrl)]"
               >
                 <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--ink)]">
                   {item.preview}…
                 </span>
-                <span className="shrink-0 text-[11px] text-[var(--muted)]">{item.length}字</span>
+                <span className="shrink-0 font-mono text-[11px] text-[var(--muted)]">{item.length}字</span>
                 <ChevronRight className="size-3 shrink-0 text-[var(--muted)]/70" aria-hidden />
               </button>
             ))}
@@ -226,7 +221,7 @@ export function CheckTab() {
       ) : null}
 
       {/* 个人高频用词 */}
-      <section className="rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--paper)] p-3">
+      <section className="mewse-apple-card p-3.5">
         <h3 className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-[var(--muted)]">
           <Activity className="size-3.5" aria-hidden />
           <span>个人高频用词（已排除专名）</span>
@@ -329,7 +324,7 @@ function MetricCard({ value, label }: { value: string; label: string }) {
   return (
     <div
       data-check-metric
-      className="flex flex-col items-center gap-0.5 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--paper)] py-2"
+      className="mewse-apple-card flex flex-col items-center gap-0.5 py-2.5"
     >
       <span className="font-serif text-[17px] font-semibold leading-none text-[var(--ink)]">
         {value}

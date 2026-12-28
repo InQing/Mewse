@@ -61,7 +61,7 @@ export function JournalPanel({
       data-journal-panel="true"
       data-journal-mode={standalone ? 'floating' : prefs.mode}
       className={cn(
-        'mewse-journal-shell flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)] transition-opacity duration-150',
+        'mewse-journal-shell flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)] transition-opacity duration-150',
         dragging && 'opacity-45',
       )}
     >
@@ -80,51 +80,44 @@ export function JournalPanel({
             void toggleMaximize();
           }
         }}
-        className="group/journal-header flex h-11 shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--topbar)] px-3 active:cursor-grabbing"
+        className="mewse-apple-topbar group/journal-header flex h-12 shrink-0 cursor-grab select-none items-center justify-between gap-2 px-3.5 active:cursor-grabbing"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div
-            title="按住拖动可停靠分屏或弹出悬浮窗"
-            className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]"
-          >
-            <GripVertical
-              className="size-3.5 shrink-0 text-[var(--muted)]/55 transition-colors group-hover/journal-header:text-[var(--muted)]"
-              aria-hidden
-            />
-            <NotebookPen className="size-4 text-[var(--p-action)]" aria-hidden />
-            <span className="mewse-journal-brand-text">手账</span>
-          </div>
-
-          <nav
-            role="tablist"
-            aria-label="手账页签"
-            className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
-          >
-            {JOURNAL_TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = prefs.activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-journal-tab={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    'mewse-journal-tab flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px] transition-colors',
-                    active
-                      ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                  )}
-                >
-                  <Icon className="mewse-journal-tab-icon size-3.5 shrink-0" aria-hidden />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+        <div
+          title="按住拖动可停靠分屏或弹出悬浮窗"
+          className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]"
+        >
+          <GripVertical
+            className="-ml-1 size-3.5 shrink-0 text-[var(--muted)] opacity-0 transition-opacity group-hover/journal-header:opacity-60"
+            aria-hidden
+          />
+          <NotebookPen className="size-4 text-[var(--p-action)]" aria-hidden />
+          <span className="mewse-journal-brand-text">手账</span>
         </div>
+
+        <nav
+          role="tablist"
+          aria-label="手账页签"
+          className="mewse-apple-seg-track flex min-w-0 items-center gap-0.5 overflow-x-auto"
+        >
+          {JOURNAL_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = prefs.activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-journal-tab={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className="mewse-journal-tab mewse-apple-seg-btn flex h-[27px] shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[12.5px]"
+              >
+                <Icon className="mewse-journal-tab-icon size-3.5 shrink-0 opacity-85" aria-hidden />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
         <div className="flex shrink-0 items-center gap-1">
           {isFloating ? (
@@ -134,12 +127,7 @@ export function JournalPanel({
               title={prefs.pinned ? '取消窗口置顶' : '窗口置顶'}
               aria-label="窗口置顶"
               onClick={() => void togglePin()}
-              className={cn(
-                'flex size-7 items-center justify-center rounded-[var(--r-sm)] transition-colors',
-                prefs.pinned
-                  ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
-                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-              )}
+              className="mewse-apple-icon-btn flex size-7 items-center justify-center"
             >
               <Pin className="size-3.5" aria-hidden />
             </button>
@@ -153,7 +141,7 @@ export function JournalPanel({
             }}
             title="收起手账"
             aria-label="收起手账"
-            className="flex size-7 shrink-0 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            className="mewse-apple-icon-btn flex size-7 shrink-0 items-center justify-center"
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -165,7 +153,7 @@ export function JournalPanel({
           正在载入手账…
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col bg-[var(--sidebar)] p-3" role="tabpanel">
+        <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg)] p-3.5" role="tabpanel">
           {prefs.activeTab === 'annotations' ? (
             <AnnotationsTab />
           ) : prefs.activeTab === 'foreshadows' ? (

@@ -208,53 +208,11 @@ export function PocketTab() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[var(--paper)]">
-      {/* 分类胶囊 + 检索工具条 */}
-      <div className="mewse-assistant-pad shrink-0 space-y-2.5 border-b border-[var(--line)] bg-[var(--sidebar)]/55 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div
-            role="tablist"
-            aria-label="锦囊妙计分类"
-            className="flex flex-wrap items-center gap-1"
-          >
-            {FILTER_OPTIONS.map((opt) => {
-              const active = activeCategory === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  data-pocket-cat={opt.value}
-                  onClick={() => setPocketCategory(opt.value)}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] border px-2.5 text-[12px] transition-colors',
-                    active
-                      ? 'border-[var(--line-strong)] bg-[var(--card)] font-medium text-[var(--ink)] shadow-xs'
-                      : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                  )}
-                >
-                  <span>{opt.label}</span>
-                  <span className="text-[11px] opacity-70">{counts[opt.value]}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <Button
-            variant="primary"
-            size="sm"
-            data-pocket-add="true"
-            onClick={openCreateForm}
-            className="h-7 px-2.5 text-[12px]"
-          >
-            <Plus className="size-3.5" aria-hidden />
-            新建素材
-          </Button>
-        </div>
-
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg)]">
+      {/* 轻盈一体工具行：融入微沉底面，告别双层工具栏套娃 */}
+      <div className="mewse-assistant-pad shrink-0 space-y-2.5 pb-2.5 pt-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 focus-within:border-[var(--p-action)]">
+          <div className="mewse-apple-search flex h-[34px] min-w-0 flex-1 items-center gap-2 px-3">
             <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
             <input
               type="search"
@@ -263,7 +221,7 @@ export function PocketTab() {
               placeholder="搜索内容、来源备注或标签…"
               aria-label="搜索锦囊妙计"
               autoComplete="off"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
+              className="min-w-0 flex-1 border-0 bg-transparent text-[13px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
             />
           </div>
 
@@ -274,10 +232,10 @@ export function PocketTab() {
                   type="button"
                   aria-label="按标签筛选"
                   className={cn(
-                    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12px] transition-colors hover:bg-[var(--hover)]',
+                    'mewse-apple-chip inline-flex h-[34px] shrink-0 items-center gap-1.5 px-2.5 text-[12px]',
                     effectiveTagFilter !== 'all'
-                      ? 'border-[var(--p-action)] text-[var(--p-action)]'
-                      : 'text-[var(--muted)]',
+                      ? 'bg-[var(--tag-bg)] font-medium text-[var(--tag-ink)]'
+                      : 'bg-[var(--surface-ctrl)] text-[var(--muted)] hover:text-[var(--ink)]',
                   )}
                 >
                   <Tag className="size-3.5" aria-hidden />
@@ -313,13 +271,48 @@ export function PocketTab() {
               </DropdownMenuContent>
             </DropdownMenu>
           ) : null}
+
+          <Button
+            variant="primary"
+            size="sm"
+            data-pocket-add="true"
+            onClick={openCreateForm}
+            className="h-[34px] shrink-0 rounded-[8px] px-3 text-[12.5px]"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            新建素材
+          </Button>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="锦囊妙计分类"
+          className="flex flex-wrap items-center gap-1"
+        >
+          {FILTER_OPTIONS.map((opt) => {
+            const active = activeCategory === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-pocket-cat={opt.value}
+                onClick={() => setPocketCategory(opt.value)}
+                className="mewse-apple-chip inline-flex h-7 items-center gap-1 px-2.5 text-[12px]"
+              >
+                <span>{opt.label}</span>
+                <span className="font-mono text-[11px] opacity-60">{counts[opt.value]}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* 内容区：表单 + 素材卡片列表 */}
-      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto py-3">
+      {/* 内容区：表单 + 亮面圆角素材卡片列表 */}
+      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto pb-5 pt-1">
         {formOpen ? (
-          <div className="mb-3 rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-3.5 shadow-[var(--shadow-card)]">
+          <div className="mewse-apple-card mb-3 p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
               <span className="text-[13px] font-medium text-[var(--ink)]">
                 {editingEntry ? '编辑素材' : '收录新素材'}
@@ -328,7 +321,7 @@ export function PocketTab() {
                 type="button"
                 onClick={closeForm}
                 aria-label="取消编辑"
-                className="flex size-6 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                className="mewse-apple-icon-btn flex size-6 items-center justify-center"
               >
                 <X className="size-3.5" aria-hidden />
               </button>
@@ -436,19 +429,24 @@ export function PocketTab() {
                   }}
                   data-pocket-id={item.id}
                   className={cn(
-                    'group rounded-[var(--r-md)] border bg-[var(--card)] px-3.5 py-3 transition-colors',
-                    highlighted
-                      ? 'border-[var(--p-action)] ring-1 ring-[var(--p-action)]'
-                      : 'border-[var(--line)] hover:border-[var(--line-strong)]',
+                    'mewse-apple-card group px-4 py-3.5',
+                    highlighted ? 'mewse-apple-card-highlight' : 'mewse-apple-card-interactive',
                   )}
                 >
-                  <p className="m-0 whitespace-pre-wrap break-words text-[13.5px] leading-relaxed text-[var(--ink)]">
+                  <p
+                    className={cn(
+                      'm-0 whitespace-pre-wrap break-words leading-[1.75] text-[var(--ink)]',
+                      item.category === 'sentence' || item.category === 'paragraph'
+                        ? 'font-serif text-[14.5px]'
+                        : 'text-[13.5px]',
+                    )}
+                  >
                     {item.content}
                   </p>
 
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] pt-2.5">
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
+                      <span className="rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
                         {POCKET_CATEGORY_LABELS[item.category]}
                       </span>
                       {item.tags.map((tag) => (
@@ -456,7 +454,7 @@ export function PocketTab() {
                           key={tag}
                           type="button"
                           onClick={() => setTagFilter(tag)}
-                          className="rounded bg-[var(--hover)] px-1.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+                          className="rounded-[5px] bg-[var(--surface-ctrl)] px-1.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--surface-ctrl-hover)] hover:text-[var(--ink)]"
                         >
                           #{tag}
                         </button>
@@ -468,13 +466,13 @@ export function PocketTab() {
                       ) : null}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1 opacity-80 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                    <div className="flex shrink-0 items-center gap-0.5 opacity-65 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                       <button
                         type="button"
                         onClick={() => void handleCopy(item)}
                         aria-label="复制内容"
                         title="复制纯文本内容"
-                        className="inline-flex h-6 items-center gap-1 rounded px-2 text-[11.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                        className="mewse-apple-icon-btn inline-flex h-[26px] items-center gap-1 px-2 text-[11.5px]"
                       >
                         {copied ? (
                           <>
@@ -494,7 +492,7 @@ export function PocketTab() {
                         onClick={() => openEditForm(item)}
                         aria-label="编辑素材"
                         title="编辑"
-                        className="inline-flex size-6 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                        className="mewse-apple-icon-btn inline-flex size-[26px] items-center justify-center"
                       >
                         <Edit3 className="size-3" aria-hidden />
                       </button>
@@ -504,7 +502,7 @@ export function PocketTab() {
                         onClick={() => openConfirm({ kind: 'pocket', entry: item })}
                         aria-label="删除素材"
                         title="删除"
-                        className="inline-flex size-6 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                        className="mewse-apple-icon-btn inline-flex size-[26px] items-center justify-center hover:text-[var(--danger)]"
                       >
                         <Trash2 className="size-3" aria-hidden />
                       </button>

@@ -141,7 +141,7 @@ export function MusePanel({
       data-muse-panel="true"
       data-muse-mode={standalone ? 'floating' : prefs.mode}
       className={cn(
-        'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)] transition-opacity duration-150',
+        'flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)] transition-opacity duration-150',
         dragging && 'opacity-45',
       )}
     >
@@ -164,11 +164,11 @@ export function MusePanel({
             void toggleMaximize();
           }
         }}
-        className="group/muse-header flex h-11 shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--topbar)] px-3 active:cursor-grabbing"
+        className="mewse-apple-topbar group/muse-header flex h-12 shrink-0 cursor-grab select-none items-center justify-between gap-2 px-3.5 active:cursor-grabbing"
       >
         <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]">
           <GripVertical
-            className="size-3.5 shrink-0 text-[var(--muted)]/55 transition-colors group-hover/muse-header:text-[var(--muted)]"
+            className="-ml-1 size-3.5 shrink-0 text-[var(--muted)] opacity-0 transition-opacity group-hover/muse-header:opacity-60"
             aria-hidden
           />
           <Sparkles className="size-4 shrink-0 text-[var(--p-action)]" aria-hidden />
@@ -180,7 +180,7 @@ export function MusePanel({
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex h-7 max-w-[140px] items-center gap-1 rounded-md px-2 text-[11.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                className="mewse-apple-icon-btn flex h-7 max-w-[140px] items-center gap-1 bg-[var(--surface-ctrl)] px-2.5 text-[11.5px]"
                 title={activeProfile ? `${activeProfile.name}（${activeProfile.model}）` : '选择模型'}
               >
                 <span className="truncate">
@@ -219,7 +219,7 @@ export function MusePanel({
               onClick={clearConversation}
               title="新对话"
               aria-label="新对话"
-              className="flex size-7 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="mewse-apple-icon-btn flex size-7 items-center justify-center"
             >
               <SquarePen className="size-3.5" aria-hidden />
             </button>
@@ -232,12 +232,7 @@ export function MusePanel({
               title={prefs.pinned ? '取消置顶' : '窗口置顶'}
               aria-label={prefs.pinned ? '取消置顶' : '窗口置顶'}
               aria-pressed={prefs.pinned}
-              className={cn(
-                'flex size-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--hover)]',
-                prefs.pinned
-                  ? 'bg-[var(--active)] text-[var(--p-action)]'
-                  : 'text-[var(--muted)] hover:text-[var(--ink)]',
-              )}
+              className="mewse-apple-icon-btn flex size-7 items-center justify-center"
             >
               <Pin className="size-3.5" aria-hidden />
             </button>
@@ -251,7 +246,7 @@ export function MusePanel({
             }}
             title="关闭"
             aria-label="关闭问问缪斯"
-            className="flex size-7 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            className="mewse-apple-icon-btn flex size-7 items-center justify-center"
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -297,8 +292,8 @@ export function MusePanel({
             )}
           </div>
 
-          <div className="shrink-0 border-t border-[var(--line)] bg-[var(--topbar)] p-3">
-            <div className="flex items-end gap-2 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--paper)] px-3 py-2 focus-within:border-[var(--p-action)]">
+          <div className="shrink-0 border-t border-[var(--hairline)] bg-[var(--topbar)] p-3">
+            <div className="mewse-apple-card flex items-end gap-2 px-3 py-2 focus-within:ring-1 focus-within:ring-[var(--p-action)]">
               <textarea
                 ref={textareaRef}
                 value={input}

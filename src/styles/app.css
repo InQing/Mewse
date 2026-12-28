@@ -700,11 +700,17 @@ html[data-theme='theater'] .mewse-book-cover::after {
   }
   .mewse-plot-grid > section:first-child {
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--hairline);
   }
   .mewse-tl-row {
     grid-template-columns: 84px 16px minmax(0, 1fr);
     column-gap: 8px;
+  }
+}
+
+@container studio (max-width: 410px) {
+  .mewse-studio-tab-icon {
+    display: none;
   }
 }
 
@@ -1724,4 +1730,208 @@ html[data-theme='theater'] .mewse-book-cover::after {
   .mewse-skill-charm-wheel {
     transition: none !important;
   }
+}
+
+/* ==========================================================================
+   苹果骨相 · 克制圆润子界面统一设计底座（六套护眼主题全线适配）
+   原则：以「微沉底面 + 亮面柔边圆角卡片 + 极细内缩分割线」替代高频 1px 硬描边，
+   圆角克制在 7–11px，保留 Mewse 书卷温润感。
+   ========================================================================== */
+
+.mewse-apple-topbar {
+  background: var(--topbar);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.mewse-apple-sidebar {
+  background: var(--sidebar);
+  border-right: 1px solid var(--hairline);
+}
+
+.mewse-apple-card {
+  background: var(--card);
+  border-radius: 11px;
+  box-shadow:
+    0 0 0 1px var(--card-ring),
+    var(--card-shadow-soft);
+  transition:
+    box-shadow 160ms var(--ease),
+    background-color 160ms var(--ease);
+}
+
+.mewse-apple-card-interactive:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--p-action) 28%, var(--card-ring)),
+    0 4px 14px color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.mewse-apple-card-highlight {
+  box-shadow:
+    0 0 0 1.5px var(--p-action),
+    0 0 0 4px color-mix(in srgb, var(--p-action) 14%, transparent),
+    var(--card-shadow-soft);
+}
+
+/* 克制圆角分段轨道与滑块 */
+.mewse-apple-seg-track {
+  background: var(--surface-ctrl);
+  border-radius: 9px;
+  padding: 2.5px;
+}
+
+.mewse-apple-seg-btn {
+  border-radius: 6.5px;
+  color: var(--muted);
+  transition:
+    background-color 150ms var(--ease),
+    color 150ms var(--ease),
+    box-shadow 150ms var(--ease);
+}
+
+.mewse-apple-seg-btn:hover:not([aria-selected='true']):not([aria-checked='true']):not(.is-active) {
+  color: var(--ink);
+}
+
+.mewse-apple-seg-btn[aria-selected='true'],
+.mewse-apple-seg-btn[aria-checked='true'],
+.mewse-apple-seg-btn.is-active {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    0 0 0 0.5px var(--card-ring),
+    var(--seg-shadow);
+}
+
+/* 无框柔底搜索与轻输入容器 */
+.mewse-apple-search {
+  background: var(--surface-ctrl);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color 150ms var(--ease),
+    box-shadow 150ms var(--ease);
+}
+
+.mewse-apple-search:hover:not(:focus-within) {
+  background: var(--surface-ctrl-hover);
+}
+
+.mewse-apple-search:focus-within {
+  background: var(--card);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--p-action) 55%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--p-action) 14%, transparent);
+}
+
+/* 苹果分组卡片内极细内缩分割线 */
+.mewse-apple-inset-list > * + * {
+  position: relative;
+}
+
+.mewse-apple-inset-list > * + *::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+
+/* 柔和边栏列表选中态 */
+.mewse-apple-list-item {
+  border-radius: 8px;
+  color: var(--ink);
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+
+.mewse-apple-list-item:hover:not([data-active='true']) {
+  background: var(--surface-ctrl);
+}
+
+.mewse-apple-list-item[data-active='true'] {
+  background: var(--card);
+  box-shadow:
+    0 0 0 0.5px var(--card-ring),
+    var(--seg-shadow);
+}
+
+/* 轻量无框筛选芯片 */
+.mewse-apple-chip {
+  border-radius: 7px;
+  color: var(--muted);
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease);
+}
+
+.mewse-apple-chip:hover:not([data-active='true']):not([aria-selected='true']) {
+  background: var(--surface-ctrl);
+  color: var(--ink);
+}
+
+.mewse-apple-chip[data-active='true'],
+.mewse-apple-chip[aria-selected='true'] {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    0 0 0 0.5px var(--card-ring),
+    0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* 轻盈圆角图标按钮 */
+.mewse-apple-icon-btn {
+  border-radius: 7px;
+  color: var(--muted);
+  transition:
+    background-color 140ms var(--ease),
+    color 140ms var(--ease);
+}
+
+.mewse-apple-icon-btn:hover {
+  background: var(--surface-ctrl);
+  color: var(--ink);
+}
+
+.mewse-apple-icon-btn[aria-pressed='true'] {
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+}
+
+/* 温润统一的苹果开关 */
+.mewse-apple-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  padding: 2px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 32%, transparent);
+  transition: background-color 180ms var(--ease);
+}
+
+.mewse-apple-switch[aria-checked='true'] {
+  background: var(--p-action);
+}
+
+.mewse-apple-switch-knob {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transition: transform 180ms var(--ease);
+}
+
+.mewse-apple-switch[aria-checked='true'] .mewse-apple-switch-knob {
+  transform: translateX(16px);
 }

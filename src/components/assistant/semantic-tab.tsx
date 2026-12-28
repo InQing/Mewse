@@ -107,7 +107,7 @@ function WordGroupSection({
             <div
               key={itemKey}
               data-semantic-word={item.word}
-              className="group flex flex-col justify-between gap-1.5 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 transition-colors hover:border-[var(--line-strong)]"
+              className="mewse-apple-card mewse-apple-card-interactive group flex flex-col justify-between gap-1.5 px-3.5 py-3"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate font-serif text-[14.5px] font-medium text-[var(--ink)]">
@@ -284,7 +284,7 @@ export function SemanticTab() {
 
   if (checkingPack) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-[var(--paper)] p-6">
+      <div className="flex flex-1 items-center justify-center bg-[var(--bg)] p-6">
         <div className="flex items-center gap-2 text-[13px] text-[var(--muted)]">
           <Loader2 className="size-4 animate-spin" aria-hidden />
           <span>正在检查本地词库…</span>
@@ -297,8 +297,8 @@ export function SemanticTab() {
     const canCancel = downloading && downloadProgress?.stage === 'downloading';
     const pct = Math.max(0, Math.min(100, downloadProgress?.percent ?? 0));
     return (
-      <div className="mewse-assistant-pad flex flex-1 flex-col items-center justify-center bg-[var(--paper)] py-10">
-        <div className="w-full max-w-[360px] rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-6 text-center shadow-[var(--shadow-card)]">
+      <div className="mewse-assistant-pad flex flex-1 flex-col items-center justify-center bg-[var(--bg)] py-10">
+        <div className="mewse-apple-card w-full max-w-[360px] p-6 text-center">
           <h3 className="m-0 font-serif text-[16px] font-medium text-[var(--ink)]">
             {downloading ? '正在安装离线词库' : '离线词库未安装'}
           </h3>
@@ -382,11 +382,11 @@ export function SemanticTab() {
   const hasAnyResult = Boolean(exact) || idioms.length > 0 || words.length > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[var(--paper)]">
-      {/* 顶部单行检索区 */}
-      <div className="mewse-assistant-pad shrink-0 border-b border-[var(--line)] bg-[var(--sidebar)]/55 py-3">
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg)]">
+      {/* 顶部单行无框轻底检索区 */}
+      <div className="mewse-assistant-pad shrink-0 pb-2 pt-3.5">
         <div className="flex items-center gap-2">
-          <div className="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 focus-within:border-[var(--p-action)]">
+          <div className="mewse-apple-search flex h-[38px] min-w-0 flex-1 items-center gap-2 px-3">
             <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
             <input
               type="text"
@@ -413,7 +413,7 @@ export function SemanticTab() {
                   setErrorMsg(null);
                 }}
                 aria-label="清空搜索"
-                className="flex size-5 shrink-0 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                className="mewse-apple-icon-btn flex size-5 shrink-0 items-center justify-center"
               >
                 <X className="size-3.5" aria-hidden />
               </button>
@@ -426,7 +426,7 @@ export function SemanticTab() {
             data-semantic-search="true"
             onClick={() => void handleSearch()}
             disabled={searching || !query.trim()}
-            className="h-9 shrink-0 px-3 text-[12.5px]"
+            className="h-[38px] shrink-0 rounded-[8px] px-3.5 text-[12.5px]"
           >
             {searching ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : '寻词'}
           </Button>
@@ -434,11 +434,11 @@ export function SemanticTab() {
       </div>
 
       {/* 结果展示区 */}
-      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto py-3.5">
+      <div className="mewse-assistant-pad mewse-assistant-scroll min-h-0 flex-1 overflow-y-auto pb-5 pt-2.5">
         {errorMsg ? (
           <div
             role="alert"
-            className="mb-3 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 text-[12.5px] text-[var(--danger)]"
+            className="mewse-danger-box mb-3 rounded-[10px] border px-3.5 py-2.5 text-[12.5px] text-[var(--danger)]"
           >
             {errorMsg}
           </div>
@@ -455,13 +455,13 @@ export function SemanticTab() {
               {/* 精确命中置顶释义卡 */}
               {exact ? (
                 <section aria-label="释义" data-semantic-exact={exact.word}>
-                  <div className="rounded-[var(--r-md)] border border-[var(--line-strong)] border-l-2 border-l-[var(--p-action)] bg-[var(--card)] px-3.5 py-3 shadow-[var(--shadow-card)]">
+                  <div className="mewse-apple-card px-4 py-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                         <h3 className="m-0 font-serif text-[18px] font-medium text-[var(--ink)]">
                           {exact.word}
                         </h3>
-                        <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
+                        <span className="rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
                           {exact.kind === 'idiom' ? '成语' : '词语'}
                         </span>
                         {exact.pinyin ? (
@@ -477,12 +477,12 @@ export function SemanticTab() {
                       />
                     </div>
 
-                    <p className="mt-2 mb-0 text-[13.5px] leading-relaxed text-[var(--editor-ink)]">
+                    <p className="mb-0 mt-2 text-[13.5px] leading-[1.75] text-[var(--editor-ink)]">
                       {exact.explanation}
                     </p>
 
                     {exact.derivation ? (
-                      <p className="mt-2 mb-0 text-[12px] leading-relaxed text-[var(--muted)]">
+                      <p className="mb-0 mt-2.5 border-t border-[var(--hairline)] pt-2 text-[12px] leading-relaxed text-[var(--muted)]">
                         出处：{exact.derivation}
                       </p>
                     ) : null}

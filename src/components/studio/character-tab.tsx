@@ -81,13 +81,13 @@ export function CharacterTab() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg)]">
       {/* 顶部子视图切换栏 */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--paper)] px-4">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--bg)] px-4">
         <div
           role="tablist"
           aria-label="人物卡子视图"
-          className="inline-flex items-center gap-0.5 rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
+          className="mewse-apple-seg-track inline-flex items-center gap-0.5"
         >
           {(
             [
@@ -106,12 +106,7 @@ export function CharacterTab() {
                   setConnectSourceId(null);
                   setCharSub(item.value);
                 }}
-                className={cn(
-                  'h-7 rounded-[4px] px-3 text-[12px] transition-colors',
-                  active
-                    ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                )}
+                className="mewse-apple-seg-btn h-[26px] px-3 text-[12px]"
               >
                 {item.label}
               </button>
@@ -201,14 +196,14 @@ export function CharacterTab() {
           }}
         />
       ) : (
-        <div className="mewse-studio-split flex min-h-0 flex-1" data-mobile-view={mobileView}>
+        <div className="mewse-studio-split flex min-h-0 flex-1 bg-[var(--bg)]" data-mobile-view={mobileView}>
           {/* 左侧人物列表 */}
           <aside
             aria-label="人物列表"
-            className="mewse-studio-master flex w-[268px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--sidebar)]"
+            className="mewse-studio-master mewse-apple-sidebar flex w-[264px] shrink-0 flex-col"
           >
-            <div className="p-2.5 pb-2">
-              <div className="flex h-8 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 focus-within:border-[var(--p-action)]">
+            <div className="p-3 pb-2.5">
+              <div className="mewse-apple-search flex h-8 items-center gap-1.5 px-2.5">
                 <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
                 <input
                   type="search"
@@ -226,13 +221,9 @@ export function CharacterTab() {
               <div className="flex flex-wrap gap-1 px-2.5 pb-2">
                 <button
                   type="button"
+                  data-active={effectiveRoleFilter === 'all'}
                   onClick={() => setCharRoleFilter('all')}
-                  className={cn(
-                    'rounded-full px-2 py-0.5 text-[11px] transition-colors',
-                    effectiveRoleFilter === 'all'
-                      ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
-                      : 'bg-[var(--card)] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                  )}
+                  className="mewse-apple-chip px-2 py-0.5 text-[11.5px]"
                 >
                   全部
                 </button>
@@ -240,13 +231,9 @@ export function CharacterTab() {
                   <button
                     key={role}
                     type="button"
+                    data-active={effectiveRoleFilter === role}
                     onClick={() => setCharRoleFilter(role)}
-                    className={cn(
-                      'rounded-full px-2 py-0.5 text-[11px] transition-colors',
-                      effectiveRoleFilter === role
-                        ? 'bg-[var(--p-action)] text-[var(--p-action-ink)]'
-                        : 'bg-[var(--card)] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                    )}
+                    className="mewse-apple-chip px-2 py-0.5 text-[11.5px]"
                   >
                     {role}
                   </button>
@@ -254,14 +241,14 @@ export function CharacterTab() {
               </div>
             ) : null}
 
-            <div className="flex items-center justify-between px-3 py-1.5">
+            <div className="flex items-center justify-between px-3.5 py-1.5">
               <span className="text-[11px] font-medium text-[var(--muted)]">
                 人物 ({filteredChars.length})
               </span>
               <button
                 type="button"
                 onClick={() => void handleCreateChar()}
-                className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+                className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--p-action)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
               >
                 <Plus className="size-3" aria-hidden />
                 新建人物
@@ -279,16 +266,12 @@ export function CharacterTab() {
                     <button
                       key={ch.id}
                       type="button"
+                      data-active={selected}
                       onClick={() => {
                         setActiveCharId(ch.id);
                         setMobileView('detail');
                       }}
-                      className={cn(
-                        'flex w-full items-start gap-2.5 rounded-[var(--r-sm)] border px-2.5 py-2 text-left transition-colors',
-                        selected
-                          ? 'border-[var(--line-strong)] bg-[var(--card)] shadow-[var(--shadow-card)]'
-                          : 'border-transparent hover:bg-[var(--hover)]',
-                      )}
+                      className="mewse-apple-list-item flex w-full items-start gap-2.5 px-3 py-2 text-left"
                     >
                       <span
                         aria-hidden
@@ -302,7 +285,7 @@ export function CharacterTab() {
                             {ch.name || '未命名人物'}
                           </span>
                           {ch.roles[0] ? (
-                            <span className="shrink-0 rounded bg-[var(--tag-bg)] px-1.5 py-0 text-[10.5px] text-[var(--tag-ink)]">
+                            <span className="shrink-0 rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0 text-[10.5px] text-[var(--tag-ink)]">
                               {ch.roles[0]}
                             </span>
                           ) : null}
@@ -319,14 +302,14 @@ export function CharacterTab() {
           </aside>
 
           {/* 右侧人物档案详情 */}
-          <div className="mewse-studio-detail flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--paper)] p-5">
+          <div className="mewse-studio-detail flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--bg)] p-5">
             {!activeChar ? (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--muted)]">
                 <span>选择或新建一张人物卡</span>
                 <button
                   type="button"
                   onClick={() => void handleCreateChar()}
-                  className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--p-action-ink)]"
+                  className="inline-flex items-center gap-1 rounded-[8px] bg-[var(--p-action)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--p-action-ink)]"
                 >
                   <Plus className="size-3.5" aria-hidden />
                   新建人物
@@ -338,7 +321,7 @@ export function CharacterTab() {
                   <button
                     type="button"
                     onClick={() => setMobileView('list')}
-                    className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 py-1 text-[12px] text-[var(--muted)] hover:text-[var(--ink)]"
+                    className="mewse-apple-chip inline-flex items-center gap-1 bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--muted)] hover:text-[var(--ink)]"
                   >
                     <ArrowLeft className="size-3.5" aria-hidden />
                     返回人物列表
@@ -354,7 +337,7 @@ export function CharacterTab() {
                     placeholder="人物姓名"
                     aria-label="人物姓名"
                     autoComplete="off"
-                    className="min-w-0 flex-1 border-0 border-b border-[var(--line)] bg-transparent pb-1 font-serif text-[20px] font-semibold text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
+                    className="min-w-0 flex-1 border-0 border-b border-[var(--hairline)] bg-transparent pb-1 font-serif text-[20px] font-semibold text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -370,13 +353,13 @@ export function CharacterTab() {
                         relatedEdgeCount,
                       });
                     }}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                    className="mewse-apple-icon-btn flex size-8 shrink-0 items-center justify-center hover:text-[var(--danger)]"
                   >
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </div>
 
-                <div className="grid gap-2.5">
+                <div className="mewse-apple-card grid gap-2.5 p-3.5">
                   <div className="grid grid-cols-[84px_1fr] items-center gap-2">
                     <span className="text-[12px] text-[var(--muted)]">别名 / 称谓</span>
                     <ChipInput
@@ -403,13 +386,13 @@ export function CharacterTab() {
                       placeholder="用于列表预览与正文悬停速览"
                       aria-label="一句话概括"
                       autoComplete="off"
-                      className="h-8 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
+                      className="mewse-apple-search h-8 px-2.5 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
                     />
                   </div>
                 </div>
 
                 {/* 自选键值属性项 */}
-                <div className="space-y-2 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] p-3">
+                <div className="mewse-apple-card space-y-2.5 p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-medium text-[var(--muted)]">自选属性</span>
                     <button
@@ -419,7 +402,7 @@ export function CharacterTab() {
                           attrs: [...activeChar.attrs, { key: '', value: '' }],
                         })
                       }
-                      className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-2 py-0.5 text-[11.5px] text-[var(--ink)] hover:bg-[var(--hover)]"
+                      className="mewse-apple-icon-btn inline-flex items-center gap-1 bg-[var(--surface-ctrl)] px-2 py-1 text-[11.5px] text-[var(--ink)]"
                     >
                       <Plus className="size-3" aria-hidden />
                       添加属性
@@ -441,7 +424,7 @@ export function CharacterTab() {
                               );
                               updateCharacter(activeChar.id, { attrs: next });
                             }}
-                            className="h-7 w-[112px] rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-2 text-[12px] text-[var(--ink)] focus:border-[var(--p-action)] focus:outline-none"
+                            className="mewse-apple-search h-7 w-[112px] px-2 text-[12px] text-[var(--ink)] focus:outline-none"
                           />
                           <input
                             type="text"
@@ -454,7 +437,7 @@ export function CharacterTab() {
                               );
                               updateCharacter(activeChar.id, { attrs: next });
                             }}
-                            className="h-7 min-w-0 flex-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-2 text-[12px] text-[var(--ink)] focus:border-[var(--p-action)] focus:outline-none"
+                            className="mewse-apple-search h-7 min-w-0 flex-1 px-2 text-[12px] text-[var(--ink)] focus:outline-none"
                           />
                           <button
                             type="button"
@@ -464,7 +447,7 @@ export function CharacterTab() {
                                 attrs: activeChar.attrs.filter((_, i) => i !== idx),
                               })
                             }
-                            className="flex size-7 items-center justify-center rounded text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                            className="mewse-apple-icon-btn flex size-7 items-center justify-center hover:text-[var(--danger)]"
                           >
                             <X className="size-3.5" aria-hidden />
                           </button>

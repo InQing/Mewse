@@ -234,14 +234,14 @@ export function DictionaryTab() {
   };
 
   return (
-    <div className="mewse-assistant-split flex min-h-0 flex-1" data-mobile-view={mobileView}>
-      {/* 左侧主列表：搜索 + 场景分类 + 手法目录 */}
+    <div className="mewse-assistant-split flex min-h-0 flex-1 bg-[var(--bg)]" data-mobile-view={mobileView}>
+      {/* 左侧主列表：柔和边栏 + 搜索 + 场景分类 + 手法目录 */}
       <aside
         aria-label="描法分类与词条"
-        className="mewse-assistant-master flex w-[252px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--sidebar)]"
+        className="mewse-assistant-master mewse-apple-sidebar flex w-[252px] shrink-0 flex-col"
       >
-        <div className="p-2.5 pb-2">
-          <div className="flex h-8 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 focus-within:border-[var(--p-action)]">
+        <div className="p-3 pb-2.5">
+          <div className="mewse-apple-search flex h-8 items-center gap-1.5 px-2.5">
             <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
             <input
               type="search"
@@ -256,8 +256,8 @@ export function DictionaryTab() {
         </div>
 
         {/* 描写场景分类区 */}
-        <div className="border-b border-[var(--line)] px-2.5 pb-2">
-          <div className="mb-1 flex items-center justify-between px-1">
+        <div className="border-b border-[var(--hairline)] px-2.5 pb-2.5">
+          <div className="mb-1 flex items-center justify-between px-1.5">
             <span className="text-[11px] font-medium tracking-wide text-[var(--muted)]">描写场景</span>
             <button
               type="button"
@@ -265,7 +265,7 @@ export function DictionaryTab() {
                 setCreatingCat(true);
                 setNewCatName('');
               }}
-              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="mewse-apple-icon-btn inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11.5px]"
             >
               <Plus className="size-3" aria-hidden />
               新建
@@ -273,7 +273,7 @@ export function DictionaryTab() {
           </div>
 
           {creatingCat ? (
-            <div className="mb-1.5 flex items-center gap-1">
+            <div className="mb-1.5 flex items-center gap-1 px-0.5">
               <input
                 type="text"
                 autoFocus
@@ -286,12 +286,12 @@ export function DictionaryTab() {
                 }}
                 placeholder="分类名称"
                 autoComplete="off"
-                className="h-7 min-w-0 flex-1 rounded-[var(--r-sm)] border border-[var(--p-action)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] focus:outline-none"
+                className="h-7 min-w-0 flex-1 rounded-[7px] border border-[var(--p-action)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleCommitNewCategory()}
-                className="h-7 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2 text-[11.5px] text-[var(--p-action-ink)]"
+                className="h-7 rounded-[7px] bg-[var(--p-action)] px-2 text-[11.5px] text-[var(--p-action-ink)]"
               >
                 添加
               </button>
@@ -301,16 +301,15 @@ export function DictionaryTab() {
           <div className="max-h-[148px] space-y-0.5 overflow-y-auto">
             <button
               type="button"
+              data-active={effectiveCatId === 'all'}
               onClick={() => setDictCategory('all')}
               className={cn(
-                'flex w-full items-center justify-between rounded-[var(--r-sm)] px-2 py-1 text-left text-[12px] transition-colors',
-                effectiveCatId === 'all'
-                  ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                'mewse-apple-list-item flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[12px]',
+                effectiveCatId === 'all' ? 'font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
               )}
             >
               <span>全部场景</span>
-              <span className="text-[11px] opacity-70">{entries.length}</span>
+              <span className="font-mono text-[11px] opacity-65">{entries.length}</span>
             </button>
 
             {categories.map((cat, idx) => {
@@ -319,11 +318,10 @@ export function DictionaryTab() {
               return (
                 <div
                   key={cat.id}
+                  data-active={active}
                   className={cn(
-                    'group flex items-center gap-1 rounded-[var(--r-sm)] px-2 py-1 text-[12px] transition-colors',
-                    active
-                      ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                    'mewse-apple-list-item group flex items-center gap-1 px-2.5 py-1.5 text-[12px]',
+                    active ? 'font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
                   )}
                 >
                   {renamingCatId === cat.id ? (
@@ -338,7 +336,7 @@ export function DictionaryTab() {
                         if (e.key === 'Enter') void handleCommitRenameCategory(cat.id);
                         if (e.key === 'Escape') setRenamingCatId(null);
                       }}
-                      className="h-6 min-w-0 flex-1 rounded border border-[var(--p-action)] bg-[var(--card)] px-1.5 text-[12px] text-[var(--ink)] focus:outline-none"
+                      className="h-6 min-w-0 flex-1 rounded-[6px] border border-[var(--p-action)] bg-[var(--card)] px-1.5 text-[12px] text-[var(--ink)] focus:outline-none"
                     />
                   ) : (
                     <>
@@ -349,7 +347,7 @@ export function DictionaryTab() {
                       >
                         {cat.name}
                       </button>
-                      <span className="text-[11px] opacity-65 group-hover:hidden">{count}</span>
+                      <span className="font-mono text-[11px] opacity-60 group-hover:hidden">{count}</span>
                       <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
                         {idx > 0 ? (
                           <button
@@ -357,7 +355,7 @@ export function DictionaryTab() {
                             onClick={() => void moveTechCategory(cat.id, 'up')}
                             title="上移"
                             aria-label={`上移 ${cat.name}`}
-                            className="flex size-5 items-center justify-center rounded hover:bg-[var(--card)]"
+                            className="mewse-apple-icon-btn flex size-5 items-center justify-center"
                           >
                             <ArrowUp className="size-3" aria-hidden />
                           </button>
@@ -368,7 +366,7 @@ export function DictionaryTab() {
                             onClick={() => void moveTechCategory(cat.id, 'down')}
                             title="下移"
                             aria-label={`下移 ${cat.name}`}
-                            className="flex size-5 items-center justify-center rounded hover:bg-[var(--card)]"
+                            className="mewse-apple-icon-btn flex size-5 items-center justify-center"
                           >
                             <ArrowDown className="size-3" aria-hidden />
                           </button>
@@ -381,7 +379,7 @@ export function DictionaryTab() {
                           }}
                           title="重命名"
                           aria-label={`重命名 ${cat.name}`}
-                          className="flex size-5 items-center justify-center rounded hover:bg-[var(--card)]"
+                          className="mewse-apple-icon-btn flex size-5 items-center justify-center"
                         >
                           <Edit3 className="size-3" aria-hidden />
                         </button>
@@ -392,7 +390,7 @@ export function DictionaryTab() {
                           }
                           title="删除分类"
                           aria-label={`删除 ${cat.name}`}
-                          className="flex size-5 items-center justify-center rounded hover:bg-[var(--card)] hover:text-[var(--danger)]"
+                          className="mewse-apple-icon-btn flex size-5 items-center justify-center hover:text-[var(--danger)]"
                         >
                           <Trash2 className="size-3" aria-hidden />
                         </button>
@@ -406,7 +404,7 @@ export function DictionaryTab() {
         </div>
 
         {/* 词条列表头 + 列表 */}
-        <div className="flex items-center justify-between px-3 py-2">
+        <div className="flex items-center justify-between px-3.5 py-2">
           <span className="text-[11px] font-medium text-[var(--muted)]">
             手法目录 ({filtered.length})
           </span>
@@ -414,14 +412,14 @@ export function DictionaryTab() {
             type="button"
             data-tech-add="true"
             onClick={startCreate}
-            className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11.5px] font-medium text-[var(--p-action)] transition-colors hover:bg-[var(--hover)]"
+            className="inline-flex items-center gap-0.5 rounded-[6px] px-1.5 py-0.5 text-[11.5px] font-medium text-[var(--p-action)] transition-colors hover:bg-[var(--surface-ctrl)]"
           >
             <Plus className="size-3" aria-hidden />
             新建手法
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-2">
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 pb-2.5">
           {filtered.length === 0 ? (
             <p className="px-2 py-8 text-center text-[12px] text-[var(--muted)]">
               暂无匹配的描写手法
@@ -434,19 +432,17 @@ export function DictionaryTab() {
                   key={item.id}
                   type="button"
                   data-tech-id={item.id}
+                  data-active={active}
                   onClick={() => {
                     setSelectedId(item.id);
                     setEditingMode('view');
                     setMobileView('detail');
                   }}
-                  className={cn(
-                    'flex w-full flex-col gap-0.5 rounded-[var(--r-sm)] px-2.5 py-2 text-left transition-colors',
-                    active
-                      ? 'bg-[var(--card)] text-[var(--ink)] shadow-xs ring-1 ring-[var(--line-strong)]'
-                      : 'text-[var(--ink)] hover:bg-[var(--hover)]',
-                  )}
+                  className="mewse-apple-list-item flex w-full flex-col gap-0.5 px-3 py-2 text-left"
                 >
-                  <span className="truncate text-[12.5px] font-medium">{item.name}</span>
+                  <span className={cn('truncate text-[12.5px]', active && 'font-medium')}>
+                    {item.name}
+                  </span>
                   <span className="truncate text-[11px] text-[var(--muted)]">
                     {catMap.get(item.categoryId) ?? '未分类'}
                   </span>
@@ -457,12 +453,12 @@ export function DictionaryTab() {
         </div>
 
         {/* 底部显式恢复预置缺失入口 */}
-        <div className="shrink-0 border-t border-[var(--line)] px-2.5 py-2">
+        <div className="shrink-0 border-t border-[var(--hairline)] px-2.5 py-2">
           <button
             type="button"
             data-tech-restore="true"
             onClick={() => openConfirm({ kind: 'restore-presets' })}
-            className="flex w-full items-center justify-center gap-1.5 rounded-[var(--r-sm)] py-1.5 text-[11.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            className="mewse-apple-icon-btn flex w-full items-center justify-center gap-1.5 py-1.5 text-[11.5px]"
           >
             <RotateCcw className="size-3" aria-hidden />
             <span>恢复预置缺失词条</span>
@@ -473,10 +469,10 @@ export function DictionaryTab() {
       {/* 右侧详情/编辑区 */}
       <section
         aria-label="描法详情"
-        className="mewse-assistant-detail flex min-w-0 flex-1 flex-col bg-[var(--paper)]"
+        className="mewse-assistant-detail flex min-w-0 flex-1 flex-col bg-[var(--bg)]"
       >
         {/* 窄宽退回条 */}
-        <div className="mewse-assistant-back-bar hidden h-10 shrink-0 items-center border-b border-[var(--line)] px-3">
+        <div className="mewse-assistant-back-bar hidden h-10 shrink-0 items-center border-b border-[var(--hairline)] bg-[var(--topbar)] px-3">
           <button
             type="button"
             onClick={() => {
@@ -491,8 +487,8 @@ export function DictionaryTab() {
         </div>
 
         {editingMode !== 'view' ? (
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <div className="space-y-3.5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            <div className="mewse-apple-card space-y-3.5 p-4">
               <div className="flex items-center justify-between">
                 <h3 className="m-0 font-serif text-[16px] font-medium text-[var(--ink)]">
                   {editingMode === 'create' ? '新建描写手法' : '编辑描写手法'}
@@ -628,15 +624,13 @@ export function DictionaryTab() {
             </div>
           </div>
         ) : selectedEntry ? (
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-[var(--line)] pb-3.5">
-              <div className="min-w-0 flex-1">
-                <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-[var(--tag-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
-                    {catMap.get(selectedEntry.categoryId) ?? '未分类'}
-                  </span>
-                </div>
-                <h3 className="m-0 font-serif text-[19px] font-medium text-[var(--ink)]">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div className="min-w-0 flex-1 space-y-1">
+                <span className="inline-block rounded-[5px] bg-[var(--tag-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--tag-ink)]">
+                  {catMap.get(selectedEntry.categoryId) ?? '未分类'}
+                </span>
+                <h3 className="m-0 font-serif text-[19px] font-medium leading-snug text-[var(--ink)]">
                   {selectedEntry.name}
                 </h3>
               </div>
@@ -647,7 +641,7 @@ export function DictionaryTab() {
                   size="sm"
                   data-tech-edit="true"
                   onClick={() => startEdit(selectedEntry)}
-                  className="h-7 px-2.5 text-[12px]"
+                  className="h-7 rounded-[7px] px-2.5 text-[12px]"
                 >
                   <Edit3 className="size-3.5" aria-hidden />
                   编辑
@@ -657,7 +651,7 @@ export function DictionaryTab() {
                   size="sm"
                   data-tech-delete="true"
                   onClick={() => openConfirm({ kind: 'tech-entry', entry: selectedEntry })}
-                  className="h-7 px-2 text-[12px] text-[var(--danger)] hover:text-[var(--danger)]"
+                  className="h-7 rounded-[7px] px-2 text-[12px] text-[var(--danger)] hover:text-[var(--danger)]"
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                   删除
@@ -665,24 +659,25 @@ export function DictionaryTab() {
               </div>
             </div>
 
-            <div className="space-y-4 text-[13.5px] leading-relaxed text-[var(--ink)]">
-              <div className="rounded-[var(--r-md)] border-l-2 border-[var(--p-action)] bg-[var(--sidebar)]/65 px-3.5 py-2.5">
-                <div className="mb-1 text-[11.5px] font-medium text-[var(--muted)]">
+            {/* 苹果式内嵌分组卡片 */}
+            <div className="mewse-apple-card mewse-apple-inset-list overflow-hidden text-[13.5px] leading-relaxed text-[var(--ink)]">
+              <div className="space-y-1.5 px-4 py-3.5">
+                <div className="text-[11.5px] font-medium text-[var(--muted)]">
                   核心思路 · 怎么写
                 </div>
-                <p className="m-0 whitespace-pre-wrap">{selectedEntry.coreIdea}</p>
+                <p className="m-0 whitespace-pre-wrap leading-[1.75]">{selectedEntry.coreIdea}</p>
               </div>
 
               {selectedEntry.examples ? (
-                <div className="rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-3">
-                  <div className="mb-1.5 flex items-center justify-between">
+                <div className="space-y-2 px-4 py-3.5">
+                  <div className="flex items-center justify-between">
                     <span className="text-[11.5px] font-medium text-[var(--muted)]">
                       示范例句 / 片段
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleCopyExample(selectedEntry.examples)}
-                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+                      className="mewse-apple-icon-btn inline-flex items-center gap-1 px-2 py-0.5 text-[11px]"
                     >
                       {copiedEx ? (
                         <>
@@ -697,41 +692,45 @@ export function DictionaryTab() {
                       )}
                     </button>
                   </div>
-                  <p className="m-0 whitespace-pre-wrap text-[var(--editor-ink)]">
+                  <blockquote className="m-0 whitespace-pre-wrap rounded-[8px] bg-[var(--bg)] px-3.5 py-2.5 font-serif text-[14px] leading-[1.8] text-[var(--editor-ink)]">
                     {selectedEntry.examples}
-                  </p>
+                  </blockquote>
                 </div>
               ) : null}
 
               {selectedEntry.tips ? (
-                <div className="rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--sidebar)]/40 px-3.5 py-2.5">
-                  <div className="mb-1 text-[11.5px] font-medium text-[var(--muted)]">
+                <div className="space-y-1.5 px-4 py-3.5">
+                  <div className="text-[11.5px] font-medium text-[var(--muted)]">
                     适用场景与避坑
                   </div>
-                  <p className="m-0 whitespace-pre-wrap">{selectedEntry.tips}</p>
+                  <p className="m-0 whitespace-pre-wrap text-[13px] leading-[1.7]">
+                    {selectedEntry.tips}
+                  </p>
                 </div>
               ) : null}
 
               {selectedEntry.notes ? (
-                <div className="rounded-[var(--r-md)] border border-dashed border-[var(--line-strong)] bg-[var(--card)] px-3.5 py-2.5">
-                  <div className="mb-1 flex items-center justify-between">
+                <div className="space-y-1.5 px-4 py-3.5">
+                  <div className="flex items-center justify-between">
                     <span className="text-[11.5px] font-medium text-[var(--p-action)]">个人笔记</span>
                     <button
                       type="button"
                       onClick={() => startEdit(selectedEntry, true)}
-                      className="text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
+                      className="text-[11.5px] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
                     >
                       修改
                     </button>
                   </div>
-                  <p className="m-0 whitespace-pre-wrap">{selectedEntry.notes}</p>
+                  <p className="m-0 whitespace-pre-wrap text-[13px] leading-[1.7] text-[var(--muted)]">
+                    {selectedEntry.notes}
+                  </p>
                 </div>
               ) : (
-                <div>
+                <div className="px-4 py-3">
                   <button
                     type="button"
                     onClick={() => startEdit(selectedEntry, true)}
-                    className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-dashed border-[var(--line-strong)] px-2.5 py-1.5 text-[12px] text-[var(--muted)] transition-colors hover:border-[var(--p-action)] hover:text-[var(--ink)]"
+                    className="mewse-apple-icon-btn inline-flex items-center gap-1 px-2 py-1 text-[12px]"
                   >
                     <Plus className="size-3" aria-hidden />
                     <span>添加个人笔记</span>

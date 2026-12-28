@@ -29,6 +29,39 @@ export function Segmented<T extends string>({
   className,
   'aria-label': ariaLabel,
 }: SegmentedProps<T>) {
+  const hasDescriptions = options.some((opt) => Boolean(opt.description));
+
+  if (!hasDescriptions) {
+    return (
+      <div
+        role="radiogroup"
+        aria-label={ariaLabel}
+        className={cn('mewse-apple-seg-track grid gap-0.5', className)}
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      >
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={disabled}
+              onClick={() => onChange(option.value)}
+              className={cn(
+                'mewse-apple-seg-btn flex h-7 items-center justify-center px-2.5 text-[12.5px] whitespace-nowrap',
+                disabled && 'cursor-not-allowed opacity-60',
+              )}
+            >
+              <span>{option.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div
       role="radiogroup"
@@ -47,15 +80,13 @@ export function Segmented<T extends string>({
             disabled={disabled}
             onClick={() => onChange(option.value)}
             className={cn(
-              'flex flex-col items-start gap-1 rounded-md border px-3 py-2.5 text-left transition-colors',
-              selected
-                ? 'border-[var(--p-action)] bg-[var(--active)]'
-                : 'border-[var(--line)] bg-[var(--card)] hover:border-[var(--line-strong)]',
+              'mewse-apple-card flex flex-col items-start gap-1 px-3 py-2.5 text-left',
+              selected ? 'mewse-apple-card-highlight' : 'mewse-apple-card-interactive',
               disabled && 'cursor-not-allowed opacity-60',
             )}
           >
             <span className="flex w-full items-center justify-between gap-2">
-              <span className="text-[13px] text-[var(--ink)]">{option.label}</span>
+              <span className="text-[13px] font-medium text-[var(--ink)]">{option.label}</span>
               {selected ? <Check className="size-3.5 text-[var(--p-action)]" aria-hidden /> : null}
             </span>
             {option.description ? (
@@ -89,20 +120,9 @@ export function Switch({ checked, onCheckedChange, disabled, id, ...rest }: Swit
       aria-label={rest['aria-label']}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
-      className={cn(
-        'relative inline-flex h-[22px] w-[38px] shrink-0 items-center rounded-full border transition-colors',
-        checked
-          ? 'border-[var(--p-action)] bg-[var(--p-action)]'
-          : 'border-[var(--line-strong)] bg-[var(--sidebar)]',
-        disabled && 'cursor-not-allowed opacity-60',
-      )}
+      className={cn('mewse-apple-switch', disabled && 'cursor-not-allowed opacity-60')}
     >
-      <span
-        className={cn(
-          'inline-block size-4 rounded-full bg-white shadow-sm transition-transform',
-          checked ? 'translate-x-[19px]' : 'translate-x-[3px]',
-        )}
-      />
+      <span className="mewse-apple-switch-knob" />
     </button>
   );
 }

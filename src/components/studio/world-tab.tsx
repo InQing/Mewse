@@ -99,14 +99,14 @@ export function WorldTab() {
   };
 
   return (
-    <div className="mewse-studio-split flex min-h-0 flex-1" data-mobile-view={mobileView}>
-      {/* 左侧主列表（分类 + 词条） */}
+    <div className="mewse-studio-split flex min-h-0 flex-1 bg-[var(--bg)]" data-mobile-view={mobileView}>
+      {/* 左侧主列表（柔和边栏：分类 + 词条） */}
       <aside
         aria-label="世界书分类与词条"
-        className="mewse-studio-master flex w-[268px] shrink-0 flex-col border-r border-[var(--line)] bg-[var(--sidebar)]"
+        className="mewse-studio-master mewse-apple-sidebar flex w-[264px] shrink-0 flex-col"
       >
-        <div className="p-2.5 pb-2">
-          <div className="flex h-8 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 focus-within:border-[var(--p-action)]">
+        <div className="p-3 pb-2.5">
+          <div className="mewse-apple-search flex h-8 items-center gap-1.5 px-2.5">
             <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
             <input
               type="search"
@@ -121,8 +121,8 @@ export function WorldTab() {
         </div>
 
         {/* 自由分类区 */}
-        <div className="border-b border-[var(--line)] px-2.5 pb-2">
-          <div className="mb-1 flex items-center justify-between px-1">
+        <div className="border-b border-[var(--hairline)] px-2.5 pb-2.5">
+          <div className="mb-1 flex items-center justify-between px-1.5">
             <span className="text-[11px] font-medium tracking-wide text-[var(--muted)]">分类</span>
             <button
               type="button"
@@ -130,7 +130,7 @@ export function WorldTab() {
                 setCreatingCat(true);
                 setNewCatName('');
               }}
-              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11.5px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="mewse-apple-icon-btn inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[11.5px]"
             >
               <Plus className="size-3" aria-hidden />
               新建
@@ -138,7 +138,7 @@ export function WorldTab() {
           </div>
 
           {creatingCat ? (
-            <div className="mb-1.5 flex items-center gap-1">
+            <div className="mb-1.5 flex items-center gap-1 px-0.5">
               <input
                 type="text"
                 autoFocus
@@ -151,19 +151,19 @@ export function WorldTab() {
                 }}
                 placeholder="分类名称"
                 autoComplete="off"
-                className="h-7 min-w-0 flex-1 rounded-[var(--r-sm)] border border-[var(--p-action)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] focus:outline-none"
+                className="h-7 min-w-0 flex-1 rounded-[7px] border border-[var(--p-action)] bg-[var(--card)] px-2 text-[12px] text-[var(--ink)] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={() => void handleCommitNewCategory()}
-                className="h-7 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2 text-[11.5px] text-[var(--p-action-ink)]"
+                className="h-7 rounded-[7px] bg-[var(--p-action)] px-2 text-[11.5px] text-[var(--p-action-ink)]"
               >
                 添加
               </button>
               <button
                 type="button"
                 onClick={() => setCreatingCat(false)}
-                className="h-7 rounded-[var(--r-sm)] px-1.5 text-[11.5px] text-[var(--muted)] hover:bg-[var(--hover)]"
+                className="mewse-apple-icon-btn h-7 px-1.5 text-[11.5px]"
               >
                 取消
               </button>
@@ -174,19 +174,18 @@ export function WorldTab() {
             <div
               role="button"
               tabIndex={0}
+              data-active={activeCategoryId === 'all'}
               onClick={() => setActiveCategoryId('all')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') setActiveCategoryId('all');
               }}
               className={cn(
-                'flex cursor-pointer items-center justify-between rounded-[var(--r-sm)] px-2 py-1 text-[12.5px] transition-colors',
-                activeCategoryId === 'all'
-                  ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                'mewse-apple-list-item flex cursor-pointer items-center justify-between px-2.5 py-1.5 text-[12.5px]',
+                activeCategoryId === 'all' ? 'font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
               )}
             >
               <span>全部词条</span>
-              <span className="text-[11px] opacity-75">{entries.length}</span>
+              <span className="font-mono text-[11px] opacity-65">{entries.length}</span>
             </div>
 
             {categories.map((cat) => {
@@ -197,6 +196,7 @@ export function WorldTab() {
               return (
                 <div
                   key={cat.id}
+                  data-active={isActive}
                   draggable={!isEditing}
                   onDragStart={() => setDragCatId(cat.id)}
                   onDragOver={(e) => {
@@ -222,15 +222,13 @@ export function WorldTab() {
                     if (!isEditing) setActiveCategoryId(cat.id);
                   }}
                   className={cn(
-                    'group flex cursor-pointer items-center gap-1 rounded-[var(--r-sm)] px-1.5 py-1 text-[12.5px] transition-colors',
-                    isActive
-                      ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                      : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                    'mewse-apple-list-item group flex cursor-pointer items-center gap-1 px-2 py-1.5 text-[12.5px]',
+                    isActive ? 'font-medium text-[var(--ink)]' : 'text-[var(--muted)]',
                     dragOverCatId === cat.id && 'ring-1 ring-[var(--p-action)]',
                   )}
                 >
                   <GripVertical
-                    className="size-3 shrink-0 cursor-grab opacity-35 group-hover:opacity-75"
+                    className="size-3 shrink-0 cursor-grab opacity-30 group-hover:opacity-70"
                     aria-hidden
                   />
                   {isEditing ? (
@@ -245,12 +243,12 @@ export function WorldTab() {
                         if (e.key === 'Escape') setRenamingCatId(null);
                       }}
                       onBlur={() => void handleCommitRenameCategory(cat.id)}
-                      className="h-5 min-w-0 flex-1 rounded border border-[var(--p-action)] bg-[var(--card)] px-1 text-[12px] text-[var(--ink)] focus:outline-none"
+                      className="h-5 min-w-0 flex-1 rounded-[5px] border border-[var(--p-action)] bg-[var(--card)] px-1 text-[12px] text-[var(--ink)] focus:outline-none"
                     />
                   ) : (
                     <>
                       <span className="min-w-0 flex-1 truncate">{cat.name}</span>
-                      <span className="text-[11px] opacity-70 group-hover:hidden">{count}</span>
+                      <span className="font-mono text-[11px] opacity-60 group-hover:hidden">{count}</span>
                       <span
                         className="hidden items-center gap-0.5 group-hover:flex"
                         onClick={(e) => e.stopPropagation()}
@@ -263,7 +261,7 @@ export function WorldTab() {
                             setRenamingCatId(cat.id);
                             setRenameDraft(cat.name);
                           }}
-                          className="rounded p-0.5 hover:bg-[var(--card)] hover:text-[var(--ink)]"
+                          className="mewse-apple-icon-btn p-0.5"
                         >
                           <Edit3 className="size-3" aria-hidden />
                         </button>
@@ -284,7 +282,7 @@ export function WorldTab() {
                               otherCategories: others,
                             });
                           }}
-                          className="rounded p-0.5 hover:bg-[var(--card)] hover:text-[var(--danger)]"
+                          className="mewse-apple-icon-btn p-0.5 hover:text-[var(--danger)]"
                         >
                           <Trash2 className="size-3" aria-hidden />
                         </button>
@@ -298,14 +296,14 @@ export function WorldTab() {
         </div>
 
         {/* 词条列表 */}
-        <div className="flex items-center justify-between px-3 py-2">
+        <div className="flex items-center justify-between px-3.5 py-2">
           <span className="text-[11px] font-medium text-[var(--muted)]">
             词条 ({filteredEntries.length})
           </span>
           <button
             type="button"
             onClick={() => void handleCreateEntry()}
-            className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+            className="inline-flex items-center gap-1 rounded-[7px] bg-[var(--p-action)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
           >
             <Plus className="size-3" aria-hidden />
             新建词条
@@ -322,22 +320,18 @@ export function WorldTab() {
                 <button
                   key={entry.id}
                   type="button"
+                  data-active={selected}
                   onClick={() => {
                     setActiveEntryId(entry.id);
                     setMobileView('detail');
                   }}
-                  className={cn(
-                    'w-full rounded-[var(--r-sm)] border px-2.5 py-2 text-left transition-colors',
-                    selected
-                      ? 'border-[var(--line-strong)] bg-[var(--card)] shadow-[var(--shadow-card)]'
-                      : 'border-transparent hover:bg-[var(--hover)]',
-                  )}
+                  className="mewse-apple-list-item w-full px-3 py-2 text-left"
                 >
                   <div className="mb-0.5 flex items-center justify-between gap-2">
                     <span className="truncate text-[13px] font-medium text-[var(--ink)]">
                       {entry.name || '未命名词条'}
                     </span>
-                    <span className="shrink-0 rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10.5px] text-[var(--tag-ink)]">
+                    <span className="shrink-0 rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10.5px] text-[var(--tag-ink)]">
                       {catMap.get(entry.categoryId) ?? '未分类'}
                     </span>
                   </div>
@@ -352,14 +346,14 @@ export function WorldTab() {
       </aside>
 
       {/* 右侧详情区 */}
-      <div className="mewse-studio-detail flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--paper)] p-5">
+      <div className="mewse-studio-detail flex min-w-0 flex-1 flex-col overflow-y-auto bg-[var(--bg)] p-5">
         {!activeEntry ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[13px] text-[var(--muted)]">
             <span>选择或新建一条世界书词条</span>
             <button
               type="button"
               onClick={() => void handleCreateEntry()}
-              className="inline-flex items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--p-action-ink)]"
+              className="inline-flex items-center gap-1 rounded-[8px] bg-[var(--p-action)] px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--p-action-ink)]"
             >
               <Plus className="size-3.5" aria-hidden />
               新建词条
@@ -371,7 +365,7 @@ export function WorldTab() {
               <button
                 type="button"
                 onClick={() => setMobileView('list')}
-                className="inline-flex items-center gap-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2 py-1 text-[12px] text-[var(--muted)] hover:text-[var(--ink)]"
+                className="mewse-apple-chip inline-flex items-center gap-1 bg-[var(--card)] px-2.5 py-1 text-[12px] text-[var(--muted)] hover:text-[var(--ink)]"
               >
                 <ArrowLeft className="size-3.5" aria-hidden />
                 返回词条列表
@@ -387,14 +381,14 @@ export function WorldTab() {
                 placeholder="词条名称"
                 aria-label="词条名称"
                 autoComplete="off"
-                className="min-w-0 flex-1 border-0 border-b border-[var(--line)] bg-transparent pb-1 font-serif text-[20px] font-semibold text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
+                className="min-w-0 flex-1 border-0 border-b border-[var(--hairline)] bg-transparent pb-1 font-serif text-[20px] font-semibold text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
               />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
                     aria-label="所属分类"
-                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--card)] px-2.5 text-[12.5px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
+                    className="mewse-apple-card inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] px-2.5 text-[12.5px] text-[var(--ink)]"
                   >
                     <span className="max-w-[120px] truncate">
                       {categories.find((c) => c.id === activeEntry.categoryId)?.name ?? '选择分类'}
@@ -423,13 +417,13 @@ export function WorldTab() {
                 title="删除词条"
                 aria-label="删除词条"
                 onClick={() => openConfirm({ kind: 'delete-world-entry', entry: activeEntry })}
-                className="flex size-8 shrink-0 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)]"
+                className="mewse-apple-icon-btn flex size-8 shrink-0 items-center justify-center hover:text-[var(--danger)]"
               >
                 <Trash2 className="size-4" aria-hidden />
               </button>
             </div>
 
-            <div className="grid gap-2.5">
+            <div className="mewse-apple-card grid gap-2.5 p-3.5">
               <div className="grid grid-cols-[76px_1fr] items-center gap-2">
                 <span className="text-[12px] text-[var(--muted)]">别名 / 简称</span>
                 <ChipInput

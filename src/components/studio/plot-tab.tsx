@@ -49,7 +49,7 @@ export function PlotTab() {
         <div
           role="tablist"
           aria-label="大纲与时间线子视图"
-          className="inline-flex items-center gap-0.5 rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
+          className="mewse-apple-seg-track inline-flex items-center gap-0.5"
         >
           {(
             [
@@ -65,12 +65,7 @@ export function PlotTab() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setPlotSub(item.value)}
-                className={cn(
-                  'h-7 rounded-[4px] px-3 text-[12px] transition-colors',
-                  active
-                    ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                    : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                )}
+                className="mewse-apple-seg-btn h-[26px] px-3 text-[12px]"
               >
                 {item.label}
               </button>
@@ -80,11 +75,11 @@ export function PlotTab() {
       </div>
 
       {plotSub === 'outline' ? (
-        <div className="mewse-plot-grid grid min-h-0 flex-1 grid-cols-2 bg-[var(--paper)]">
+        <div className="mewse-plot-grid grid min-h-0 flex-1 grid-cols-2 bg-[var(--bg)]">
           {/* 左列：全书总纲 */}
           <section
             aria-label="全书总纲"
-            className="flex min-h-0 flex-col border-r border-[var(--line)] p-4"
+            className="flex min-h-0 flex-col border-r border-[var(--hairline)] p-4"
           >
             <MarkdownEditor
               title="全书总纲"
@@ -103,14 +98,14 @@ export function PlotTab() {
             <div className="mb-2.5 flex shrink-0 items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-[12px] font-medium text-[var(--muted)]">自由剧情节点</span>
-                <span className="rounded bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--tag-ink)]">
+                <span className="rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[11px] tabular-nums text-[var(--tag-ink)]">
                   {doneCount}/{beats.length} 已完成
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => addPlotBeat()}
-                className="inline-flex h-7 items-center gap-1 rounded-[var(--r-sm)] bg-[var(--p-action)] px-2.5 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
+                className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-[var(--p-action)] px-2.5 text-[12px] font-medium text-[var(--p-action-ink)] transition-opacity hover:opacity-90"
               >
                 <Plus className="size-3.5" aria-hidden />
                 新建节点
@@ -157,9 +152,9 @@ export function PlotTab() {
                       setDragOverBeatId(null);
                     }}
                     className={cn(
-                      'group/beat rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 transition-colors hover:border-[var(--line-strong)]',
+                      'mewse-apple-card mewse-apple-card-interactive group/beat px-3.5 py-3',
                       beat.done && 'opacity-75',
-                      dragOverBeatId === beat.id && 'border-[var(--p-action)] ring-1 ring-[var(--p-action)]',
+                      dragOverBeatId === beat.id && 'mewse-apple-card-highlight',
                     )}
                   >
                     <div className="flex h-6 items-center gap-1.5">
@@ -216,9 +211,9 @@ export function PlotTab() {
           </section>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col bg-[var(--paper)]">
+        <div className="flex min-h-0 flex-1 flex-col bg-[var(--bg)]">
           {/* 顶部多时间轴轨道切换条 */}
-          <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--sidebar)] px-4 py-1.5">
+          <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 border-b border-[var(--hairline)] bg-[var(--sidebar)] px-4 py-1.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               {tracks.map((tr) => {
                 const active = activeTrack?.id === tr.id;
@@ -226,6 +221,7 @@ export function PlotTab() {
                 return (
                   <div
                     key={tr.id}
+                    data-active={active}
                     draggable={!isRenaming}
                     onDragStart={() => setDragTrackId(tr.id)}
                     onDragOver={(e) => {
@@ -255,10 +251,7 @@ export function PlotTab() {
                       setRenameTrackDraft(tr.name);
                     }}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center rounded-[var(--r-sm)] border px-3 text-[12.5px] transition-colors',
-                      active
-                        ? 'border-[var(--line-strong)] bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                        : 'border-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
+                      'mewse-apple-chip inline-flex h-7 cursor-pointer items-center px-3 text-[12.5px]',
                       dragOverTrackId === tr.id && 'ring-1 ring-[var(--p-action)]',
                     )}
                   >
@@ -437,7 +430,7 @@ export function PlotTab() {
                             ) : null}
                             <span
                               aria-hidden
-                              className="relative z-10 mt-[17px] size-2.5 shrink-0 rounded-full bg-[var(--p-action)] ring-[3px] ring-[var(--paper)]"
+                              className="relative z-10 mt-[17px] size-2.5 shrink-0 rounded-full bg-[var(--p-action)] ring-[3px] ring-[var(--bg)]"
                             />
                           </div>
 
@@ -445,9 +438,8 @@ export function PlotTab() {
                           <div className={cn('min-w-0', !isLast && 'pb-3.5')}>
                             <div
                               className={cn(
-                                'group/card min-w-0 rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3.5 py-2.5 transition-colors hover:border-[var(--line-strong)]',
-                                dragOverEventId === ev.id &&
-                                  'border-[var(--p-action)] ring-1 ring-[var(--p-action)]',
+                                'mewse-apple-card mewse-apple-card-interactive group/card min-w-0 px-3.5 py-2.5',
+                                dragOverEventId === ev.id && 'mewse-apple-card-highlight',
                               )}
                             >
                               <div className="flex h-6 items-center gap-1.5">

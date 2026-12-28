@@ -3,31 +3,32 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
- * 右侧抽屉分组卡片：以「主色竖条 + 次级眉标」区隔分类主题，
- * 下方用微沉底色圆角卡片包裹同组控件，与具体设置项拉开清晰主次。
+ * 右侧抽屉分组卡片（苹果骨相 · 克制圆润）：
+ * - 抽屉底面保持微沉底色（`--bg`），分组名以安静的次级眉标置于卡片外上方；
+ * - 同组控件收容于亮面微投影圆角卡片（`--card`）内，默认开启组内极细内缩分割线。
  */
 export function DrawerSection({
   title,
   children,
   className,
   contentClassName,
+  insetList = false,
 }: {
   title: string;
   children: ReactNode;
   className?: string;
   contentClassName?: string;
+  insetList?: boolean;
 }) {
   return (
     <section className={className}>
-      <div className="mb-2 flex items-center gap-2 px-0.5">
-        <span className="h-3 w-[3px] shrink-0 rounded-full bg-[var(--p-action)]" aria-hidden />
-        <h3 className="m-0 text-[12px] font-semibold tracking-[0.04em] text-[var(--muted)]">
-          {title}
-        </h3>
-      </div>
+      <h3 className="m-0 mb-1.5 px-1.5 text-[11.5px] font-medium tracking-[0.02em] text-[var(--muted)]">
+        {title}
+      </h3>
       <div
         className={cn(
-          'rounded-xl border border-[var(--line)] bg-[var(--bg)] px-3.5 py-3',
+          'mewse-apple-card overflow-hidden',
+          insetList ? 'mewse-apple-inset-list' : 'px-4 py-3.5',
           contentClassName,
         )}
       >
@@ -37,7 +38,7 @@ export function DrawerSection({
   );
 }
 
-/** 抽屉卡片内的标准开关行：常规字重正文，避免与上方分类眉标混淆。 */
+/** 抽屉卡片内的标准开关行：左标签、右统一苹果开关。 */
 export function DrawerSwitchRow({
   label,
   checked,
@@ -50,7 +51,7 @@ export function DrawerSwitchRow({
   className?: string;
 }) {
   return (
-    <div className={cn('flex items-center justify-between py-3', className)}>
+    <div className={cn('flex items-center justify-between gap-3 px-4 py-3', className)}>
       <span className="text-[13px] font-normal text-[var(--ink)]">{label}</span>
       <button
         type="button"
@@ -58,17 +59,9 @@ export function DrawerSwitchRow({
         aria-checked={checked}
         aria-label={label}
         onClick={onToggle}
-        className={cn(
-          'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full p-0.5 transition-colors',
-          checked ? 'bg-[var(--p-action)]' : 'bg-[var(--line-strong)]',
-        )}
+        className="mewse-apple-switch"
       >
-        <span
-          className={cn(
-            'block size-5 rounded-full bg-[var(--card)] shadow-sm transition-transform',
-            checked ? 'translate-x-4' : 'translate-x-0',
-          )}
-        />
+        <span className="mewse-apple-switch-knob" />
       </button>
     </div>
   );

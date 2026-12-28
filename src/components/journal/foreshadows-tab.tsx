@@ -184,7 +184,7 @@ export function ForeshadowsTab() {
         key={fs.id}
         data-fs-card={fs.id}
         className={cn(
-          'rounded-[var(--r-md)] border border-[var(--line)] bg-[var(--card)] px-3 py-2.5 transition-colors hover:border-[var(--line-strong)]',
+          'mewse-apple-card mewse-apple-card-interactive px-3.5 py-3',
           fs.status === 'resolved' && 'opacity-72',
         )}
       >
@@ -420,19 +420,16 @@ export function ForeshadowsTab() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2.5">
-      <div className="flex items-center gap-1.5">
-        <div className="relative min-w-0 flex-1">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--muted)]"
-            aria-hidden
-          />
+      <div className="flex items-center gap-2">
+        <div className="mewse-apple-search flex h-[34px] min-w-0 flex-1 items-center gap-2 px-3">
+          <Search className="size-3.5 shrink-0 text-[var(--muted)]" aria-hidden />
           <input
             type="search"
             value={fsSearch}
             onChange={(e) => setFsSearch(e.target.value)}
             aria-label="搜索伏笔或暗线"
             placeholder="搜索伏笔或暗线…"
-            className="mewse-input-field h-8 w-full rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] pl-8 pr-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--muted)]/75 focus:outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
           />
         </div>
         <Button
@@ -440,6 +437,7 @@ export function ForeshadowsTab() {
           size="sm"
           onClick={() => setShowMacroCreate((prev) => !prev)}
           title="新建宏观伏笔备忘"
+          className="h-[34px] rounded-[8px]"
         >
           <Plus className="size-3.5" aria-hidden />
           新建
@@ -447,7 +445,7 @@ export function ForeshadowsTab() {
       </div>
 
       {showMacroCreate ? (
-        <div className="space-y-1.5 rounded-[var(--r-md)] border border-[var(--line-strong)] bg-[var(--card)] p-2.5">
+        <div className="mewse-apple-card space-y-2 p-3">
           <input
             type="text"
             value={macroTitle}
@@ -462,7 +460,7 @@ export function ForeshadowsTab() {
               }
             }}
             placeholder="输入宏观伏笔线索，回车添加…"
-            className="mewse-input-field h-8 w-full rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--paper)] px-2.5 text-[12px] text-[var(--ink)] focus:outline-none"
+            className="mewse-apple-search h-8 w-full px-2.5 text-[12.5px] text-[var(--ink)] focus:outline-none"
           />
           <div className="flex items-center gap-1.5">
             <input
@@ -470,7 +468,7 @@ export function ForeshadowsTab() {
               value={macroArcTag}
               onChange={(e) => setMacroArcTag(e.target.value)}
               placeholder="暗线标签（选填）"
-              className="mewse-input-field h-7 min-w-0 flex-1 rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-2 text-[11.5px] text-[var(--ink)] focus:outline-none"
+              className="mewse-apple-search h-7 min-w-0 flex-1 px-2.5 text-[11.5px] text-[var(--ink)] focus:outline-none"
             />
             <Button variant="secondary" size="sm" onClick={() => setShowMacroCreate(false)}>
               取消
@@ -492,13 +490,9 @@ export function ForeshadowsTab() {
               <button
                 key={st}
                 type="button"
+                data-active={active}
                 onClick={() => setFsStatusFilter(st)}
-                className={cn(
-                  'rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-                  active
-                    ? 'border-[var(--p-action)] bg-[var(--tag-bg)] font-medium text-[var(--tag-ink)]'
-                    : 'border-[var(--line)] bg-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-                )}
+                className="mewse-apple-chip px-2.5 py-1 text-[11.5px]"
               >
                 {label}
               </button>
@@ -510,12 +504,8 @@ export function ForeshadowsTab() {
           type="button"
           onClick={toggleFsGroupByArc}
           aria-pressed={fsGroupByArc}
-          className={cn(
-            'shrink-0 rounded-[var(--r-sm)] border px-2 py-0.5 text-[11px] transition-colors',
-            fsGroupByArc
-              ? 'border-[var(--p-action)] bg-[var(--tag-bg)] font-medium text-[var(--tag-ink)]'
-              : 'border-[var(--line)] text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-          )}
+          data-active={fsGroupByArc}
+          className="mewse-apple-chip shrink-0 px-2.5 py-1 text-[11.5px]"
         >
           按暗线
         </button>

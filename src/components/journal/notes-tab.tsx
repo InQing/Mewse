@@ -77,7 +77,7 @@ export function NotesTab() {
           onKeyDown={handleKeyDown}
           aria-label="速记灵感"
           placeholder="记一句灵感或台词（可附 #标签），回车速记…"
-          className="h-9 w-full rounded-[var(--r-sm)] border border-[var(--line)] bg-[var(--paper)] px-3 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)]/75 transition-colors focus:border-[var(--p-action)] focus:outline-none"
+          className="mewse-apple-search h-9 w-full px-3 text-[12.5px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
         />
       </div>
 
@@ -117,11 +117,11 @@ export function NotesTab() {
         )}
 
         {usedNotes.length > 0 ? (
-          <div className="mt-3 border-t border-[var(--line)] pt-2">
+          <div className="mt-3 border-t border-[var(--hairline)] pt-2">
             <button
               type="button"
               onClick={toggleNoteUsedExpanded}
-              className="flex w-full items-center justify-between rounded-[var(--r-sm)] px-1.5 py-1.5 text-[12px] font-medium text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+              className="mewse-apple-icon-btn flex w-full items-center justify-between px-2 py-1.5 text-[12px] font-medium"
             >
               <span>已使用 ({usedNotes.length})</span>
               {noteUsedExpanded ? (
@@ -162,13 +162,9 @@ function FilterPill({
   return (
     <button
       type="button"
+      data-active={active}
       onClick={onClick}
-      className={cn(
-        'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
-        active
-          ? 'border-[var(--p-action)] bg-[var(--tag-bg)] font-medium text-[var(--tag-ink)]'
-          : 'border-[var(--line)] bg-transparent text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-      )}
+      className="mewse-apple-chip px-2.5 py-1 text-[11.5px]"
     >
       {label}
     </button>
@@ -190,8 +186,8 @@ function NoteCard({
     <article
       data-note-id={note.id}
       className={cn(
-        'group rounded-[var(--r-md)] border bg-[var(--card)] px-3 py-2.5 transition-colors',
-        note.pinned ? 'border-[var(--line-strong)]' : 'border-[var(--line)]',
+        'mewse-apple-card mewse-apple-card-interactive group px-3.5 py-3',
+        note.pinned && 'ring-1 ring-[var(--p-action)]/30',
         note.used && 'opacity-65',
       )}
     >

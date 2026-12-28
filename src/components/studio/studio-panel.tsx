@@ -48,11 +48,11 @@ export function StudioPanel({
       aria-label="设定"
       data-studio-mode={standalone ? 'floating' : prefs.mode}
       className={cn(
-        'mewse-studio-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--paper)] text-[var(--ink)] transition-opacity duration-150',
+        'mewse-studio-shell flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--bg)] text-[var(--ink)] transition-opacity duration-150',
         dragging && 'opacity-45',
       )}
     >
-      {/* 设定台极简标题与拖拽手柄栏 */}
+      {/* 设定台极简标题与拖拽手柄栏（与锦囊/手账同模具） */}
       <header
         data-studio-drag-handle="true"
         data-panel-drag-handle="studio"
@@ -69,50 +69,43 @@ export function StudioPanel({
             void toggleMaximize();
           }
         }}
-        className="group/studio-header flex h-11 shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--topbar)] px-3 active:cursor-grabbing"
+        className="mewse-apple-topbar group/studio-header flex h-12 shrink-0 cursor-grab select-none items-center justify-between gap-2 px-3.5 active:cursor-grabbing"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div
-            title="按住拖动可停靠分屏或弹出悬浮窗"
-            className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]"
-          >
-            <GripVertical
-              className="size-3.5 shrink-0 text-[var(--muted)]/55 transition-colors group-hover/studio-header:text-[var(--muted)]"
-              aria-hidden
-            />
-            <Compass className="size-4 text-[var(--p-action)]" aria-hidden />
-            <span className="mewse-studio-brand-text">设定</span>
-          </div>
-
-          <nav
-            role="tablist"
-            aria-label="设定功能模块"
-            className="flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-[var(--r-sm)] bg-[var(--hover)] p-0.5"
-          >
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const active = prefs.activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    'mewse-studio-tab flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] px-2.5 text-[12.5px] transition-colors',
-                    active
-                      ? 'bg-[var(--card)] font-medium text-[var(--ink)] shadow-sm'
-                      : 'text-[var(--muted)] hover:text-[var(--ink)]',
-                  )}
-                >
-                  <Icon className="size-3.5 shrink-0" aria-hidden />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+        <div
+          title="按住拖动可停靠分屏或弹出悬浮窗"
+          className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-[var(--ink)]"
+        >
+          <GripVertical
+            className="-ml-1 size-3.5 shrink-0 text-[var(--muted)] opacity-0 transition-opacity group-hover/studio-header:opacity-60"
+            aria-hidden
+          />
+          <Compass className="size-4 text-[var(--p-action)]" aria-hidden />
+          <span className="mewse-studio-brand-text">设定</span>
         </div>
+
+        <nav
+          role="tablist"
+          aria-label="设定功能模块"
+          className="mewse-apple-seg-track flex min-w-0 items-center gap-0.5 overflow-x-auto"
+        >
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = prefs.activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className="mewse-studio-tab mewse-apple-seg-btn flex h-[27px] shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 text-[12.5px]"
+              >
+                <Icon className="mewse-studio-tab-icon size-3.5 shrink-0 opacity-85" aria-hidden />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
         <div className="flex shrink-0 items-center gap-1">
           {/* 自动保存状态指示 */}
@@ -121,7 +114,7 @@ export function StudioPanel({
               type="button"
               title={`${saveError ?? '保存失败'}（点击重试）`}
               onClick={() => void flushAllPending()}
-              className="mr-1 flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[var(--danger)] hover:bg-[var(--hover)]"
+              className="mr-1 flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] text-[var(--danger)] hover:bg-[var(--surface-ctrl)]"
             >
               <span className="size-1.5 rounded-full bg-[var(--danger)]" aria-hidden />
               <span>保存异常</span>
@@ -144,7 +137,7 @@ export function StudioPanel({
             </span>
           )}
 
-          <span className="mx-0.5 h-3.5 w-px bg-[var(--line)]" aria-hidden />
+          <span className="mx-0.5 h-3.5 w-px bg-[var(--hairline)]" aria-hidden />
 
           {/* 独立悬浮态：窗口置顶 */}
           {isFloating ? (
@@ -154,12 +147,7 @@ export function StudioPanel({
               title={prefs.pinned ? '取消窗口置顶' : '窗口置顶'}
               aria-label="窗口置顶"
               onClick={() => void togglePin()}
-              className={cn(
-                'flex size-7 items-center justify-center rounded-[var(--r-sm)] transition-colors',
-                prefs.pinned
-                  ? 'bg-[var(--tag-bg)] text-[var(--tag-ink)]'
-                  : 'text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--ink)]',
-              )}
+              className="mewse-apple-icon-btn flex size-7 items-center justify-center"
             >
               <Pin className="size-3.5" aria-hidden />
             </button>
@@ -170,7 +158,7 @@ export function StudioPanel({
             title="收起设定"
             aria-label="收起设定"
             onClick={() => void setOpen(false)}
-            className="flex size-7 items-center justify-center rounded-[var(--r-sm)] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            className="mewse-apple-icon-btn flex size-7 items-center justify-center"
           >
             <X className="size-3.5" aria-hidden />
           </button>

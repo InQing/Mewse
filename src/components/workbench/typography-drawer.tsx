@@ -68,30 +68,30 @@ export function TypographyDrawer() {
       />
       <aside
         aria-label="正文排版"
-        className="mewse-drawer-enter fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--line)] bg-[var(--card)] shadow-[var(--shadow)]"
+        className="mewse-drawer-enter fixed inset-y-0 right-0 z-50 flex w-[min(380px,calc(100vw-48px))] flex-col border-l border-[var(--hairline)] bg-[var(--bg)] shadow-[var(--shadow)]"
       >
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[var(--line)] px-6">
-          <h2 className="m-0 font-serif text-[18px] font-medium text-[var(--ink)]">正文排版</h2>
+        <header className="flex h-[54px] shrink-0 items-center justify-between px-5">
+          <h2 className="m-0 font-serif text-[17px] font-medium text-[var(--ink)]">正文排版</h2>
           <button
             type="button"
             onClick={() => setDrawer('none')}
             aria-label="关闭正文排版"
-            className="flex size-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+            className="mewse-apple-icon-btn flex size-7 items-center justify-center bg-[var(--surface-ctrl)]"
           >
-            <X className="size-4" aria-hidden />
+            <X className="size-3.5" aria-hidden />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <DrawerSection title="画布与字体" contentClassName="py-3.5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-6 pt-1">
+          <DrawerSection title="画布与字体" contentClassName="px-4 py-4">
             <div className="relative">
-              <span className="mb-2 block text-[12.5px] text-[var(--ink)]">正文字体</span>
+              <span className="mb-2 block text-[12.5px] text-[var(--muted)]">正文字体</span>
               <button
                 type="button"
                 aria-expanded={fontPickerOpen}
                 aria-label="选择正文字体"
                 onClick={() => setFontPickerOpen((prev) => !prev)}
-                className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-[var(--line-strong)] bg-[var(--card)] px-3 text-left text-[13px] text-[var(--ink)] transition-colors hover:bg-[var(--hover)]"
+                className="mewse-apple-search flex h-9 w-full items-center justify-between gap-2 px-3 text-left text-[13px] text-[var(--ink)]"
               >
                 <span className="truncate">{currentFontLabel}</span>
                 <ChevronDown
@@ -104,16 +104,16 @@ export function TypographyDrawer() {
               </button>
 
               {fontPickerOpen && (
-                <div className="mt-1.5 rounded-lg border border-[var(--line)] bg-[var(--card)] p-2 shadow-[var(--shadow)]">
+                <div className="mewse-apple-card mt-2 p-2">
                   <input
                     value={fontFilter}
                     onChange={(event) => setFontFilter(event.target.value)}
                     placeholder="筛选系统字体…"
                     aria-label="筛选系统字体"
                     autoComplete="off"
-                    className="mb-2 h-8 w-full rounded border border-[var(--line)] bg-[var(--sidebar)] px-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:border-[var(--p-action)] focus:outline-none"
+                    className="mewse-apple-search mb-2 h-8 w-full px-2.5 text-[12px] text-[var(--ink)] placeholder:text-[var(--muted)] focus:outline-none"
                   />
-                  <div className="max-h-52 overflow-y-auto pr-0.5">
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto pr-0.5">
                     {filteredFonts.length === 0 ? (
                       <p className="py-4 text-center text-[12px] text-[var(--muted)]">
                         未找到匹配字体
@@ -134,10 +134,10 @@ export function TypographyDrawer() {
                               setFontPickerOpen(false);
                             }}
                             className={cn(
-                              'flex w-full items-center justify-between gap-2 rounded px-2.5 py-1.5 text-left text-[12.5px] transition-colors',
+                              'flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors',
                               selected
-                                ? 'bg-[var(--active)] font-medium text-[var(--ink)]'
-                                : 'text-[var(--ink)] hover:bg-[var(--hover)]',
+                                ? 'bg-[var(--surface-ctrl-hover)] font-medium text-[var(--ink)]'
+                                : 'text-[var(--ink)] hover:bg-[var(--surface-ctrl)]',
                             )}
                           >
                             <span
@@ -207,7 +207,7 @@ export function TypographyDrawer() {
             />
           </DrawerSection>
 
-          <DrawerSection title="版式增强" contentClassName="divide-y divide-[var(--line)] py-0.5">
+          <DrawerSection title="版式增强" insetList>
             <DrawerSwitchRow
               label="段首自动缩进"
               checked={typography.autoIndent}
@@ -222,26 +222,24 @@ export function TypographyDrawer() {
               }
             />
           </DrawerSection>
-        </div>
 
-        <footer className="flex shrink-0 items-center justify-between border-t border-[var(--line)] px-6 py-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              updateTypography({
-                ...DEFAULT_TYPOGRAPHY,
-                typewriterScroll: typography.typewriterScroll,
-              })
-            }
-          >
-            <RotateCcw className="size-3.5" aria-hidden />
-            恢复默认
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => setDrawer('none')}>
-            完成
-          </Button>
-        </footer>
+          <div className="flex justify-center pt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-[12px]"
+              onClick={() =>
+                updateTypography({
+                  ...DEFAULT_TYPOGRAPHY,
+                  typewriterScroll: typography.typewriterScroll,
+                })
+              }
+            >
+              <RotateCcw className="size-3.5" aria-hidden />
+              恢复默认排版
+            </Button>
+          </div>
+        </div>
       </aside>
     </>
   );
