@@ -1272,6 +1272,7 @@ html[data-theme='theater'] .mewse-book-cover::after {
   height: 100%;
   transform-origin: 50% 88%;
   will-change: transform;
+  transition: transform 280ms var(--ease);
 }
 
 .mewse-mascot-sprite {
@@ -1291,7 +1292,102 @@ html[data-theme='theater'] .mewse-book-cover::after {
 }
 
 .mewse-mascot[data-blinking='true'] .mewse-mascot-sprite {
-  transition-duration: 45ms;
+  transition-duration: 90ms;
+}
+
+/* 闭眼 → 半睁眼：先睡意滞留 260ms，再用 1000ms 极其缓慢地掀开半睁眼（下层 sleeping 托底防发灰） */
+.mewse-mascot[data-wake-phase='half'] .mewse-mascot-sprite {
+  transition-duration: 1000ms;
+  transition-timing-function: cubic-bezier(0.32, 0.05, 0.25, 1);
+  transition-delay: 260ms;
+}
+
+.mewse-mascot[data-wake-phase='half'] .mewse-mascot-sprite[data-sprite-state='sleeping'] {
+  transition-duration: 900ms;
+  transition-delay: 480ms;
+}
+
+/* 半睁愣住后 → 完全清醒：快速清脆全睁（下层 half-awake 短垫底防穿透） */
+.mewse-mascot[data-wake-phase='opening'] .mewse-mascot-sprite {
+  transition-duration: 75ms;
+  transition-timing-function: ease-out;
+}
+
+.mewse-mascot[data-wake-phase='opening'] .mewse-mascot-sprite[data-sprite-state='half-awake'] {
+  transition-delay: 45ms;
+}
+
+/* T1 父子双关节骨骼尾巴（位于主体斗篷下方，尾根先导 + 紫尖滞后甩出 S 形猫尾波浪） */
+.mewse-mascot-tail-rig {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  transform-origin: 37.3% 84.2%;
+  will-change: transform;
+  opacity: 0;
+  transition: opacity 150ms var(--ease);
+}
+
+.mewse-mascot-tail-rig[data-visible='true'] {
+  opacity: 1;
+}
+
+.mewse-mascot-tail-tip-rig {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 18.65% 75.78%;
+  will-change: transform;
+}
+
+.mewse-mascot-tail-part {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mewse-mascot[data-mascot-state='sleeping'] .mewse-mascot-tail-rig,
+.mewse-mascot[data-mascot-state='sleeping'] .mewse-mascot-tail-tip-rig,
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='half'] .mewse-mascot-tail-rig,
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='half'] .mewse-mascot-tail-tip-rig {
+  transform: rotate(0deg);
+}
+
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='opening'] .mewse-mascot-tail-rig {
+  animation: mewse-mascot-tail-base-wake 960ms ease-in-out 1 both;
+}
+
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='opening'] .mewse-mascot-tail-tip-rig {
+  animation: mewse-mascot-tail-tip-wake 960ms ease-in-out 1 both;
+}
+
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='idle'] .mewse-mascot-tail-rig {
+  animation: mewse-mascot-tail-base-sway 4.4s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='idle'] .mewse-mascot-tail-tip-rig {
+  animation: mewse-mascot-tail-tip-sway 4.4s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='thinking'] .mewse-mascot-tail-rig {
+  animation: mewse-mascot-tail-base-think 3s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='thinking'] .mewse-mascot-tail-tip-rig {
+  animation: mewse-mascot-tail-tip-think 3s ease-in-out infinite;
+}
+
+.mewse-mascot[data-mascot-state='done'] .mewse-mascot-tail-rig {
+  animation: mewse-mascot-tail-base-wake 900ms ease-in-out 1 both;
+}
+
+.mewse-mascot[data-mascot-state='done'] .mewse-mascot-tail-tip-rig {
+  animation: mewse-mascot-tail-tip-wake 900ms ease-in-out 1 both;
 }
 
 /* 五态微动效（仅使用 transform 与 opacity，保持零布局抖动） */
@@ -1299,7 +1395,11 @@ html[data-theme='theater'] .mewse-book-cover::after {
   animation: mewse-mascot-sleep 5.4s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
-.mewse-mascot[data-mascot-state='awake'] .mewse-mascot-stage {
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='opening'] .mewse-mascot-stage {
+  animation: mewse-mascot-wake-rise 580ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
+.mewse-mascot[data-mascot-state='awake'][data-wake-phase='idle'] .mewse-mascot-stage {
   animation: mewse-mascot-awake 3.6s ease-in-out infinite;
 }
 
@@ -1325,6 +1425,143 @@ html[data-theme='theater'] .mewse-book-cover::after {
   }
   76% {
     transform: scale(1.026, 0.976);
+  }
+}
+
+@keyframes mewse-mascot-wake-rise {
+  0% {
+    transform: translateY(0) scale(1.01, 0.99);
+  }
+  24% {
+    transform: translateY(-1.8px) scale(0.99, 1.024);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes mewse-mascot-tail-base-wake {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(-4deg);
+  }
+  42% {
+    transform: rotate(9.5deg);
+  }
+  68% {
+    transform: rotate(-4.5deg);
+  }
+  86% {
+    transform: rotate(2deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mewse-mascot-tail-tip-wake {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(6deg);
+  }
+  36% {
+    transform: rotate(-11deg);
+  }
+  54% {
+    transform: rotate(16deg);
+  }
+  76% {
+    transform: rotate(-10deg);
+  }
+  92% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mewse-mascot-tail-base-sway {
+  0%,
+  88%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14% {
+    transform: rotate(-3.2deg);
+  }
+  36% {
+    transform: rotate(7.5deg);
+  }
+  58% {
+    transform: rotate(-4.2deg);
+  }
+  76% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes mewse-mascot-tail-tip-sway {
+  0%,
+  93%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14% {
+    transform: rotate(5.5deg);
+  }
+  30% {
+    transform: rotate(-9.5deg);
+  }
+  48% {
+    transform: rotate(14deg);
+  }
+  68% {
+    transform: rotate(-9deg);
+  }
+  83% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes mewse-mascot-tail-base-think {
+  0%,
+  90%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-2.5deg);
+  }
+  46% {
+    transform: rotate(5.5deg);
+  }
+  72% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes mewse-mascot-tail-tip-think {
+  0%,
+  94%,
+  100% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(4deg);
+  }
+  38% {
+    transform: rotate(-8deg);
+  }
+  58% {
+    transform: rotate(11.5deg);
+  }
+  80% {
+    transform: rotate(-6deg);
   }
 }
 
@@ -1773,6 +2010,8 @@ html[data-theme='theater'] .mewse-book-cover::after {
 
 @media (prefers-reduced-motion: reduce) {
   .mewse-mascot-stage,
+  .mewse-mascot-tail-rig,
+  .mewse-mascot-tail-tip-rig,
   .mewse-mascot-fx[data-mascot-fx='sleeping'],
   .mewse-mascot-zzz-glyph,
   .mewse-mascot-glow-pulse,

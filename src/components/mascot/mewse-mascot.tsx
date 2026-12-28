@@ -1,14 +1,22 @@
-import { type CSSProperties, useEffect, useId, useState } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 
 import {
-  MASCOT_SPRITE_MAP,
   MASCOT_STATE_LABELS,
-  MASCOT_STATES,
+  MASCOT_TAIL_BASE_SPRITE,
+  MASCOT_TAIL_TIP_SPRITE,
+  MASCOT_VISUAL_LAYERS,
+  MASCOT_VISUAL_SPRITE_MAP,
   type MascotState,
+  type MascotVisualLayer,
 } from '@/components/mascot/sprites';
 import { cn } from '@/lib/utils';
 
 export type { MascotState } from '@/components/mascot/sprites';
+
+type WakePhase = 'idle' | 'half' | 'opening';
+
+const WAKE_HALF_DURATION_MS = 2150;
+const WAKE_OPENING_DURATION_MS = 960;
 
 export interface MewseMascotProps {
   /** 当前桌宠逻辑状态（五态共享同一端坐剪影）。 */
@@ -25,7 +33,7 @@ export interface MewseMascotProps {
 
 const BLINK_MIN_DELAY_MS = 4200;
 const BLINK_MAX_DELAY_MS = 7400;
-const BLINK_DURATION_MS = 130;
+const BLINK_DURATION_MS = 220;
 
 const FOUR_POINT_STAR_PATH =
   'M0 -1 C0.12 -0.25 0.25 -0.12 1 0 C0.25 0.12 0.12 0.25 0 1 C-0.12 0.25 -0.25 0.12 -1 0 C-0.25 -0.12 -0.12 -0.25 0 -1 Z';
@@ -55,11 +63,12 @@ function usePrefersReducedMotion(): boolean {
 }
 
 /**
- * 魔法小黑猫「Mewse」桌宠渲染组件（方案 A）。
+ * 魔法小黑猫「Mewse」桌宠渲染组件（方案 A + E2 半睁眼起床过渡 + T1 双关节尾巴骨骼）。
  *
- * - 5 张透明 WebP 常驻同坐标系叠层，通过 `opacity` 交叉淡入零跳变切换；
- * - 纯 CSS 硬件加速五态微动效，尊重 `prefers-reduced-motion`；
- * - `awake` 态自动复用 `sleeping` 图层实现 130ms 自然随机眨眼；
+ * - 6 张透明 WebP 主体 + 父子双关节尾巴层常驻同坐标系叠层，通过 `opacity` 交叉淡入零跳变切换；
+ * - 纯 CSS 硬件加速五态微动效与双关节波浪甩尾，尊重 `prefers-reduced-motion`；
+ * - `sleeping → awake` 触发 `half-awake (2150ms：滞留+1s超缓半睁+愣住) → opening (960ms：快睁+灵动甩尾) → idle` 起床动效；
+ * - `awake` 态自动复用 `sleeping` 图层实现 220ms 温柔随机眨眼（起床过渡期内暂缓）；
  * - `sleeping`、`thinking` 与 `done` 态按需叠加极轻量 SVG 特效（原地轻亮 `zzz`、星光与弯月柔光，颜色取自主题 Token）。
  */
 export function MewseMascot({
@@ -72,9 +81,39 @@ export function MewseMascot({
   const uid = useId().replace(/:/g, '');
   const reducedMotion = usePrefersReducedMotion();
   const [isBlinking, setIsBlinking] = useState(false);
+  const [wakePhase, setWakePhase] = useState<WakePhase>('idle');
+  const prevStateRef = useRef<MascotState>(state);
+
+  // 触发 sleeping → awake 起床过渡（StrictMode 安全：阶段计时器独立挂载于 wakePhase effect）。
+  useEffect(() => {
+    const prev = prevStateRef.current;
+    prevStateRef.current = state;
+
+    if (state !== 'awake' || reducedMotion) {
+      setWakePhase('idle');
+      return;
+    }
+    if (prev === 'sleeping') {
+      setWakePhase('half');
+    }
+  }, [state, reducedMotion]);
 
   useEffect(() => {
-    if (state !== 'awake' || !enableBlink || reducedMotion) {
+    if (state !== 'awake' || reducedMotion || wakePhase === 'idle') {
+      return;
+    }
+
+    if (wakePhase === 'half') {
+      const timer = setTimeout(() => setWakePhase('opening'), WAKE_HALF_DURATION_MS);
+      return () => clearTimeout(timer);
+    }
+
+    const timer = setTimeout(() => setWakePhase('idle'), WAKE_OPENING_DURATION_MS);
+    return () => clearTimeout(timer);
+  }, [wakePhase, state, reducedMotion]);
+
+  useEffect(() => {
+    if (state !== 'awake' || !enableBlink || reducedMotion || wakePhase !== 'idle') {
       setIsBlinking(false);
       return;
     }
@@ -105,9 +144,14 @@ export function MewseMascot({
       if (wakeTimer !== undefined) clearTimeout(wakeTimer);
       setIsBlinking(false);
     };
-  }, [state, enableBlink, reducedMotion]);
+  }, [state, enableBlink, reducedMotion, wakePhase]);
 
-  const visualState: MascotState = state === 'awake' && isBlinking ? 'sleeping' : state;
+  const visualLayer: MascotVisualLayer =
+    state === 'awake' && wakePhase === 'half'
+      ? 'half-awake'
+      : state === 'awake' && isBlinking
+        ? 'sleeping'
+        : state;
   const glowGradId = `mewse-mascot-glow-${uid}`;
 
   const rootStyle = {
@@ -119,23 +163,48 @@ export function MewseMascot({
       className={cn('mewse-mascot', className)}
       style={rootStyle}
       data-mascot-state={state}
-      data-mascot-visual={visualState}
+      data-mascot-visual={visualLayer}
+      data-wake-phase={wakePhase}
       data-blinking={isBlinking ? 'true' : 'false'}
       {...(decorative
         ? { 'aria-hidden': true }
         : { role: 'img', 'aria-label': MASCOT_STATE_LABELS[state] })}
     >
       <span className="mewse-mascot-stage">
-        {MASCOT_STATES.map((spriteState) => (
+        <span
+          className="mewse-mascot-tail-rig"
+          data-mascot-tail="true"
+          data-visible={visualLayer !== 'error' ? 'true' : 'false'}
+          aria-hidden="true"
+        >
           <img
-            key={spriteState}
-            src={MASCOT_SPRITE_MAP[spriteState]}
+            src={MASCOT_TAIL_BASE_SPRITE}
+            alt=""
+            decoding="async"
+            draggable={false}
+            className="mewse-mascot-tail-part mewse-mascot-tail-base"
+          />
+          <span className="mewse-mascot-tail-tip-rig">
+            <img
+              src={MASCOT_TAIL_TIP_SPRITE}
+              alt=""
+              decoding="async"
+              draggable={false}
+              className="mewse-mascot-tail-part mewse-mascot-tail-tip"
+            />
+          </span>
+        </span>
+
+        {MASCOT_VISUAL_LAYERS.map((layer) => (
+          <img
+            key={layer}
+            src={MASCOT_VISUAL_SPRITE_MAP[layer]}
             alt=""
             aria-hidden="true"
             decoding="async"
             draggable={false}
-            data-sprite-state={spriteState}
-            data-active={visualState === spriteState ? 'true' : 'false'}
+            data-sprite-state={layer}
+            data-active={visualLayer === layer ? 'true' : 'false'}
             className="mewse-mascot-sprite"
           />
         ))}

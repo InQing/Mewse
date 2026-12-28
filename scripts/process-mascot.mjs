@@ -18,14 +18,29 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const STATES = ['awake', 'sleeping', 'thinking', 'done', 'error'];
+const STATES = ['awake', 'sleeping', 'half-awake', 'thinking', 'done', 'error'];
 const STATE_LABELS = {
   awake: 'awake 待命',
   sleeping: 'sleeping 打盹',
+  'half-awake': 'half-awake 半睁',
   thinking: 'thinking 思考',
   done: 'done 完成',
   error: 'error 困惑',
 };
+const TAIL_DETACH_STATES = new Set(['awake', 'sleeping', 'half-awake', 'thinking', 'done']);
+const TAIL_POLYGON = [
+  [0, 620],
+  [305, 620],
+  [315, 795],
+  [368, 824],
+  [373, 848],
+  [378, 872],
+  [388, 896],
+  [390, 930],
+  [0, 930],
+];
+// T1 双关节球形骨骼圆心（1024×1024 坐标系，对应 CSS transform-origin: 18.65% 75.78%）
+const TAIL_JOINT = { cx: 191, cy: 776, r: 36.5 };
 
 const THEMES = [
   {
@@ -191,10 +206,74 @@ try {
   // 初始化页面内的图像处理函数
   await evalJs(`
     window.__awakeBgMask = null;
+    window.__tailPolygon = ${JSON.stringify(TAIL_POLYGON)};
+    window.__tailJoint = ${JSON.stringify(TAIL_JOINT)};
+
+    window.__pointInPoly = function (x, y, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1];
+        const xj = poly[j][0], yj = poly[j][1];
+        const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+
+    window.__distToSeg = function (px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    };
+
+    window.__buildTailMask = function (w, h, poly, feather = 2) {
+      const mask = new Float32Array(w * h);
+      const minX = 0, maxX = Math.min(w - 1, 400);
+      const minY = Math.max(0, 616), maxY = Math.min(h - 1, 936);
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const inside = window.__pointInPoly(x, y, poly);
+          let minD = Infinity;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const d = window.__distToSeg(x, y, poly[j][0], poly[j][1], poly[i][0], poly[i][1]);
+            if (d < minD) minD = d;
+          }
+          let m = inside ? 1 : 0;
+          if (minD < feather) {
+            const t = minD / feather;
+            m = inside ? 0.5 + 0.5 * t : 0.5 - 0.5 * t;
+          }
+          mask[y * w + x] = m;
+        }
+      }
+      return mask;
+    };
+
+    window.__downsampleCanvasToWebp = function (srcCanvas, targetSize) {
+      const out = document.createElement('canvas');
+      out.width = targetSize;
+      out.height = targetSize;
+      const octx = out.getContext('2d');
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(srcCanvas, 0, 0, targetSize, targetSize);
+      const webpUrl = out.toDataURL('image/webp', 0.92);
+      if (!webpUrl.startsWith('data:image/webp;base64,')) {
+        throw new Error('浏览器 Canvas 未能导出 image/webp，实际返回前缀：' + webpUrl.slice(0, 32));
+      }
+      return { webpUrl, width: out.width, height: out.height };
+    };
 
     window.__processMascot = async function (dataUrl, targetSize = 384, options = {}) {
       const saveAsRef = Boolean(options.saveAsRef);
       const haloCleanup = Boolean(options.haloCleanup);
+      const detachTail = Boolean(options.detachTail);
+      const extractTail = Boolean(options.extractTail);
       const refMask = haloCleanup ? window.__awakeBgMask : null;
 
       const img = new Image();
@@ -410,33 +489,213 @@ try {
 
       ctx.putImageData(imageData, 0, 0);
 
-      // 5. 高质量降采样至 384×384（保持原画布居中坐标系，严禁单张独立裁切）
-      const out = document.createElement('canvas');
-      out.width = targetSize;
-      out.height = targetSize;
-      const octx = out.getContext('2d');
-      octx.imageSmoothingEnabled = true;
-      octx.imageSmoothingQuality = 'high';
-      octx.drawImage(canvas, 0, 0, targetSize, targetSize);
+      // 4b. T1 独立尾巴拆层：在 1024×1024 坐标系完成主体去尾与独立尾巴层提取（含隐藏尾根延展）
+      let tailResult = null;
+      if (detachTail || extractTail) {
+        if (!window.__tailMaskCache || window.__tailMaskCache.w !== w || window.__tailMaskCache.h !== h) {
+          window.__tailMaskCache = { w, h, mask: window.__buildTailMask(w, h, window.__tailPolygon, 2) };
+        }
+        const tMask = window.__tailMaskCache.mask;
 
-      const webpUrl = out.toDataURL('image/webp', 0.92);
-      if (!webpUrl.startsWith('data:image/webp;base64,')) {
-        throw new Error('浏览器 Canvas 未能导出 image/webp，实际返回前缀：' + webpUrl.slice(0, 32));
+        if (extractTail) {
+          const tailCanvas = document.createElement('canvas');
+          tailCanvas.width = w;
+          tailCanvas.height = h;
+          const tctx = tailCanvas.getContext('2d', { willReadFrequently: true });
+          const tailImgData = tctx.createImageData(w, h);
+          const td = tailImgData.data;
+
+          // 采样尾根内部真实深炭黑毛色（用于向身体下方隐藏延展，防止旋转露缝）
+          let sr = 0, sg = 0, sb = 0, sc = 0;
+          for (let y = 842; y <= 880; y++) {
+            for (let x = 335; x <= 366; x++) {
+              const p = y * w + x;
+              const idx = p * 4;
+              if (d[idx + 3] > 230 && d[idx] < 65 && d[idx + 1] < 65 && d[idx + 2] < 70) {
+                sr += d[idx];
+                sg += d[idx + 1];
+                sb += d[idx + 2];
+                sc++;
+              }
+            }
+          }
+          const rootR = sc > 0 ? Math.round(sr / sc) : 38;
+          const rootG = sc > 0 ? Math.round(sg / sc) : 33;
+          const rootB = sc > 0 ? Math.round(sb / sc) : 35;
+
+          for (let p = 0; p < total; p++) {
+            const m = tMask[p];
+            if (m <= 0) continue;
+            const idx = p * 4;
+            const origA = d[idx + 3];
+            if (origA === 0) continue;
+            const na = Math.round(origA * m);
+            if (na === 0) continue;
+            td[idx] = d[idx];
+            td[idx + 1] = d[idx + 1];
+            td[idx + 2] = d[idx + 2];
+            td[idx + 3] = na;
+          }
+          tctx.putImageData(tailImgData, 0, 0);
+
+          // 在尾根右侧平滑绘制隐藏的圆润延展尾根（x: 368..414, y: 832..890，完全被主体猫臀部与斗篷遮挡）
+          tctx.save();
+          tctx.fillStyle = 'rgb(' + rootR + ',' + rootG + ',' + rootB + ')';
+          tctx.beginPath();
+          tctx.moveTo(358, 826);
+          tctx.quadraticCurveTo(396, 828, 412, 846);
+          tctx.quadraticCurveTo(420, 862, 412, 880);
+          tctx.quadraticCurveTo(396, 895, 366, 894);
+          tctx.closePath();
+          tctx.fill();
+          tctx.restore();
+
+          // 将原始清晰尾根抗锯齿边缘覆写回来，保持与主体衔接段像素原汁原味
+          const origTailOnly = document.createElement('canvas');
+          origTailOnly.width = w;
+          origTailOnly.height = h;
+          origTailOnly.getContext('2d').putImageData(tailImgData, 0, 0);
+          tctx.drawImage(origTailOnly, 0, 0);
+
+          // 双关节球形拆层：基于 fullTailData 在圆心 (cx, cy) 半径 r 处拆出 tail-base（下）与 tail-tip（上）
+          const fullTailData = tctx.getImageData(0, 0, w, h).data;
+          const jcx = window.__tailJoint.cx;
+          const jcy = window.__tailJoint.cy;
+          const jr = window.__tailJoint.r;
+
+          // 1) tail-base：保留 y >= jcy 全段 + 球形上半圆内像素（圆弧外沿抗锯齿，左右弧缘保留原描边防拉伸断线）
+          const baseCanvas = document.createElement('canvas');
+          baseCanvas.width = w;
+          baseCanvas.height = h;
+          const bctx = baseCanvas.getContext('2d');
+          const baseImgData = bctx.createImageData(w, h);
+          const bd = baseImgData.data;
+
+          // 2) tail-tip：保留 y <= jcy 全段 + 球形下半圆内向下 12px 垂直柔羽化过渡（底部无描边，旋转折入无接缝）
+          const tipCanvas = document.createElement('canvas');
+          tipCanvas.width = w;
+          tipCanvas.height = h;
+          const pctx = tipCanvas.getContext('2d');
+          const tipImgData = pctx.createImageData(w, h);
+          const pd = tipImgData.data;
+
+          // 采样中段外轮廓描边色（用于极小角外弧拉伸保护）
+          const strokeR = 41, strokeG = 21, strokeB = 38;
+
+          for (let y = 620; y < h; y++) {
+            for (let x = 0; x < 440; x++) {
+              const p = y * w + x;
+              const idx = p * 4;
+              const fa = fullTailData[idx + 3];
+              if (fa === 0) continue;
+
+              const dx = x - jcx;
+              const dy = y - jcy;
+              const dist = Math.hypot(dx, dy);
+
+              // base 掩码：下半段全留；上半段在球面内保留，外沿 1.5px 抗锯齿
+              let baseW = 0;
+              if (y >= jcy) {
+                baseW = 1;
+              } else if (dist <= jr + 1.5) {
+                baseW = clamp((jr + 1.5 - dist) / 3.0, 0, 1);
+              }
+              if (baseW > 0) {
+                const ba = Math.round(fa * baseW);
+                if (ba > 0) {
+                  let rOut = fullTailData[idx];
+                  let gOut = fullTailData[idx + 1];
+                  let bOut = fullTailData[idx + 2];
+                  // 仅在上半圆靠近左右两侧轮廓（y ∈ [jcy - 18, jcy] 且接近圆弧外缘 r-5.5..r）平滑混合外描边色，
+                  // 朝穹顶渐隐为 0，绝不在尾巴内部形成暗线，同时大角摆动时外轮廓丝滑连续。
+                  if (y < jcy && y >= jcy - 20 && dist >= jr - 6.0 && dist <= jr + 1.5) {
+                    const sideFade = clamp(1 - (jcy - y) / 20, 0, 1);
+                    const ringFade = clamp((dist - (jr - 6.0)) / 3.2, 0, 1);
+                    const mix = sideFade * sideFade * ringFade * 0.88;
+                    rOut = Math.round(rOut * (1 - mix) + strokeR * mix);
+                    gOut = Math.round(gOut * (1 - mix) + strokeG * mix);
+                    bOut = Math.round(bOut * (1 - mix) + strokeB * mix);
+                  }
+                  bd[idx] = rOut;
+                  bd[idx + 1] = gOut;
+                  bd[idx + 2] = bOut;
+                  bd[idx + 3] = ba;
+                }
+              }
+
+              // tip 掩码：上半段全留；下半段严格限制在球面内并做 12px 垂直柔羽化
+              let tipW = 0;
+              if (y <= jcy) {
+                tipW = 1;
+              } else if (y <= jcy + 12 && dist <= jr + 0.5) {
+                const vertFade = clamp(1 - (y - jcy) / 12, 0, 1);
+                const radFade = clamp((jr + 0.5 - dist) / 2.0, 0, 1);
+                tipW = vertFade * vertFade * (3 - 2 * vertFade) * radFade;
+              }
+              if (tipW > 0) {
+                const pa = Math.round(fa * tipW);
+                if (pa > 0) {
+                  pd[idx] = fullTailData[idx];
+                  pd[idx + 1] = fullTailData[idx + 1];
+                  pd[idx + 2] = fullTailData[idx + 2];
+                  pd[idx + 3] = pa;
+                }
+              }
+            }
+          }
+
+          bctx.putImageData(baseImgData, 0, 0);
+          pctx.putImageData(tipImgData, 0, 0);
+
+          const baseWebp = window.__downsampleCanvasToWebp(baseCanvas, targetSize);
+          const tipWebp = window.__downsampleCanvasToWebp(tipCanvas, targetSize);
+          tailResult = {
+            base: baseWebp,
+            tip: tipWebp,
+            rootColor: [rootR, rootG, rootB],
+          };
+        }
+
+        if (detachTail) {
+          let removed = 0;
+          for (let p = 0; p < total; p++) {
+            const m = tMask[p];
+            if (m <= 0) continue;
+            const idx = p * 4;
+            if (d[idx + 3] === 0) continue;
+            const na = Math.round(d[idx + 3] * (1 - m));
+            d[idx + 3] = na;
+            if (na === 0) {
+              d[idx] = 0;
+              d[idx + 1] = 0;
+              d[idx + 2] = 0;
+              removed++;
+            }
+          }
+          ctx.putImageData(imageData, 0, 0);
+          bgCount += removed;
+        }
       }
 
+      // 5. 高质量降采样至 384×384（保持原画布居中坐标系，严禁单张独立裁切）
+      const mainRes = window.__downsampleCanvasToWebp(canvas, targetSize);
+
       return {
-        webpUrl,
+        webpUrl: mainRes.webpUrl,
         bgColor: [Math.round(bgR), Math.round(bgG), Math.round(bgB)],
         bgRatio: +(bgCount / total * 100).toFixed(2),
-        width: out.width,
-        height: out.height,
+        width: mainRes.width,
+        height: mainRes.height,
+        tail: tailResult,
       };
     };
   `);
 
   const webpDataUrls = {};
+  let tailBaseDataUrl = null;
+  let tailTipDataUrl = null;
   let totalBytes = 0;
-  console.log('开始高精度去底与透明 WebP 导出（1024×1024 → 384×384）：');
+  console.log('开始高精度去底、T1 双关节尾巴拆层与透明 WebP 导出（1024×1024 → 384×384）：');
 
   for (const state of STATES) {
     const srcPath = path.join(SRC_DIR, `mewse-${state}.jpg`);
@@ -447,6 +706,8 @@ try {
     const opts = {
       saveAsRef: state === 'awake',
       haloCleanup: state === 'thinking',
+      detachTail: TAIL_DETACH_STATES.has(state),
+      extractTail: state === 'awake',
     };
     const result = await evalJs(
       `window.__processMascot(${JSON.stringify(srcDataUrl)}, 384, ${JSON.stringify(opts)})`,
@@ -458,29 +719,91 @@ try {
     webpDataUrls[state] = result.webpUrl;
 
     console.log(
-      `  [${state.padEnd(8)}] ${result.width}x${result.height} | ${(buf.length / 1024).toFixed(1)} KB | bg=(${result.bgColor.join(',')}) | 透明占比 ${result.bgRatio}%`,
+      `  [${state.padEnd(10)}] ${result.width}x${result.height} | ${(buf.length / 1024).toFixed(1)} KB | bg=(${result.bgColor.join(',')}) | 透明占比 ${result.bgRatio}%${opts.detachTail ? ' | 已去尾' : ' | 保留炸毛尾'}`,
     );
+
+    if (result.tail) {
+      const baseOutPath = path.join(OUT_DIR, 'mewse-tail-base.webp');
+      const baseBuf = Buffer.from(
+        result.tail.base.webpUrl.replace(/^data:image\/webp;base64,/, ''),
+        'base64',
+      );
+      fs.writeFileSync(baseOutPath, baseBuf);
+      totalBytes += baseBuf.length;
+      tailBaseDataUrl = result.tail.base.webpUrl;
+
+      const tipOutPath = path.join(OUT_DIR, 'mewse-tail-tip.webp');
+      const tipBuf = Buffer.from(
+        result.tail.tip.webpUrl.replace(/^data:image\/webp;base64,/, ''),
+        'base64',
+      );
+      fs.writeFileSync(tipOutPath, tipBuf);
+      totalBytes += tipBuf.length;
+      tailTipDataUrl = result.tail.tip.webpUrl;
+
+      console.log(
+        `  [${'tail-base'.padEnd(10)}] ${result.tail.base.width}x${result.tail.base.height} | ${(baseBuf.length / 1024).toFixed(1)} KB | 尾根色 rgb(${result.tail.rootColor.join(',')})`,
+      );
+      console.log(
+        `  [${'tail-tip'.padEnd(10)}] ${result.tail.tip.width}x${result.tail.tip.height} | ${(tipBuf.length / 1024).toFixed(1)} KB | 关节 (${TAIL_JOINT.cx}, ${TAIL_JOINT.cy}) r=${TAIL_JOINT.r}`,
+      );
+    }
   }
   console.log(`总包体：${(totalBytes / 1024).toFixed(1)} KB（${totalBytes} bytes）`);
 
-  // 6. 渲染 6 套护眼主题 × 5 态实寸（76px）+ 冷月海港深色 180px 放大边缘检视
+  // 6. 渲染 6 套护眼主题 × 6 帧实寸（72px）+ 冷月海港深色 160px 特写 + 双关节甩尾 5 姿态极限特写
   const matrixPayload = {
     states: STATES,
     labels: STATE_LABELS,
     themes: THEMES,
     urls: webpDataUrls,
+    tailBaseUrl: tailBaseDataUrl,
+    tailTipUrl: tailTipDataUrl,
   };
 
   await evalJs(`
     (async function (payload) {
+      const makeMascotEl = async (state, size, filter, baseDeg = 0, tipDeg = 0) => {
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'position:relative;width:' + size + 'px;height:' + size + 'px;flex-shrink:0;' + (filter ? 'filter:' + filter + ';' : '');
+        if (state !== 'error' && payload.tailBaseUrl && payload.tailTipUrl) {
+          const rig = document.createElement('div');
+          rig.style.cssText =
+            'position:absolute;inset:0;transform-origin:37.3% 84.2%;transform:rotate(' + baseDeg + 'deg);';
+          const baseImg = document.createElement('img');
+          baseImg.src = payload.tailBaseUrl;
+          baseImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
+          await baseImg.decode();
+          rig.appendChild(baseImg);
+
+          const tipRig = document.createElement('div');
+          tipRig.style.cssText =
+            'position:absolute;inset:0;transform-origin:18.65% 75.78%;transform:rotate(' + tipDeg + 'deg);';
+          const tipImg = document.createElement('img');
+          tipImg.src = payload.tailTipUrl;
+          tipImg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
+          await tipImg.decode();
+          tipRig.appendChild(tipImg);
+
+          rig.appendChild(tipRig);
+          wrap.appendChild(rig);
+        }
+        const img = document.createElement('img');
+        img.src = payload.urls[state];
+        img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;';
+        await img.decode();
+        wrap.appendChild(img);
+        return wrap;
+      };
+
       document.documentElement.style.cssText = 'margin:0;padding:0;background:#12151a;';
       document.body.style.cssText = 'margin:0;padding:24px 28px;font-family:"Microsoft YaHei","PingFang SC",sans-serif;background:#12151a;color:#e5e7eb;box-sizing:border-box;';
 
       const title = document.createElement('div');
       title.style.cssText = 'display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px;';
       title.innerHTML =
-        '<div style="font-size:18px;font-weight:600;letter-spacing:0.02em;">Mewse 桌宠五态去底验收矩阵（方案 A · 384×384 透明 WebP）</div>' +
-        '<div style="font-size:12px;color:#9ca3af;">上：6 套护眼主题 × 5 态（76px 实寸） ｜ 下：冷月海港深色背景 180px 轮廓边缘特写</div>';
+        '<div style="font-size:18px;font-weight:600;letter-spacing:0.02em;">Mewse 桌宠六帧 + 双关节骨骼尾巴验收矩阵（E2+T1 · 384×384 WebP）</div>' +
+        '<div style="font-size:12px;color:#9ca3af;">上：6 套护眼主题 × 6 帧合体 ｜ 下：双关节 5 姿态 S 弧极限甩尾无缝特写</div>';
       document.body.appendChild(title);
 
       const grid = document.createElement('div');
@@ -501,18 +824,15 @@ try {
         card.appendChild(head);
 
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;';
         for (const state of payload.states) {
           const cell = document.createElement('div');
           cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;';
-          const img = document.createElement('img');
-          img.src = payload.urls[state];
-          img.style.cssText = 'width:76px;height:76px;object-fit:contain;filter:' + theme.filter + ';';
-          await img.decode();
+          const el = await makeMascotEl(state, 72, theme.filter, 0, 0);
           const cap = document.createElement('span');
           cap.style.cssText = 'font-size:10px;color:' + theme.muted + ';';
           cap.textContent = state;
-          cell.appendChild(img);
+          cell.appendChild(el);
           cell.appendChild(cap);
           row.appendChild(cell);
         }
@@ -521,96 +841,123 @@ try {
       }
       document.body.appendChild(grid);
 
-      // 深色 180px 放大特写
+      // 深色 160px 合体特写
       const zoomBox = document.createElement('div');
       zoomBox.style.cssText =
         'border-radius:12px;padding:18px 20px;background:#1a212b;border:1px solid rgba(176,152,224,0.28);';
       const zoomHead = document.createElement('div');
       zoomHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;color:#e1eaf5;';
       zoomHead.innerHTML =
-        '<span style="font-weight:600;">深色背景边缘放大特写（冷月海港 #1a212b · 180px）</span>' +
-        '<span style="font-size:11px;color:#8496ad;">检查：无米白锯齿白边 / 无脏晕 / 内部羽毛星光完好 / 五态底线严格对齐</span>';
+        '<span style="font-weight:600;">深色背景合体放大特写（冷月海港 #1a212b · 160px）</span>' +
+        '<span style="font-size:11px;color:#8496ad;">检查：half-awake 无接缝 / 双关节 0° 原貌无缝 / error 炸毛尾完整</span>';
       zoomBox.appendChild(zoomHead);
 
       const zoomRow = document.createElement('div');
-      zoomRow.style.cssText = 'display:flex;align-items:flex-end;justify-content:space-around;gap:12px;padding-bottom:6px;border-bottom:1px dashed rgba(176,152,224,0.3);';
+      zoomRow.style.cssText = 'display:flex;align-items:flex-end;justify-content:space-around;gap:10px;padding-bottom:6px;border-bottom:1px dashed rgba(176,152,224,0.3);';
       for (const state of payload.states) {
         const cell = document.createElement('div');
         cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px;';
-        const img = document.createElement('img');
-        img.src = payload.urls[state];
-        img.style.cssText =
-          'width:180px;height:180px;object-fit:contain;filter:drop-shadow(0 0 7px rgba(176,152,224,0.34)) drop-shadow(0 5px 12px rgba(6,9,16,0.55));';
-        await img.decode();
+        const el = await makeMascotEl(
+          state,
+          160,
+          'drop-shadow(0 0 7px rgba(176,152,224,0.34)) drop-shadow(0 5px 12px rgba(6,9,16,0.55))',
+          0,
+          0,
+        );
         const cap = document.createElement('span');
         cap.style.cssText = 'font-size:11px;color:#b8c7dc;';
         cap.textContent = payload.labels[state];
-        cell.appendChild(img);
+        cell.appendChild(el);
         cell.appendChild(cap);
         zoomRow.appendChild(cell);
       }
       zoomBox.appendChild(zoomRow);
       document.body.appendChild(zoomBox);
 
-      // 额外附一行纯色 #0b0e14 无光晕裸边检查（便于揪出任何残留白边）
-      const rawBox = document.createElement('div');
-      rawBox.style.cssText =
-        'margin-top:14px;border-radius:12px;padding:14px 20px;background:#0b0e14;border:1px solid rgba(255,255,255,0.12);';
-      const rawHead = document.createElement('div');
-      rawHead.style.cssText = 'font-size:12px;color:#cbd5e1;margin-bottom:8px;';
-      rawHead.textContent = '极限深黑裸边检查（#0b0e14 · 无光晕 drop-shadow · 148px）';
-      rawBox.appendChild(rawHead);
-      const rawRow = document.createElement('div');
-      rawRow.style.cssText = 'display:flex;align-items:center;justify-content:space-around;gap:10px;';
-      for (const state of payload.states) {
-        const img = document.createElement('img');
-        img.src = payload.urls[state];
-        img.style.cssText = 'width:148px;height:148px;object-fit:contain;';
-        await img.decode();
-        rawRow.appendChild(img);
+      // 双关节灵动甩尾 5 姿态极限特写（180px）
+      const tailBox = document.createElement('div');
+      tailBox.style.cssText =
+        'margin-top:14px;border-radius:12px;padding:16px 20px;background:#1a212b;border:1px solid rgba(246,204,116,0.3);';
+      const tailHead = document.createElement('div');
+      tailHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:13px;color:#e1eaf5;';
+      tailHead.innerHTML =
+        '<span style="font-weight:600;">T1 双关节灵动甩尾 5 姿态极限特写（180px · base 37.3% 84.2% / tip 18.65% 75.78%）</span>' +
+        '<span style="font-size:11px;color:#f6cc74;">检查：球形关节极限弯曲下外弧描边连续、内侧无暗线、零缺口</span>';
+      tailBox.appendChild(tailHead);
+
+      const poses = [
+        [-4, 6, '① 蓄势 S 弯 (-4°/+6°)'],
+        [6, -11, '② 拖尾拉弧 (+6°/-11°)'],
+        [9.5, 16, '③ 紫尖甩出 (+9.5°/+16°)'],
+        [-4.5, -10, '④ 飘逸回荡 (-4.5°/-10°)'],
+        [0, 0, '⑤ 静止原貌 (0°/0°)'],
+      ];
+      const tailRow = document.createElement('div');
+      tailRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;';
+      for (const [bDeg, tDeg, lbl] of poses) {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 10px;border-radius:10px;background:#0b0e14;border:1px solid rgba(255,255,255,0.08);flex:1;';
+        const el = await makeMascotEl('awake', 180, '', bDeg, tDeg);
+        const cap = document.createElement('span');
+        cap.style.cssText = 'font-size:11px;color:#cbd5e1;font-family:Consolas,monospace;';
+        cap.textContent = lbl;
+        cell.appendChild(el);
+        cell.appendChild(cap);
+        tailRow.appendChild(cell);
       }
-      rawBox.appendChild(rawRow);
-      document.body.appendChild(rawBox);
+      tailBox.appendChild(tailRow);
 
-      // 额外附一行 thinking 帽尖弯月 + 星芒高倍局部特写（#1a212b 与 #0b0e14 对比）
-      const detailBox = document.createElement('div');
-      detailBox.style.cssText =
-        'margin-top:14px;border-radius:12px;padding:14px 20px;background:#161a22;border:1px solid rgba(176,152,224,0.28);';
-      const detailHead = document.createElement('div');
-      detailHead.style.cssText = 'font-size:12px;color:#e1eaf5;margin-bottom:10px;';
-      detailHead.textContent = 'thinking 帽尖弯月 & 星芒局部高倍特写（2.5× 放大 · 检查凹槽无残留底色且描边完整）';
-      detailBox.appendChild(detailHead);
-      const detailRow = document.createElement('div');
-      detailRow.style.cssText = 'display:flex;align-items:center;gap:20px;';
-
-      const thinkImg = new Image();
-      thinkImg.src = payload.urls.thinking;
-      await thinkImg.decode();
-
-      for (const spec of [
-        { label: '冷月海港 #1a212b（含柔光）', bg: '#1a212b', filter: 'drop-shadow(0 0 5px rgba(176,152,224,0.26)) drop-shadow(0 5px 12px rgba(6,9,16,0.55))' },
-        { label: '极限纯黑 #0b0e14（无光晕裸边）', bg: '#0b0e14', filter: 'none' },
+      // 附：独立零件预览（tail-base & tail-tip 裸图 + 局部放大）
+      const partsRow = document.createElement('div');
+      partsRow.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:24px;margin-top:12px;';
+      for (const [url, lbl] of [
+        [payload.tailBaseUrl, 'mewse-tail-base.webp（底节+球帽）'],
+        [payload.tailTipUrl, 'mewse-tail-tip.webp（紫尖+柔羽化）'],
       ]) {
-        const panel = document.createElement('div');
-        panel.style.cssText =
-          'flex:1;display:flex;align-items:center;gap:16px;padding:14px 18px;border-radius:10px;background:' + spec.bg + ';border:1px solid rgba(255,255,255,0.1);';
-        const c = document.createElement('canvas');
-        c.width = 240;
-        c.height = 180;
-        c.style.cssText = 'width:240px;height:180px;border-radius:8px;border:1px dashed rgba(255,255,255,0.12);filter:' + spec.filter + ';';
-        const cctx = c.getContext('2d');
-        cctx.imageSmoothingEnabled = false;
-        // 源图 384×384 中右上帽尖+弯月+双星芒区域（x: 245..345, y: 38..113）
-        cctx.drawImage(thinkImg, 245, 38, 100, 75, 0, 0, 240, 180);
-        const cap = document.createElement('div');
-        cap.style.cssText = 'font-size:12px;color:#cbd5e1;line-height:1.6;';
-        cap.innerHTML = '<div>' + spec.label + '</div><div style="font-size:11px;color:#8496ad;">裁切区域：(245, 38) 100×75 → 240×180</div>';
-        panel.appendChild(c);
-        panel.appendChild(cap);
-        detailRow.appendChild(panel);
+        const cell = document.createElement('div');
+        cell.style.cssText = 'display:flex;align-items:center;gap:12px;padding:8px 14px;border-radius:10px;background:#0b0e14;border:1px dashed rgba(246,204,116,0.3);';
+        const img = document.createElement('img');
+        img.src = url;
+        img.style.cssText = 'width:110px;height:110px;object-fit:contain;';
+        await img.decode();
+        const cap = document.createElement('span');
+        cap.style.cssText = 'font-size:11px;color:#f6cc74;font-family:Consolas,monospace;';
+        cap.textContent = lbl;
+        cell.appendChild(img);
+        cell.appendChild(cap);
+        partsRow.appendChild(cell);
       }
-      detailBox.appendChild(detailRow);
-      document.body.appendChild(detailBox);
+      tailBox.appendChild(partsRow);
+      document.body.appendChild(tailBox);
+
+      // 浅色纸底 2.5× 局部关节细节特写（检查 ③ +9.5°/+16° 与 ② +6°/-11° 在浅纸上的外轮廓）
+      const wakeBox = document.createElement('div');
+      wakeBox.style.cssText =
+        'margin-top:14px;border-radius:12px;padding:14px 20px;background:#fbf8f0;color:#332b24;border:1px solid rgba(51,43,36,0.14);';
+      const wakeHead = document.createElement('div');
+      wakeHead.style.cssText = 'font-size:12px;font-weight:600;margin-bottom:8px;';
+      wakeHead.textContent = '浅色纸底（旧日书店 #fbf8f0 · 180px）极限甩尾检查：检查球形关节外缘连续无折痕';
+      wakeBox.appendChild(wakeHead);
+      const wakeRow = document.createElement('div');
+      wakeRow.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:28px;';
+      for (const [st, bDeg, tDeg, lbl] of [
+        ['sleeping', 0, 0, 'sleeping (0°/0°)'],
+        ['half-awake', 0, 0, 'half-awake 愣神 (0°/0°)'],
+        ['awake', 6, -11, 'awake 拖尾 (+6°/-11°)'],
+        ['awake', 9.5, 16, 'awake 甩尖 (+9.5°/+16°)'],
+      ]) {
+        const cell = document.createElement('div');
+        cell.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;';
+        const el = await makeMascotEl(st, 180, 'drop-shadow(0 4px 10px rgba(58,42,24,0.14))', bDeg, tDeg);
+        const cap = document.createElement('span');
+        cap.style.cssText = 'font-size:11px;color:#786b5c;';
+        cap.textContent = lbl;
+        cell.appendChild(el);
+        cell.appendChild(cap);
+        wakeRow.appendChild(cell);
+      }
+      wakeBox.appendChild(wakeRow);
+      document.body.appendChild(wakeBox);
     })(${JSON.stringify(matrixPayload)});
   `);
 
