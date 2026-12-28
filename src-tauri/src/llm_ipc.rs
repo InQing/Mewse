@@ -15,8 +15,9 @@ use mewse_core::book::library::current_time_ms;
 use mewse_core::config::app::{AppConfig, MascotPrefs, MusePrefs};
 use mewse_core::error::MewseError;
 use mewse_core::llm::{
-    LlmConfigView, LlmCoordinator, LlmNetworkSettingsInput, LlmProfileInput, LlmRequest,
-    LlmStreamEvent, LlmTestRequest, LlmTestResult,
+    LlmConfigView, LlmCoordinator, LlmListModelsRequest, LlmListModelsResult,
+    LlmNetworkSettingsInput, LlmProfileInput, LlmRequest, LlmStreamEvent, LlmTestRequest,
+    LlmTestResult,
 };
 use serde::Serialize;
 use tauri::Emitter;
@@ -233,6 +234,16 @@ pub async fn test_llm_connection_cmd(
 ) -> IpcResult<LlmTestResult> {
     let coord = state.llm_coordinator();
     coord.test_connection(request).await
+}
+
+/// 获取远端 `/models` 接口返回的可用模型列表（无需先填档案名或模型 ID）。
+#[tauri::command]
+pub async fn list_llm_models_cmd(
+    state: tauri::State<'_, AppState>,
+    request: LlmListModelsRequest,
+) -> IpcResult<LlmListModelsResult> {
+    let coord = state.llm_coordinator();
+    coord.list_models(request).await
 }
 
 /// 启动流式 LLM 请求：立即返回 `requestId`，后台异步推送 `llm:stream-event`。

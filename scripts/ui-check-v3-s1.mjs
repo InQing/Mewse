@@ -358,7 +358,46 @@ try {
     const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'DeepSeek');
     btn?.click();
   })()`);
-  await sleep(150);
+  await sleep(750);
+
+  // 验证模型下拉框已自动拉取可用模型列表，并支持搜索与自定义 ID 兜底。
+  const modelTriggerCheck = await evalJs(`(() => {
+    const el = document.getElementById('llm-model');
+    return { role: el?.getAttribute('role'), text: el?.textContent?.trim() ?? '' };
+  })()`);
+  assert(
+    modelTriggerCheck.role === 'combobox' && modelTriggerCheck.text === 'deepseek-chat',
+    `模型字段已切换为下拉框并展示当前模型（${modelTriggerCheck.text}）`,
+  );
+
+  await evalJs(`document.getElementById('llm-model')?.click()`);
+  await sleep(250);
+  const pickerItems = await evalJs(`(() => {
+    const opts = [...document.querySelectorAll('[role="option"]')].map((n) => n.textContent?.trim());
+    return { count: opts.length, opts };
+  })()`);
+  assert(
+    pickerItems.count >= 2 && pickerItems.opts.includes('deepseek-reasoner'),
+    `打开模型下拉框自动展示可用模型列表（${pickerItems.opts.join(', ')}）`,
+  );
+  await shot('v3-s1-model-picker.png');
+
+  await evalJs(`(() => {
+    const search = document.querySelector('input[aria-label="搜索或输入模型 ID"]');
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    setter.call(search, 'custom-model-x');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await sleep(120);
+  const customFallbackOk = await evalJs(
+    `document.body.textContent.includes('使用「custom-model-x」')`,
+  );
+  assert(customFallbackOk, '搜索不存在的模型时提供手动使用自定义 ID 入口');
+
+  await keyPress('Escape', 'Escape', 27);
+  await sleep(200);
+  const modalStillOpen = await evalJs(`Boolean(document.getElementById('llm-model'))`);
+  assert(modalStillOpen, '按 Esc 仅收起模型下拉框而不误关设置弹窗');
 
   // 填写模拟密钥（仅用于预览模式脱敏验证）。
   await evalJs(`(() => {

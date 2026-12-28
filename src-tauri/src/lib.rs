@@ -683,6 +683,7 @@ pub fn run() {
             llm_ipc::set_default_llm_profile_cmd,
             llm_ipc::update_llm_network_settings_cmd,
             llm_ipc::test_llm_connection_cmd,
+            llm_ipc::list_llm_models_cmd,
             llm_ipc::llm_start_stream_cmd,
             llm_ipc::llm_cancel_stream_cmd,
             llm_ipc::update_mascot_prefs_cmd,

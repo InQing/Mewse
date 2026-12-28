@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { LlmModelPicker } from '@/components/modals/llm-model-picker';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -281,7 +282,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
       return null;
     }
     if (!model) {
-      setFormError('请填写模型 ID');
+      setFormError('请选择或输入模型 ID');
       return null;
     }
 
@@ -692,14 +693,19 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
 
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     <div>
-                      <FieldLabel htmlFor="llm-model">模型 ID</FieldLabel>
-                      <Input
+                      <FieldLabel htmlFor="llm-model">模型</FieldLabel>
+                      <LlmModelPicker
                         id="llm-model"
+                        profileId={activeProfile?.id ?? null}
+                        protocol={draft.protocol}
+                        baseUrl={draft.baseUrl}
+                        useExactEndpoint={draft.useExactEndpoint}
+                        apiKey={draft.apiKey}
+                        clearApiKey={draft.clearApiKey}
+                        customHeaders={draft.customHeaders}
                         value={draft.model}
-                        placeholder="deepseek-chat"
-                        className="font-mono text-[12.5px]"
-                        onChange={(e) => {
-                          setDraft((prev) => ({ ...prev, model: e.target.value }));
+                        onChange={(nextModel) => {
+                          setDraft((prev) => ({ ...prev, model: nextModel }));
                           setFormError(null);
                           clearTestResult();
                         }}

@@ -604,6 +604,11 @@ export function WorkbenchPage({ book }: { book: BookSummary }) {
       const ui = useUiStore.getState();
 
       if (event.key === 'Escape') {
+        // 若存在已展开的 Radix 浮层（如模型下拉框、协议菜单），优先交由 Radix 收起该浮层，
+        // 避免 window 捕获阶段直接关闭外层模态弹窗。
+        if (document.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]')) {
+          return;
+        }
         if (ui.closeTopOverlay()) {
           event.preventDefault();
           const editor = useDocumentSessionStore.getState().activeEditor;

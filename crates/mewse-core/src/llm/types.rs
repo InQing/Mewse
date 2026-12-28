@@ -29,6 +29,12 @@ pub const DEFAULT_ANTHROPIC_MAX_TOKENS: u32 = 4096;
 /// 一键「测试连接」探针单次超时上限（秒）。
 pub const TEST_CONNECTION_TIMEOUT_CAP_SECS: u32 = 20;
 
+/// 拉取可用模型列表单次超时上限（秒）。
+pub const MODELS_FETCH_TIMEOUT_CAP_SECS: u32 = 15;
+
+/// 模型列表响应体最大允许字节数（5 MiB，防止误填下载直链耗尽内存）。
+pub const MAX_MODELS_RESPONSE_BYTES: usize = 5 * 1024 * 1024;
+
 pub(crate) fn default_llm_schema_version() -> u32 {
     LLM_CONFIG_SCHEMA_VERSION
 }
@@ -351,6 +357,46 @@ pub struct LlmTestResult {
     pub resolved_url: String,
     pub model_echo: Option<String>,
     pub preview: Option<String>,
+    pub error_kind: Option<LlmErrorKind>,
+    pub error_message: Option<String>,
+}
+
+/// 远端 `/models` 接口返回的单个可用模型信息。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmModelInfo {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owned_by: Option<String>,
+}
+
+/// 获取可用模型列表请求参数（无需档案名称或模型 ID，填好接口地址即可发起）。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmListModelsRequest {
+    #[serde(default)]
+    pub profile_id: Option<String>,
+    pub protocol: LlmProtocol,
+    pub base_url: String,
+    #[serde(default)]
+    pub use_exact_endpoint: bool,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub clear_api_key: bool,
+    #[serde(default)]
+    pub custom_headers: Vec<LlmHeader>,
+}
+
+/// 获取可用模型列表结果。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LlmListModelsResult {
+    pub ok: bool,
+    pub resolved_url: String,
+    pub models: Vec<LlmModelInfo>,
     pub error_kind: Option<LlmErrorKind>,
     pub error_message: Option<String>,
 }

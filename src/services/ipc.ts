@@ -58,6 +58,9 @@ import type {
   JournalPrefs,
   LlmConfigView,
   LlmHeader,
+  LlmListModelsRequest,
+  LlmListModelsResult,
+  LlmModelInfo,
   LlmNetworkSettingsInput,
   LlmProfileInput,
   LlmProfileView,
@@ -1008,6 +1011,10 @@ async function previewCall<T>(command: string, args?: Record<string, unknown>): 
     case 'test_llm_connection_cmd': {
       const req = (args?.request ?? {}) as LlmTestRequest;
       return runPreviewTestConnection(req) as T;
+    }
+    case 'list_llm_models_cmd': {
+      const req = (args?.request ?? {}) as LlmListModelsRequest;
+      return runPreviewListModels(req) as T;
     }
     case 'llm_start_stream_cmd': {
       const req = args?.request as LlmRequest;
@@ -2844,6 +2851,122 @@ function cancelPreviewLlmStream(requestId: string): boolean {
   return true;
 }
 
+function previewResolveModelsUrl(baseUrl: string, useExactEndpoint: boolean): string {
+  const trimmed = baseUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw {
+      code: 'LLM',
+      detail: {
+        kind: 'INVALID_CONFIG',
+        status: null,
+        message: '接口地址格式不合法',
+        retryable: false,
+      },
+    };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw {
+      code: 'LLM',
+      detail: {
+        kind: 'INVALID_CONFIG',
+        status: null,
+        message: '仅支持 http:// 或 https:// 接口地址',
+        retryable: false,
+      },
+    };
+  }
+  const stripped = parsed.pathname.replace(/\/+$/, '');
+  if (stripped.endsWith('/models')) {
+    parsed.pathname = stripped;
+    return parsed.toString();
+  }
+  for (const suffix of ['/chat/completions', '/responses', '/messages']) {
+    if (stripped.endsWith(suffix)) {
+      parsed.pathname = `${stripped.slice(0, -suffix.length)}/models`;
+      return parsed.toString();
+    }
+  }
+  if (/\/v\d+$/.test(stripped)) {
+    parsed.pathname = `${stripped}/models`;
+    return parsed.toString();
+  }
+  if (useExactEndpoint) {
+    throw {
+      code: 'LLM',
+      detail: {
+        kind: 'INVALID_CONFIG',
+        status: null,
+        message: '已启用原样完整端点，无法自动推断模型列表地址',
+        retryable: false,
+      },
+    };
+  }
+  parsed.pathname = stripped ? `${stripped}/v1/models` : '/v1/models';
+  return parsed.toString();
+}
+
+function runPreviewListModels(req: LlmListModelsRequest): LlmListModelsResult {
+  let resolvedUrl = '';
+  try {
+    resolvedUrl = previewResolveModelsUrl(req.baseUrl, Boolean(req.useExactEndpoint));
+  } catch (err) {
+    const msg =
+      (err as { detail?: { message?: string } })?.detail?.message ?? '接口地址格式不合法';
+    return {
+      ok: false,
+      resolvedUrl: req.baseUrl.trim(),
+      models: [],
+      errorKind: 'INVALID_CONFIG',
+      errorMessage: msg,
+    };
+  }
+
+  const lower = resolvedUrl.toLowerCase();
+  let models: LlmModelInfo[];
+  if (lower.includes('deepseek')) {
+    models = [
+      { id: 'deepseek-chat', ownedBy: 'deepseek' },
+      { id: 'deepseek-reasoner', ownedBy: 'deepseek' },
+    ];
+  } else if (lower.includes('anthropic') || req.protocol === 'anthropic_messages') {
+    models = [
+      { id: 'claude-3-5-haiku-20241022', displayName: 'Claude 3.5 Haiku' },
+      { id: 'claude-opus-4-20250514', displayName: 'Claude Opus 4' },
+      { id: 'claude-sonnet-4-20250514', displayName: 'Claude Sonnet 4' },
+    ];
+  } else if (lower.includes('11434') || lower.includes('localhost')) {
+    models = [
+      { id: 'deepseek-r1:8b', ownedBy: 'ollama' },
+      { id: 'qwen2.5:7b', ownedBy: 'ollama' },
+    ];
+  } else if (lower.includes('openai.com')) {
+    models = [
+      { id: 'gpt-4.1-mini', ownedBy: 'openai' },
+      { id: 'gpt-4o', ownedBy: 'openai' },
+      { id: 'gpt-4o-mini', ownedBy: 'openai' },
+      { id: 'o3-mini', ownedBy: 'openai' },
+    ];
+  } else {
+    models = [
+      { id: 'claude-sonnet-4-20250514', ownedBy: 'relay' },
+      { id: 'deepseek-chat', ownedBy: 'relay' },
+      { id: 'deepseek-reasoner', ownedBy: 'relay' },
+      { id: 'gpt-4o-mini', ownedBy: 'relay' },
+    ];
+  }
+
+  return {
+    ok: true,
+    resolvedUrl,
+    models,
+    errorKind: null,
+    errorMessage: null,
+  };
+}
+
 export const getLlmConfig = (): Promise<LlmConfigView> => call('get_llm_config_cmd');
 
 export const upsertLlmProfile = (input: LlmProfileInput): Promise<LlmConfigView> =>
@@ -2861,6 +2984,9 @@ export const updateLlmNetworkSettings = (
 
 export const testLlmConnection = (request: LlmTestRequest): Promise<LlmTestResult> =>
   call('test_llm_connection_cmd', { request });
+
+export const listLlmModels = (request: LlmListModelsRequest): Promise<LlmListModelsResult> =>
+  call('list_llm_models_cmd', { request });
 
 export const llmStartStream = (
   request: LlmRequest,

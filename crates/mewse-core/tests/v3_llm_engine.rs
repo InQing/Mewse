@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use mewse_core::llm::{
-    LlmCoordinator, LlmErrorKind, LlmHeader, LlmMessage, LlmMessageRole, LlmNetworkSettingsInput,
-    LlmProfileInput, LlmProtocol, LlmProxyMode, LlmRequest, LlmStreamEvent, LlmTestRequest,
-    LlmUsage,
+    LlmCoordinator, LlmErrorKind, LlmHeader, LlmListModelsRequest, LlmMessage, LlmMessageRole,
+    LlmNetworkSettingsInput, LlmProfileInput, LlmProtocol, LlmProxyMode, LlmRequest,
+    LlmStreamEvent, LlmTestRequest, LlmUsage,
 };
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -728,4 +728,148 @@ async fn normalizes_http_error_statuses_and_supports_draft_connection_test() {
         Some("Bearer sk-keep-me-for-draft")
     );
     assert_eq!(last.json_body()["model"], "ok-model-v2");
+}
+
+#[tokio::test]
+async fn list_models_supports_protocols_same_origin_guard_and_errors() {
+    let (primary_url, primary_reqs) = spawn_mock_server(|mut stream, req, _idx| async move {
+        if req.path == "/v1/models" && req.header("x-api-key").is_some() {
+            let body = r#"{"data":[{"id":"claude-sonnet-4","display_name":"Claude Sonnet 4"},{"id":"claude-haiku"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes()).await;
+        } else if req.path == "/v1/models" {
+            let body = r#"{"object":"list","data":[{"id":"gpt-4o-mini"},{"id":"deepseek-chat"},{"id":"gpt-4o-mini"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(resp.as_bytes()).await;
+        } else {
+            send_json_error(&mut stream, 404, "Not Found", r#"{"error":{"message":"missing"}}"#).await;
+        }
+    })
+    .await;
+
+    let (other_origin_url, other_reqs) = spawn_mock_server(|mut stream, _req, _idx| async move {
+        let body = r#"{"data":[{"id":"local-model"}]}"#;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let _ = stream.write_all(resp.as_bytes()).await;
+    })
+    .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let coord = direct_coordinator(&dir);
+
+    let saved = coord
+        .upsert_profile(LlmProfileInput {
+            id: None,
+            name: "主力".into(),
+            protocol: LlmProtocol::OpenaiChat,
+            base_url: primary_url.clone(),
+            use_exact_endpoint: false,
+            model: "deepseek-chat".into(),
+            api_key: Some("sk-saved-origin-key".into()),
+            clear_api_key: false,
+            custom_headers: Vec::new(),
+            temperature: None,
+            max_tokens: None,
+        })
+        .unwrap();
+    let saved_id = saved.profiles[0].id.clone();
+
+    // 同源（追加 /v1）复用已保存密钥，结果排序去重。
+    let openai_res = coord
+        .list_models(LlmListModelsRequest {
+            profile_id: Some(saved_id.clone()),
+            protocol: LlmProtocol::OpenaiChat,
+            base_url: format!("{primary_url}/v1"),
+            use_exact_endpoint: false,
+            api_key: None,
+            clear_api_key: false,
+            custom_headers: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert!(openai_res.ok);
+    assert_eq!(openai_res.resolved_url, format!("{primary_url}/v1/models"));
+    let ids: Vec<&str> = openai_res.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, vec!["deepseek-chat", "gpt-4o-mini"]);
+
+    // 跨源（不同端口）不得携带原档案已保存密钥。
+    let cross_res = coord
+        .list_models(LlmListModelsRequest {
+            profile_id: Some(saved_id.clone()),
+            protocol: LlmProtocol::OpenaiChat,
+            base_url: other_origin_url,
+            use_exact_endpoint: false,
+            api_key: None,
+            clear_api_key: false,
+            custom_headers: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert!(cross_res.ok);
+    assert_eq!(cross_res.models[0].id, "local-model");
+    assert_eq!(
+        other_reqs.lock().unwrap()[0].header("authorization"),
+        None,
+        "跨源自动拉取模型列表严禁携带其他域名的已保存密钥"
+    );
+
+    // Anthropic 协议携带 x-api-key 与自定义版本头覆盖。
+    let ant_res = coord
+        .list_models(LlmListModelsRequest {
+            profile_id: None,
+            protocol: LlmProtocol::AnthropicMessages,
+            base_url: primary_url.clone(),
+            use_exact_endpoint: false,
+            api_key: Some("sk-ant-test".into()),
+            clear_api_key: false,
+            custom_headers: vec![LlmHeader {
+                name: "Anthropic-Version".into(),
+                value: "2024-06-01".into(),
+            }],
+        })
+        .await
+        .unwrap();
+    assert!(ant_res.ok);
+    assert_eq!(
+        ant_res
+            .models
+            .iter()
+            .find(|m| m.id == "claude-sonnet-4")
+            .and_then(|m| m.display_name.as_deref()),
+        Some("Claude Sonnet 4")
+    );
+
+    // 404 错误映射为清晰中文提示。
+    let err_res = coord
+        .list_models(LlmListModelsRequest {
+            profile_id: Some(saved_id),
+            protocol: LlmProtocol::OpenaiChat,
+            base_url: format!("{primary_url}/missing/v1"),
+            use_exact_endpoint: false,
+            api_key: None,
+            clear_api_key: false,
+            custom_headers: Vec::new(),
+        })
+        .await
+        .unwrap();
+    assert!(!err_res.ok);
+    assert_eq!(err_res.error_kind, Some(LlmErrorKind::NotFound));
+    assert!(err_res.error_message.unwrap_or_default().contains("404"));
+
+    let reqs = primary_reqs.lock().unwrap();
+    assert_eq!(
+        reqs[0].header("authorization"),
+        Some("Bearer sk-saved-origin-key")
+    );
+    assert_eq!(reqs[1].header("x-api-key"), Some("sk-ant-test"));
+    assert_eq!(reqs[1].header("anthropic-version"), Some("2024-06-01"));
 }

@@ -1652,3 +1652,27 @@ export interface LlmTestResult {
   errorKind: LlmErrorKind | null;
   errorMessage: string | null;
 }
+
+export interface LlmModelInfo {
+  id: string;
+  displayName?: string | null;
+  ownedBy?: string | null;
+}
+
+export interface LlmListModelsRequest {
+  profileId?: string | null;
+  protocol: LlmProtocol;
+  baseUrl: string;
+  useExactEndpoint?: boolean;
+  apiKey?: string | null;
+  clearApiKey?: boolean;
+  customHeaders?: LlmHeader[];
+}
+
+export interface LlmListModelsResult {
+  ok: boolean;
+  resolvedUrl: string;
+  models: LlmModelInfo[];
+  errorKind: LlmErrorKind | null;
+  errorMessage: string | null;
+}

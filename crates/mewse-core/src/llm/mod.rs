@@ -19,10 +19,12 @@ use tokio::sync::Notify;
 use crate::book::library::current_time_ms;
 use crate::error::{MewseError, Result};
 use crate::llm::config::{build_profile_from_input, llm_config_path};
+use crate::llm::endpoint::is_same_origin;
 pub use crate::llm::types::{
-    LlmConfig, LlmConfigView, LlmErrorKind, LlmHeader, LlmMessage, LlmMessageRole,
-    LlmNetworkSettingsInput, LlmProfileInput, LlmProfileView, LlmProtocol, LlmProviderProfile,
-    LlmProxyMode, LlmRequest, LlmStreamEvent, LlmTestRequest, LlmTestResult, LlmUsage,
+    LlmConfig, LlmConfigView, LlmErrorKind, LlmHeader, LlmListModelsRequest, LlmListModelsResult,
+    LlmMessage, LlmMessageRole, LlmModelInfo, LlmNetworkSettingsInput, LlmProfileInput,
+    LlmProfileView, LlmProtocol, LlmProviderProfile, LlmProxyMode, LlmRequest, LlmStreamEvent,
+    LlmTestRequest, LlmTestResult, LlmUsage,
 };
 
 struct ActiveStreamGuard<'a> {
@@ -188,6 +190,37 @@ impl LlmCoordinator {
         .await)
     }
 
+    /// 获取远端 `/models` 可用模型列表。
+    ///
+    /// 当未传入新密钥且未显式清空时，仅在目标地址与已存档案**同源**的情况下复用原密钥，
+    /// 防止自动拉取期间因用户修改域名而误将已保存密钥发往新主机。
+    pub async fn list_models(&self, req: LlmListModelsRequest) -> Result<LlmListModelsResult> {
+        let cfg = self.load_config()?;
+        let api_key = if req.clear_api_key {
+            String::new()
+        } else if let Some(raw) = req.api_key.as_deref().map(str::trim) {
+            if !raw.is_empty() {
+                raw.to_string()
+            } else {
+                same_origin_fallback_key(&cfg, req.profile_id.as_deref(), &req.base_url)
+            }
+        } else {
+            same_origin_fallback_key(&cfg, req.profile_id.as_deref(), &req.base_url)
+        };
+
+        Ok(client::list_models(
+            req.protocol,
+            &req.base_url,
+            req.use_exact_endpoint,
+            &api_key,
+            &req.custom_headers,
+            cfg.proxy_mode,
+            cfg.proxy_url.as_deref(),
+            cfg.timeout_secs,
+        )
+        .await)
+    }
+
     /// 注册一个在途流式请求的取消句柄。
     pub fn register_stream(&self, request_id: &str) -> Result<Arc<Notify>> {
         let cancel = Arc::new(Notify::new());
@@ -258,4 +291,12 @@ impl LlmCoordinator {
     pub fn active_stream_count(&self) -> usize {
         self.active_streams.lock().map(|g| g.len()).unwrap_or(0)
     }
+}
+
+fn same_origin_fallback_key(cfg: &LlmConfig, profile_id: Option<&str>, base_url: &str) -> String {
+    profile_id
+        .and_then(|id| cfg.profiles.iter().find(|p| p.id == id))
+        .filter(|saved| is_same_origin(&saved.base_url, base_url))
+        .map(|saved| saved.api_key.clone())
+        .unwrap_or_default()
 }

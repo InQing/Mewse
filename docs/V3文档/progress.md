@@ -149,3 +149,33 @@
 - `pnpm typecheck`：通过（0 错误）
 - `pnpm test`：**31/31 测试文件、140/140 用例全部通过**
 - `pnpm build`：通过（2413 modules transformed, 1.35s）
+
+---
+
+## 阶段一体验增强：模型字段下拉化与 `/models` 自动拉取（2026-12-28）
+
+### 1. 变更与新增范围
+- **Rust 核心层**（`crates/mewse-core/src/llm/types.rs`、`endpoint.rs`、`client.rs`、`mod.rs`）
+  - 新增 `LlmModelInfo`、`LlmListModelsRequest`（无需先填档案名或模型 ID）、`LlmListModelsResult`；
+  - 新增 `resolve_models_url` 与 `is_same_origin`：支持自动剥离推理后缀（`/chat/completions` / `/responses` / `/messages`）、版本后缀（`/v[0-9]+$`）并智能补齐 `/v1/models`；`useExactEndpoint` 下仅推断明确后缀路径，避免向未知地址盲发探测；
+  - 新增 `client::list_models` 与 `parse_models_response`：兼容 OpenAI / DeepSeek / Anthropic（含 `display_name` 与 `x-api-key` + 可覆盖 `anthropic-version`）/ OneAPI / Ollama（`models[].name`）及纯字符串数组响应，自动去重排序；带 15s 超时上限、5 MiB 响应体上限及 404 专用中文提示；
+  - `LlmCoordinator::list_models` 引入**同源密钥守卫**：未传新密钥时仅在与已存档案同源（scheme + host + port 一致）时复用已保存 API Key，防止编辑域名期间自动拉取泄露原密钥。
+- **Tauri IPC 与前端契约**（`src-tauri/src/llm_ipc.rs`、`src-tauri/src/lib.rs`、`src/types/ipc.ts`、`src/services/ipc.ts`）
+  - 新增并注册 `list_llm_models_cmd`，同步补齐 TS 类型契约与浏览器预览模式 Mock 分支。
+- **可搜索模型下拉选择器与 `Esc` 捕获修复**（`src/components/modals/llm-model-picker.tsx`、`llm-settings-modal.tsx`、`src/pages/workbench-page.tsx`）
+  - 以 Radix `Popover`（`z-[60]`）替代原纯文本「模型 ID」输入框，与右侧 `API Key` 等高（`42px`）对齐；填写有效 `http(s)://` 地址（或变更协议/密钥/请求头）后 `600ms` 防抖自动拉取可用模型列表，含乱序响应丢弃与端点切换清旧列表保护；
+  - 下拉内支持实时搜索、键盘上下选择与 `Enter` 确认、手动刷新按钮，以及无 `/models` 接口或未收录模型时的「使用『xxx』」自定义 ID 兜底；无冗余解释性小字；
+  - 修复 `workbench-page.tsx` 全局 `window` 捕获阶段 `Escape` 监听误关外层弹窗的问题：检测到已展开的 Radix 浮层（`[data-radix-popper-content-wrapper] [data-state="open"]`）时优先放行由 Radix 收起当前浮层。
+- **测试补齐**（`crates/mewse-core/tests/v3_llm_engine.rs`、`src/components/modals/__tests__/llmModelPicker.test.ts`、`scripts/ui-check-v3-s1.mjs`）
+  - 新增本地回环 Mock `/models` 集成测试，覆盖 OpenAI / Anthropic 协议头与自定义版本头覆盖、排序去重、同源复用、跨源禁发原密钥与 404 提示；
+  - 新增 `canAutoFetchModels` 边界单测及无头 Chrome 模型下拉/搜索/自定义 ID 兜底/`Esc` 仅关下拉断言。
+
+### 2. 验证结果
+- `cargo fmt --all -- --check`：通过
+- `cargo clippy --workspace --all-targets -- -D warnings`：零告警通过
+- `cargo test -p mewse-core -- --quiet`（隔离 `CARGO_TARGET_DIR` 避免占用运行中桌面实例）：**233 项单元测试 + 32 项集成测试全部通过**（`v3_llm_engine` 7/7）
+- `src-tauri` 测试构建编译通过；隔离目标目录直接启动 `mewse_app` 测试可执行文件时因 `0xc0000139`（`STATUS_ENTRYPOINT_NOT_FOUND`）未能执行（未改动既有 `src-tauri` 测试代码，桌面端当前正在运行占用默认 `target/debug`）
+- `pnpm typecheck`：通过（0 错误）
+- `pnpm test`：**32/32 测试文件、142/142 用例全部通过**（注：后续 `workbench-page.tsx` 仅补入 5 行 `Escape` 放行守卫，已通过 `pnpm typecheck`、`pnpm build` 及 Chrome 实测）
+- `pnpm build`：通过（2414 modules transformed, 10.93s）
+- `scripts/ui-check-v3-s1.mjs`（`http://127.0.0.1:1420/`）：模型下拉渲染、自动列表展示、自定义 ID 兜底、`Esc` 仅收起下拉框、测试连接、脱敏保存、问问缪斯停靠/流式/专注模式及控制台 `0 error` 全部 `[PASS]`；复查 `shots/v3-s1-model-picker.png` 与 `shots/v3-s1-modal-settings.png` 视觉对齐良好（注：脚本既有 `img.complete` 400ms 时序检查出现 1 次抖动，实际尺寸已渲染为 `76×76`）。
