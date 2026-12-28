@@ -190,14 +190,14 @@
 - **技能注册表向后兼容扩展**（`src/ai/skills/types.ts`、`builtin.ts`、`index.ts`）
   - 将 `AiSkillDefinition.icon` 放宽为通用 `AiSkillIcon` 组件类型（保持对 `LucideIcon` 完全兼容），并新增可选 `iconVariant?: 'charm' | 'glyph'` 区分无框浮空魔法道具与传统圆底单色图标；阶段一 2 项内置技能默认绑定 `charm` 变体。
 - **无框浮空技能环与六主题适配**（`src/utils/mascotGeometry.ts`、`src/components/mascot/mascot-dock.tsx`、`src/styles/tokens.css`、`src/styles/app.css`）
-  - 调整 `SKILL_BUTTON_SIZE`（`36 → 42`）、`RING_RADIUS`（`68 → 72`）与 `CORRIDOR_EXTRA_RADIUS`（`28 → 30`），在保持四角与极窄画布零裁切的前提下提供更充裕的绘本道具展示与安全走廊空间；
+  - 结合工作台实屏视觉比例，将工作台桌宠主体放大至 `MASCOT_SIZE = 120`，并针对 1:1 立绘四周固有透明留白（左 15.0% / 右 16.7% / 上 8.6% / 下 9.9%）引入贴合真实剪影的紧凑停靠容器（`MASCOT_DOCK_WIDTH = 92`、`MASCOT_DOCK_HEIGHT = 106`、`MASCOT_MARGIN = 4`、`MASCOT_TOP_SAFE_INSET = 52`），通过 `--mascot-dock-width`/`--mascot-dock-height` 动态联动消除样式硬编码并校准状态徽点；技能道具收精致为 `34px`（热区 `SKILL_BUTTON_SIZE = 36`），弧形半径收紧为 `RING_RADIUS = 78`（安全走廊增量 `CORRIDOR_EXTRA_RADIUS = 28`），在保持四角与极窄画布零裁切的前提下使猫体紧贴边缘（视觉边距约 `8–10px`）、展开技能环后仍与正文留足安全距离；
   - 全部 6 套护眼主题新增 `--mascot-skill-sticker`、`--mascot-skill-filter`、`--mascot-skill-hover-filter`（浅色奶油贴纸微边 + 温润投影；深色柔化半透微边 + 丁香/暖金微光）；
   - 去除 `charm` 按钮圆形硬边框底盘，将投影光晕与悬停微动效（轻盈错峰悬浮、魔法书回正、星盘齿轮旋转 28°、星芒轻闪）收敛于图标内部容器 `.mewse-mascot-skill-charm`，并改为标签胶囊随停靠侧向画布内侧平滑滑出，杜绝光晕糊字与相邻图标遮挡；完整支持 `prefers-reduced-motion` 退化。
-- **单元测试补充**（`src/components/mascot/__tests__/mewseMascot.test.tsx`）
-  - 新增内置技能 `charm` 变体绑定与两枚魔法道具 SVG 独立渲染断言。
+- **单元测试补充**（`src/components/mascot/__tests__/mewseMascot.test.tsx`、`src/utils/__tests__/mascotGeometry.test.ts`）
+  - 新增内置技能 `charm` 变体绑定与两枚魔法道具 SVG 独立渲染断言，并将几何边界单测对齐 `MASCOT_DOCK_WIDTH` 与 `MASCOT_MARGIN`。
 
 ### 2. 验证结果
 - `pnpm typecheck`：通过（0 错误）
 - `pnpm test`：**32/32 测试文件、143/143 用例全部通过**
-- `pnpm build`：通过（2415 modules transformed, 1.77s）
-- `scripts/ui-check-v3-s1.mjs`：**26/26 项断言 `[PASS]`**，控制台 0 error；肉眼复检 6 套护眼主题及悬停态高清预览矩阵，浅深主题轮廓清晰柔和、微动效自然、胶囊标签锐利零遮挡。
+- `pnpm build`：通过（2415 modules transformed, 1.88s）
+- `scripts/ui-check-v3-s1.mjs`：全部功能与六主题交互验证通过、控制台 0 error（注：既有 `400ms` 图片解码时序检查出现 1 次抖动，实测已渲染为 `120×120`）；肉眼复检 6 套护眼主题、左右贴边展开及正文同屏截图（1280px 窗口左侧目录展开时技能环外缘距正文净距 `36px`），紧贴边缘零裁切、主次比例与零遮挡胶囊均达到预期。

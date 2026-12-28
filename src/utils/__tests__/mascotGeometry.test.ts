@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  MASCOT_SIZE,
+  MASCOT_DOCK_WIDTH,
+  MASCOT_MARGIN,
   MASCOT_TOP_SAFE_INSET,
   SKILL_BUTTON_SIZE,
   VIEWPORT_CLAMP_MARGIN,
@@ -106,7 +107,7 @@ describe('mascotGeometry 边缘感知弧形技能环几何计算', () => {
       containerHeight: 700,
     });
     expect(clamped.top).toBe(MASCOT_TOP_SAFE_INSET);
-    expect(clamped.left).toBe(16);
+    expect(clamped.left).toBe(MASCOT_MARGIN);
 
     const leftSnap = resolveDropSnap({
       left: 120,
@@ -119,7 +120,7 @@ describe('mascotGeometry 边缘感知弧形技能环几何计算', () => {
     expect(leftSnap.offsetYRatio).toBeLessThanOrEqual(0.94);
 
     const rightSnap = resolveDropSnap({
-      left: 800 - MASCOT_SIZE,
+      left: 800 - MASCOT_DOCK_WIDTH,
       top: 900,
       containerWidth: 900,
       containerHeight: 700,

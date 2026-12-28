@@ -6,14 +6,18 @@
 
 import type { MascotEdge } from '@/types/ipc';
 
-export const MASCOT_SIZE = 76;
-export const MASCOT_MARGIN = 16;
+/** 立绘渲染边长（保持 1:1 居中坐标系，避免五态切换跳动）。 */
+export const MASCOT_SIZE = 120;
+/** 贴合猫体真实非透明剪影（约 82×98）的紧凑停靠容器尺寸，抵消原图四周透明留白。 */
+export const MASCOT_DOCK_WIDTH = 92;
+export const MASCOT_DOCK_HEIGHT = 106;
+export const MASCOT_MARGIN = 4;
 /** 避让工作台 44px 单章顶部章节栏。 */
-export const MASCOT_TOP_SAFE_INSET = 56;
-export const RING_RADIUS = 72;
-export const SKILL_BUTTON_SIZE = 42;
+export const MASCOT_TOP_SAFE_INSET = 52;
+export const RING_RADIUS = 78;
+export const SKILL_BUTTON_SIZE = 36;
 export const VIEWPORT_CLAMP_MARGIN = 12;
-export const CORRIDOR_EXTRA_RADIUS = 30;
+export const CORRIDOR_EXTRA_RADIUS = 28;
 export const CORRIDOR_PADDING_DEG = 18;
 
 export interface MascotPosition {
@@ -54,7 +58,10 @@ function toRad(deg: number): number {
 }
 
 function resolveTopBounds(containerHeight: number): { topMin: number; topMax: number } {
-  const safeBottomMax = Math.max(MASCOT_MARGIN, containerHeight - MASCOT_SIZE - MASCOT_MARGIN);
+  const safeBottomMax = Math.max(
+    MASCOT_MARGIN,
+    containerHeight - MASCOT_DOCK_HEIGHT - MASCOT_MARGIN,
+  );
   const topMin = Math.min(MASCOT_TOP_SAFE_INSET, safeBottomMax);
   const topMax = Math.max(topMin, safeBottomMax);
   return { topMin, topMax };
@@ -70,16 +77,16 @@ export function computeMascotDockedPosition(params: {
   const { containerWidth, containerHeight, edge, offsetYRatio } = params;
   const safeRatio = Number.isFinite(offsetYRatio) ? clamp(offsetYRatio, 0.06, 0.94) : 0.86;
   const { topMin, topMax } = resolveTopBounds(containerHeight);
-  const top = clamp(safeRatio * containerHeight - MASCOT_SIZE / 2, topMin, topMax);
+  const top = clamp(safeRatio * containerHeight - MASCOT_DOCK_HEIGHT / 2, topMin, topMax);
   const left =
     edge === 'left'
       ? MASCOT_MARGIN
-      : Math.max(MASCOT_MARGIN, containerWidth - MASCOT_SIZE - MASCOT_MARGIN);
+      : Math.max(MASCOT_MARGIN, containerWidth - MASCOT_DOCK_WIDTH - MASCOT_MARGIN);
   return {
     left,
     top,
-    cx: left + MASCOT_SIZE / 2,
-    cy: top + MASCOT_SIZE / 2,
+    cx: left + MASCOT_DOCK_WIDTH / 2,
+    cy: top + MASCOT_DOCK_HEIGHT / 2,
   };
 }
 
@@ -91,15 +98,15 @@ export function clampMascotDragPosition(params: {
   containerHeight: number;
 }): MascotPosition {
   const { left, top, containerWidth, containerHeight } = params;
-  const maxLeft = Math.max(MASCOT_MARGIN, containerWidth - MASCOT_SIZE - MASCOT_MARGIN);
+  const maxLeft = Math.max(MASCOT_MARGIN, containerWidth - MASCOT_DOCK_WIDTH - MASCOT_MARGIN);
   const { topMin, topMax } = resolveTopBounds(containerHeight);
   const nextLeft = clamp(left, MASCOT_MARGIN, maxLeft);
   const nextTop = clamp(top, topMin, topMax);
   return {
     left: nextLeft,
     top: nextTop,
-    cx: nextLeft + MASCOT_SIZE / 2,
-    cy: nextTop + MASCOT_SIZE / 2,
+    cx: nextLeft + MASCOT_DOCK_WIDTH / 2,
+    cy: nextTop + MASCOT_DOCK_HEIGHT / 2,
   };
 }
 
@@ -111,8 +118,8 @@ export function resolveDropSnap(params: {
   containerHeight: number;
 }): { edge: MascotEdge; offsetYRatio: number } {
   const { left, top, containerWidth, containerHeight } = params;
-  const cx = left + MASCOT_SIZE / 2;
-  const cy = top + MASCOT_SIZE / 2;
+  const cx = left + MASCOT_DOCK_WIDTH / 2;
+  const cy = top + MASCOT_DOCK_HEIGHT / 2;
   const edge: MascotEdge = cx < containerWidth / 2 ? 'left' : 'right';
   const rawRatio = containerHeight > 0 ? cy / containerHeight : 0.86;
   const offsetYRatio = Math.round(clamp(rawRatio, 0.06, 0.94) * 10_000) / 10_000;

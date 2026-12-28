@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores';
 import { useMuseStore } from '@/stores/muse';
 import {
+  MASCOT_DOCK_HEIGHT,
+  MASCOT_DOCK_WIDTH,
   MASCOT_SIZE,
   clampMascotDragPosition,
   computeMascotDockedPosition,
@@ -184,8 +186,8 @@ export function MascotDock({
 
   const activeLeft = dragging && dragPos ? dragPos.left : dockedPos.left;
   const activeTop = dragging && dragPos ? dragPos.top : dockedPos.top;
-  const activeCx = activeLeft + MASCOT_SIZE / 2;
-  const activeCy = activeTop + MASCOT_SIZE / 2;
+  const activeCx = activeLeft + MASCOT_DOCK_WIDTH / 2;
+  const activeCy = activeTop + MASCOT_DOCK_HEIGHT / 2;
 
   const ringLayout = useMemo(
     () =>
@@ -378,7 +380,14 @@ export function MascotDock({
       onPointerEnter={handleZonePointerEnter}
       onPointerLeave={handleZonePointerLeave}
       onMouseDown={(e) => e.preventDefault()}
-      style={{ left: activeLeft, top: activeTop }}
+      style={
+        {
+          left: activeLeft,
+          top: activeTop,
+          '--mascot-dock-width': `${MASCOT_DOCK_WIDTH}px`,
+          '--mascot-dock-height': `${MASCOT_DOCK_HEIGHT}px`,
+        } as CSSProperties
+      }
       className={cn(
         'mewse-mascot-dock',
         focusMode ? 'pointer-events-none opacity-0' : 'opacity-100',
@@ -396,8 +405,8 @@ export function MascotDock({
           onPointerDown={(e) => e.preventDefault()}
           style={{
             position: 'absolute',
-            left: MASCOT_SIZE / 2 - ringLayout.corridorRadius,
-            top: MASCOT_SIZE / 2 - ringLayout.corridorRadius,
+            left: MASCOT_DOCK_WIDTH / 2 - ringLayout.corridorRadius,
+            top: MASCOT_DOCK_HEIGHT / 2 - ringLayout.corridorRadius,
             pointerEvents: 'none',
             overflow: 'visible',
           }}
@@ -444,7 +453,7 @@ export function MascotDock({
           >
             {isCharm ? (
               <span className="mewse-mascot-skill-charm" aria-hidden="true">
-                <Icon className="size-10" aria-hidden />
+                <Icon className="size-[34px]" aria-hidden />
               </span>
             ) : (
               <Icon className="size-4" aria-hidden />
