@@ -60,7 +60,7 @@ function usePrefersReducedMotion(): boolean {
  * - 5 张透明 WebP 常驻同坐标系叠层，通过 `opacity` 交叉淡入零跳变切换；
  * - 纯 CSS 硬件加速五态微动效，尊重 `prefers-reduced-motion`；
  * - `awake` 态自动复用 `sleeping` 图层实现 130ms 自然随机眨眼；
- * - `thinking` 与 `done` 态按需叠加极轻量 SVG 星光与弯月柔光（颜色取自主题 Token）。
+ * - `sleeping`、`thinking` 与 `done` 态按需叠加极轻量 SVG 特效（原地轻亮 `zzz`、星光与弯月柔光，颜色取自主题 Token）。
  */
 export function MewseMascot({
   state,
@@ -139,6 +139,41 @@ export function MewseMascot({
             className="mewse-mascot-sprite"
           />
         ))}
+
+        {state === 'sleeping' ? (
+          <svg
+            viewBox="0 0 100 100"
+            className="mewse-mascot-fx"
+            data-mascot-fx="sleeping"
+            fill="none"
+            stroke="var(--mascot-sparkle-lilac)"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <g transform="translate(29 19) rotate(-8)">
+              <path
+                d="M -1.5 -1.6 L 1.5 -1.6 L -1.5 1.6 L 1.5 1.6"
+                strokeWidth="1.2"
+                className="mewse-mascot-zzz-glyph mewse-mascot-zzz-glyph--1"
+              />
+            </g>
+            <g transform="translate(23.5 14.5) rotate(-5)">
+              <path
+                d="M -2 -2.1 L 2 -2.1 L -2 2.1 L 2 2.1"
+                strokeWidth="1.35"
+                className="mewse-mascot-zzz-glyph mewse-mascot-zzz-glyph--2"
+              />
+            </g>
+            <g transform="translate(17 9.5) rotate(-2)">
+              <path
+                d="M -2.5 -2.6 L 2.5 -2.6 L -2.5 2.6 L 2.5 2.6"
+                strokeWidth="1.5"
+                className="mewse-mascot-zzz-glyph mewse-mascot-zzz-glyph--3"
+              />
+            </g>
+          </svg>
+        ) : null}
 
         {state === 'thinking' ? (
           <svg

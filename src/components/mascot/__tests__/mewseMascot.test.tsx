@@ -87,12 +87,13 @@ describe('MewseMascot（方案 A：五态透明 WebP 叠层与微动效）', () 
     expect(getRoot().dataset.blinking).toBe('false');
     expect(getRoot().dataset.mascotVisual).toBe('awake');
 
-    // 推进到最小眨眼间隔（4200ms）：应切换至 sleeping 闭眼层
+    // 推进到最小眨眼间隔（4200ms）：应切换至 sleeping 闭眼层，且不闪出 sleeping 特效
     act(() => {
       vi.advanceTimersByTime(4200);
     });
     expect(getRoot().dataset.blinking).toBe('true');
     expect(getRoot().dataset.mascotVisual).toBe('sleeping');
+    expect(container.querySelector('[data-mascot-fx]')).toBeNull();
 
     // 推进闭眼时长（130ms）：应自动恢复睁眼 awake 层
     act(() => {
@@ -112,7 +113,7 @@ describe('MewseMascot（方案 A：五态透明 WebP 叠层与微动效）', () 
     expect(getRoot().dataset.mascotVisual).toBe('thinking');
   });
 
-  it('仅 thinking 与 done 态按需渲染轻 SVG 特效叠层', () => {
+  it('仅 sleeping、thinking 与 done 态按需渲染轻 SVG 特效叠层', () => {
     for (const state of MASCOT_STATES) {
       act(() => {
         root.render(<MewseMascot state={state} decorative />);
@@ -122,8 +123,11 @@ describe('MewseMascot（方案 A：五态透明 WebP 叠层与微动效）', () 
       expect(el.getAttribute('role')).toBeNull();
 
       const fx = container.querySelector('[data-mascot-fx]');
-      if (state === 'thinking' || state === 'done') {
+      if (state === 'sleeping' || state === 'thinking' || state === 'done') {
         expect(fx?.getAttribute('data-mascot-fx')).toBe(state);
+        if (state === 'sleeping') {
+          expect(fx?.querySelectorAll('.mewse-mascot-zzz-glyph')).toHaveLength(3);
+        }
       } else {
         expect(fx).toBeNull();
       }
