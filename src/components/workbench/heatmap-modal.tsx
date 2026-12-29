@@ -20,7 +20,6 @@ import {
 import {
   Modal,
   ModalContent,
-  ModalDescription,
   ModalHeader,
   ModalTitle,
 } from '@/components/ui/modal';
@@ -49,7 +48,6 @@ import {
  */
 export function HeatmapModal({
   bookId,
-  bookTitle,
   onClose,
 }: {
   bookId: string | null;
@@ -99,16 +97,17 @@ export function HeatmapModal({
     return recalcCurrentStreak(result.days, todayKey(today));
   }, [result]);
 
-  const selectedBook = books.find((book) => book.bookId === selectedBookId);
-  const scopeLabel =
-    scope === 'workspace' ? '全部作品汇总' : (selectedBook?.title ?? bookTitle ?? '这部作品');
+  const gridCols = `20px repeat(${grid.length}, minmax(0, 1fr))`;
 
   return (
     <Modal open onOpenChange={(next) => !next && onClose()}>
-      <ModalContent size="lg" className="w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)]">
+      <ModalContent
+        size="lg"
+        aria-describedby={undefined}
+        className="w-[min(920px,calc(100vw-48px))] max-w-[calc(100vw-48px)]"
+      >
         <ModalHeader>
           <ModalTitle>码字日历</ModalTitle>
-          <ModalDescription>{scopeLabel}</ModalDescription>
         </ModalHeader>
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -232,32 +231,32 @@ export function HeatmapModal({
               />
             </div>
 
-            <div className="overflow-x-auto pb-1">
-              <div className="relative w-max">
+            <div className="overflow-x-auto pb-1 pt-0.5">
+              <div className="w-full min-w-[740px]">
                 {/*
-                  月份刻度：与下方周列严格对齐。
-                  左侧先留出星期标签的宽度（20px）+ 3px 竖排间距，
-                  再按「每列 12px 格 + 3px 间距 = 15px」定位；超过 10 月的标签不再右溢。
+                  月份刻度、星期列与所有周列共享同一套自适应 CSS Grid，
+                  保证无论 52/53/54 周均左右严丝合缝铺满容器，无右侧大片留白。
                 */}
-                <div className="relative mb-1 h-4 text-[10px] text-[var(--muted)]">
-                  <div className="relative" style={{ marginLeft: '23px' }}>
-                    {months.map((month) => (
-                      <span
-                        key={month.label}
-                        className="absolute top-0 whitespace-nowrap"
-                        style={{ left: `${month.weekIndex * 15}px` }}
-                      >
-                        {month.label}
-                      </span>
-                    ))}
-                  </div>
+                <div
+                  className="mb-1.5 grid h-4 items-center gap-x-[3px] text-[10px] text-[var(--muted)]"
+                  style={{ gridTemplateColumns: gridCols }}
+                >
+                  {months.map((month) => (
+                    <span
+                      key={month.label}
+                      className="w-0 overflow-visible whitespace-nowrap"
+                      style={{ gridColumnStart: month.weekIndex + 2, gridRowStart: 1 }}
+                    >
+                      {month.label}
+                    </span>
+                  ))}
                 </div>
-                <div className="flex gap-[3px]">
-                  <div className="flex w-5 shrink-0 flex-col gap-[3px] text-[10px] leading-none text-[var(--muted)]">
+                <div className="grid gap-x-[3px]" style={{ gridTemplateColumns: gridCols }}>
+                  <div className="grid grid-rows-7 gap-[3px] text-[10px] leading-none text-[var(--muted)]">
                     {['一', '二', '三', '四', '五', '六', '日'].map((label, index) => (
                       <span
                         key={label}
-                        className="flex h-[12px] items-center"
+                        className="flex items-center"
                         style={{ visibility: index % 2 === 0 ? 'visible' : 'hidden' }}
                       >
                         {label}
@@ -265,7 +264,7 @@ export function HeatmapModal({
                     ))}
                   </div>
                   {grid.map((week, weekIndex) => (
-                    <div key={weekIndex} className="flex flex-col gap-[3px]">
+                    <div key={weekIndex} className="grid grid-rows-7 gap-[3px]">
                       {week.map((cell, dayIndex) =>
                         cell ? (
                           <div
@@ -273,13 +272,13 @@ export function HeatmapModal({
                             title={describeHeatmapCell(cell)}
                             aria-label={describeHeatmapCell(cell)}
                             className={cn(
-                              'size-[12px] rounded-[2px] transition-transform duration-100 hover:scale-[1.25]',
+                              'aspect-square w-full rounded-[2px] transition-transform duration-100 hover:scale-[1.25]',
                               !cell.inYear && 'opacity-30',
                             )}
                             style={{ background: HEATMAP_LEVEL_VAR[cell.level] ?? HEATMAP_LEVEL_VAR[0] }}
                           />
                         ) : (
-                          <div key={`${weekIndex}-${dayIndex}`} className="size-[12px]" />
+                          <div key={`${weekIndex}-${dayIndex}`} className="aspect-square w-full" />
                         ),
                       )}
                     </div>
