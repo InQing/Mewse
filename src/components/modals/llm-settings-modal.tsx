@@ -27,6 +27,7 @@ import { FieldLabel, Input } from '@/components/ui/input';
 import {
   Modal,
   ModalContent,
+  ModalFooter,
   ModalHeader,
   ModalTitle,
 } from '@/components/ui/modal';
@@ -107,8 +108,8 @@ const PROVIDER_PRESETS: ProviderPreset[] = [
   },
   {
     id: 'custom',
-    label: '自定义中转',
-    name: '自定义中转',
+    label: 'custom',
+    name: 'custom',
     protocol: 'openai_chat',
     baseUrl: 'https://',
     model: '',
@@ -161,8 +162,8 @@ function profileToDraft(p: LlmProfileView): DraftForm {
 /**
  * 「AI 模型设置」双栏配置弹窗（V3 阶段一）。
  *
- * - 左栏：模型档案列表 + `+ 新建` + 「网络与代理」入口；
- * - 右栏：供应商预设芯片、核心字段、折叠高级参数区、就地测试反馈与删除确认；
+ * - 左栏：模型档案列表（选中项内含删除按钮）+ `+ 新建` + 「网络与代理」入口；
+ * - 右栏：新建态展示供应商预设芯片，编辑态聚焦当前档案字段、折叠高级参数区、就地测试反馈与删除确认；
  * - 严格遵守简洁设计红线：无冗余解释性小字、全部下拉采用 Radix `DropdownMenu (z-[60])`、
  *   全色值引用 `tokens.css` 变量适配 6 套护眼主题。
  */
@@ -193,6 +194,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
   const [showKey, setShowKey] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   const [proxyMode, setProxyMode] = useState<LlmProxyMode>(config?.proxyMode ?? 'system');
@@ -233,6 +235,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
     if (!found) return;
     setNav({ kind: 'profile', id });
     setDraft(profileToDraft(found));
+    setSelectedPresetId(null);
     setShowKey(false);
     setConfirmDelete(false);
     setFormError(null);
@@ -242,6 +245,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
   const startNewProfile = () => {
     setNav({ kind: 'profile', id: 'new' });
     setDraft(emptyDraft());
+    setSelectedPresetId(null);
     setShowKey(false);
     setConfirmDelete(false);
     setFormError(null);
@@ -258,14 +262,19 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
   };
 
   const applyPreset = (preset: ProviderPreset) => {
-    setDraft((prev) => ({
-      ...prev,
-      name: prev.name.trim() ? prev.name : preset.name,
-      protocol: preset.protocol,
-      baseUrl: preset.baseUrl,
-      useExactEndpoint: false,
-      model: preset.model || prev.model,
-    }));
+    setSelectedPresetId(preset.id);
+    setDraft((prev) => {
+      const trimmedName = prev.name.trim();
+      const isPresetName = PROVIDER_PRESETS.some((p) => p.name === trimmedName);
+      return {
+        ...prev,
+        name: !trimmedName || isPresetName ? preset.name : prev.name,
+        protocol: preset.protocol,
+        baseUrl: preset.baseUrl,
+        useExactEndpoint: false,
+        model: preset.model || prev.model,
+      };
+    });
     setFormError(null);
     clearTestResult();
   };
@@ -338,6 +347,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
       if (saved) {
         setNav({ kind: 'profile', id: saved.id });
         setDraft(profileToDraft(saved));
+        setSelectedPresetId(null);
       }
       toast('已保存模型档案', 'success');
     } catch (err) {
@@ -382,6 +392,7 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
       }
       toast(`已删除模型档案「${deletedName}」`, 'success');
     } catch (err) {
+      setConfirmDelete(false);
       setFormError(describeError(err));
     }
   };
@@ -426,7 +437,8 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal open onOpenChange={(open) => !open && onClose()}>
+    <>
+      <Modal open onOpenChange={(open) => !open && onClose()}>
       <ModalContent
         size="lg"
         onOpenAutoFocus={(e) => {
@@ -475,28 +487,47 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                 const selected = nav.kind === 'profile' && nav.id === p.id;
                 const def = config?.defaultProfileId === p.id;
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
                     data-active={selected}
-                    onClick={() => selectProfile(p.id)}
-                    className="mewse-apple-list-item flex w-auto shrink-0 flex-col gap-0.5 px-3 py-2 text-left sm:w-full"
+                    className="mewse-apple-list-item flex w-auto shrink-0 items-center gap-1.5 px-2.5 py-2 sm:w-full"
                   >
-                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                      <span className="truncate">{p.name}</span>
-                      {def ? (
-                        <span className="shrink-0 rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--tag-ink)]">
-                          默认
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
-                      <span className="shrink-0 rounded-[4px] bg-[var(--surface-ctrl)] px-1 text-[10px]">
-                        {PROTOCOL_SHORT[p.protocol]}
+                    <button
+                      type="button"
+                      onClick={() => selectProfile(p.id)}
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 text-left focus-visible:outline-none"
+                    >
+                      <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                        <span className="truncate">{p.name}</span>
+                        {def ? (
+                          <span className="shrink-0 rounded-[5px] bg-[var(--tag-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--tag-ink)]">
+                            默认
+                          </span>
+                        ) : null}
                       </span>
-                      <span className="truncate font-mono">{p.model}</span>
-                    </span>
-                  </button>
+                      <span className="flex items-center gap-1.5 text-[11px] text-[var(--muted)]">
+                        <span className="shrink-0 rounded-[4px] bg-[var(--surface-ctrl)] px-1 text-[10px]">
+                          {PROTOCOL_SHORT[p.protocol]}
+                        </span>
+                        <span className="truncate font-mono">{p.model}</span>
+                      </span>
+                    </button>
+                    {selected ? (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        aria-label={`删除档案 ${p.name}`}
+                        title="删除档案"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDelete(true);
+                        }}
+                        className="flex size-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--danger)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--p-action)] disabled:opacity-40"
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </button>
+                    ) : null}
+                  </div>
                 );
               })}
 
@@ -616,19 +647,30 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
             ) : (
               <>
                 <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-                  {/* 常用供应商快捷预设 */}
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {PROVIDER_PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => applyPreset(preset)}
-                        className="mewse-apple-chip bg-[var(--card)] px-2.5 py-1 text-[11.5px] text-[var(--ink)] shadow-[0_0_0_0.5px_var(--card-ring)] hover:text-[var(--p-action)]"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
+                  {/* 仅在新建模型档案时展示常用供应商快捷预设 */}
+                  {!activeProfile ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {PROVIDER_PRESETS.map((preset) => {
+                        const presetActive = selectedPresetId === preset.id;
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={presetActive}
+                            onClick={() => applyPreset(preset)}
+                            className={cn(
+                              'mewse-apple-chip px-2.5 py-1 text-[11.5px]',
+                              presetActive
+                                ? 'bg-[var(--active)] text-[var(--p-action)] shadow-[0_0_0_1px_var(--p-action)]'
+                                : 'bg-[var(--card)] text-[var(--ink)] shadow-[0_0_0_0.5px_var(--card-ring)] hover:text-[var(--p-action)]',
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
 
                   <div className="mewse-apple-card space-y-3.5 p-4">
                     <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
@@ -908,59 +950,20 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
                   ) : null}
 
                   {formError ? <InlineError message={formError} /> : null}
-
-                  {confirmDelete && activeProfile ? (
-                    <div className="mewse-danger-box flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-[12px]">
-                      <span className="text-[var(--danger)]">
-                        确认删除档案「{activeProfile.name}」？此操作不可撤销。
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setConfirmDelete(false)}
-                        >
-                          取消
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          disabled={saving}
-                          onClick={() => void handleDeleteProfile()}
-                        >
-                          确认删除
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
                 </div>
 
                 <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--hairline)] bg-[var(--topbar)] px-5 py-3">
                   <div className="flex items-center gap-2">
-                    {activeProfile ? (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={saving}
-                          onClick={() => setConfirmDelete(true)}
-                          className="text-[var(--danger)]"
-                        >
-                          <Trash2 className="size-3.5" aria-hidden />
-                          删除
-                        </Button>
-                        {!isDefault ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={saving}
-                            onClick={() => void handleSetDefault()}
-                          >
-                            <Star className="size-3.5" aria-hidden />
-                            设为默认
-                          </Button>
-                        ) : null}
-                      </>
+                    {activeProfile && !isDefault ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => void handleSetDefault()}
+                      >
+                        <Star className="size-3.5" aria-hidden />
+                        设为默认
+                      </Button>
                     ) : null}
                   </div>
 
@@ -994,7 +997,40 @@ export function LlmSettingsModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </ModalContent>
-    </Modal>
+      </Modal>
+
+      {confirmDelete && activeProfile ? (
+        <Modal open onOpenChange={(open) => !open && setConfirmDelete(false)}>
+          <ModalContent size="sm" aria-describedby={undefined} className="z-[60] max-w-[420px]">
+            <ModalHeader>
+              <ModalTitle>删除 {activeProfile.name}？</ModalTitle>
+            </ModalHeader>
+
+            <p className="m-0 text-[13.5px] leading-relaxed text-[var(--muted)]">
+              删除 {activeProfile.name} 会移除其配置和存储的 API 密钥。
+            </p>
+
+            <ModalFooter>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmDelete(false)}
+                disabled={saving}
+              >
+                取消
+              </Button>
+              <Button
+                variant="dangerOutline"
+                onClick={() => void handleDeleteProfile()}
+                disabled={saving}
+              >
+                {saving ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+                确认删除
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      ) : null}
+    </>
   );
 }
 
