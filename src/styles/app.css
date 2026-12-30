@@ -671,8 +671,7 @@ html[data-theme='theater'] .mewse-book-cover::after {
 }
 
 @container studio (max-width: 640px) {
-  .mewse-studio-brand-text,
-  .mewse-studio-save-text {
+  .mewse-studio-brand-text {
     display: none;
   }
   .mewse-studio-tab {

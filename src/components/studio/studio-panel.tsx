@@ -108,36 +108,21 @@ export function StudioPanel({
         </nav>
 
         <div className="flex shrink-0 items-center gap-1">
-          {/* 自动保存状态指示 */}
+          {/* 仅在自动保存异常时提示重试，正常态保持顶栏极简 */}
           {saveState === 'error' ? (
-            <button
-              type="button"
-              title={`${saveError ?? '保存失败'}（点击重试）`}
-              onClick={() => void flushAllPending()}
-              className="mr-1 flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] text-[var(--danger)] hover:bg-[var(--surface-ctrl)]"
-            >
-              <span className="size-1.5 rounded-full bg-[var(--danger)]" aria-hidden />
-              <span>保存异常</span>
-            </button>
-          ) : (
-            <span
-              title={saveState === 'saving' ? '正在自动保存…' : '设定已保存'}
-              className="mr-1 flex items-center gap-1.5 text-[11px] text-[var(--muted)]"
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'size-1.5 rounded-full',
-                  saveState === 'saving' ? 'bg-[var(--sync-warn)]' : 'bg-[var(--sync-ok)]',
-                )}
-              />
-              <span className="mewse-studio-save-text">
-                {saveState === 'saving' ? '保存中…' : '已保存'}
-              </span>
-            </span>
-          )}
-
-          <span className="mx-0.5 h-3.5 w-px bg-[var(--hairline)]" aria-hidden />
+            <>
+              <button
+                type="button"
+                title={`${saveError ?? '保存失败'}（点击重试）`}
+                onClick={() => void flushAllPending()}
+                className="mr-1 flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] text-[var(--danger)] hover:bg-[var(--surface-ctrl)]"
+              >
+                <span className="size-1.5 rounded-full bg-[var(--danger)]" aria-hidden />
+                <span>保存异常</span>
+              </button>
+              <span className="mx-0.5 h-3.5 w-px bg-[var(--hairline)]" aria-hidden />
+            </>
+          ) : null}
 
           {/* 独立悬浮态：窗口置顶 */}
           {isFloating ? (
