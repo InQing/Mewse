@@ -1,4 +1,3 @@
-import { Palette } from 'lucide-react';
 import { useState } from 'react';
 
 import { ThemeSwatchMotif } from '@/components/layout/theme-backdrop';
@@ -61,6 +60,28 @@ const THEME_PREVIEW: Record<
   },
 };
 
+/** 调色盘图标：外轮廓与左侧三点沿用当前字色，最右侧颜料点填充当前主题强调色。 */
+function ThemePaletteIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      <path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
+      <circle cx="6.5" cy="12.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="7.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="13.5" cy="6.5" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="17.2" cy="10.5" r="2.1" fill="var(--theme-dot-accent)" stroke="none" />
+    </svg>
+  );
+}
+
 /**
  * 全局主题切换按钮：书架页、引导页与工作台共用同一形态。
  * 点击展开「日间 / 夜间」3×2 六套主题小样卡，切换带 200ms 柔和淡过渡并持久化到 `app_config.json`。
@@ -89,15 +110,9 @@ export function ThemeSwitcher() {
         aria-haspopup="true"
         aria-label="切换阅读与界面主题"
         title={`当前主题：${THEME_LABELS[theme]}（点击切换）`}
-        className="flex h-9 items-center gap-1.5 rounded-md px-2 text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
+        className="flex size-9 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--ink)]"
       >
-        <Palette className="size-4" aria-hidden />
-        <span
-          aria-hidden
-          className="flex size-3 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--theme-dot)]"
-        >
-          <span className="size-1.5 rounded-full bg-[var(--theme-dot-accent)]" />
-        </span>
+        <ThemePaletteIcon className="size-[18px]" />
       </button>
 
       {open ? (
